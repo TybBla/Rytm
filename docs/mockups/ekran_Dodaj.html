@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Dodawanie zadania</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:#FBF8F3;color:#1F2430">
+
+<div style="padding:20px"><div style="font-size:14px;color:#5B6170">Środa, 17 grudnia</div><h1 style="margin:2px 0 0;font-size:28px">Dziś</h1></div>
+<div style="position:absolute;inset:0;background:rgba(20,23,28,.45)"></div>
+<div style="position:absolute;left:0;right:0;bottom:0;background:#FBF8F3;border-radius:24px 24px 0 0;padding:12px 20px 28px;box-shadow:0 -4px 20px rgba(0,0,0,.2)">
+<div style="width:40px;height:5px;border-radius:3px;background:#7D8493;margin:0 auto 16px"></div>
+<label style="font-size:14px;font-weight:700;color:#5B6170">NOWE ZADANIE</label>
+<div style="margin-top:6px;height:52px;border:2px solid #1A56DB;border-radius:12px;background:#fff;display:flex;align-items:center;padding:0 14px;font-size:17px">Napisać wstęp do projektu</div>
+<div style="margin-top:16px;font-size:14px;font-weight:700;color:#5B6170">CZAS</div>
+<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#fff;color:#1F2430;border:1px solid #7D8493">15 min</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#fff;color:#1F2430;border:1px solid #7D8493">25 min</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#2A6B59;color:#fff">30 min</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#fff;color:#1F2430;border:1px solid #7D8493">45 min</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#fff;color:#1F2430;border:1px solid #7D8493">Własny</span></div>
+<div style="margin-top:16px;font-size:14px;font-weight:700;color:#5B6170">KIEDY</div>
+<div style="margin-top:6px;display:flex;gap:8px"><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#2A6B59;color:#fff">Dziś</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#fff;color:#1F2430;border:1px solid #7D8493">Jutro</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;background:#fff;color:#1F2430;border:1px solid #7D8493">Wybierz dzień</span></div>
+<div style="margin-top:16px;font-size:14px;font-weight:700;color:#5B6170">PIERWSZY KROK (opcjonalnie)</div>
+<div style="margin-top:6px;height:52px;border:1px solid #7D8493;border-radius:12px;background:#fff;display:flex;align-items:center;padding:0 14px;font-size:17px;color:#5B6170">Np. otworzyć dokument i wpisać nagłówek</div>
+<div style="margin-top:16px;background:#CFE8DE;color:#17392F;border-radius:12px;padding:12px 14px"><div style="font-size:14px">Twoje podobne zadania trwają zwykle ok. <b>40 min</b>. Użyć tego czasu?</div><div style="margin-top:8px;display:flex;gap:8px"><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;background:#2A6B59;color:#fff;font-weight:700;font-size:15px">Użyj 40 min</span><span style="display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:22px;border:1px solid #17392F;font-weight:600;font-size:15px">Zostaw 30</span></div></div>
+<div style="margin-top:16px;display:flex"><button style="height:52px;border:0;border-radius:12px;background:#2A6B59;color:#fff;font-size:17px;font-weight:700;flex:1">Zapisz zadanie</button></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Plan vs fakt po sesji</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:#FBF8F3;color:#1F2430">
+
+<div style="padding:56px 20px 0;text-align:center"><div style="width:64px;height:64px;border-radius:32px;background:#CFE8DE;margin:0 auto;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2A6B59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div><h1 style="margin:16px 0 0;font-size:28px">Sesja zakończona</h1><div style="margin-top:6px;font-size:17px;color:#5B6170">Statystyka – zadania 3–5</div></div>
+<div style="margin:28px 20px 0;background:#fff;border-radius:16px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.12)">
+<div style="display:flex;justify-content:space-between;font-size:17px"><span style="color:#5B6170">Zaplanowano</span><b>25 min</b></div>
+<div style="margin-top:8px;height:16px;border-radius:8px;background:#E8E4DA"><div style="width:76%;height:16px;border-radius:8px;background:#7D8493"></div></div>
+<div style="margin-top:18px;display:flex;justify-content:space-between;font-size:17px"><span style="color:#5B6170">Faktycznie</span><b>33 min</b></div>
+<div style="margin-top:8px;height:16px;border-radius:8px;background:#E8E4DA"><div style="width:100%;height:16px;border-radius:8px;background:#2A6B59"></div></div>
+<div style="margin-top:20px;padding-top:16px;border-top:1px solid #E4DED3;font-size:17px;line-height:1.4">Ten blok zajął <b>1,3×</b> więcej niż plan. Przy takich zadaniach zwykle potrzebujesz ok. 35 min.</div></div>
+<div style="margin:16px 20px 0;font-size:14px;color:#5B6170;line-height:1.5">Sugestia dla podobnych zadań wynika z mediany Twoich ostatnich 10 ukończonych zadań. To podpowiedź, nie ocena.</div>
+<div style="position:absolute;left:20px;right:20px;bottom:36px;display:flex;flex-direction:column;gap:10px"><button style="height:52px;border:0;border-radius:12px;background:#2A6B59;color:#fff;font-size:17px;font-weight:700;">Następny blok</button><button style="height:52px;border:0;border-radius:12px;background:transparent;color:#2A6B59;font-size:17px;font-weight:700;border:2px solid #2A6B59">Zostań w planie dnia</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
