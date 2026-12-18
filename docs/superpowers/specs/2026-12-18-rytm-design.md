@@ -195,6 +195,11 @@ Linki to węzły TipTap `wikiLink { noteId, label }`; `linkedNoteIds` wyliczane 
 - Progi CI: 0 błędów typów i lintu, wszystkie testy zielone, pokrycie `src/domain` ≥ 90%, 0 naruszeń axe.
 - Ręczne testy na prawdziwym iPhonie/Androidzie (instalacja PWA, timer w tle, ICS, mikrofon) — checklista przed pilotażem; urządzenia do ustalenia z autorem.
 
+## 12a. Powiadomienia
+- Opt-in po pierwszym użyciu (własny ekran wyjaśniający przed oknem systemowym), max 1 na blok, bez ponawiania, nic w trakcie sesji skupienia.
+- **Etap 1 (bez serwera):** koniec sesji i koniec przerwy — Notification API + dźwięk (AudioContext odblokowany przy „Start”) + tytuł dokumentu; działa, gdy aplikacja jest otwarta (także w tle; w Chrome możliwe opóźnienie do ~1 min). Brak zgody → tylko dźwięk i UI.
+- **Etap 6 (po pilotażu): Web Push** — start bloku, terminy, przypomnienia pilotażu, opcjonalny poranny „Zaplanuj dzień”; Worker z harmonogramem, klucze VAPID, subskrypcje przy koncie; iOS tylko PWA z ekranu głównego. Przypomnienia w pilotażu do tego czasu wysyła badacz ręcznie.
+
 ## 13. Etapy (kolejność, bez terminów)
 
 0. **Design:** kilka różnych wariantów wizualnych (makiety klikalne) → autor wybiera → tokeny (kolory, typografia, promienie) w Tailwind `@theme` + roślina/maskotka.
@@ -203,6 +208,7 @@ Linki to węzły TipTap `wikiLink { noteId, label }`; `linkedNoteIds` wyliczane 
 3. **Tryb badawczy → pilotaż:** kod badania, zgoda, fazy, SUS/ankieta, oba kanały danych; checklista urządzeń; pilotaż startuje, budowa trwa dalej.
 4. **AI:** Worker, rozbijanie zadań, plan z głosu/tekstu.
 5. **Kalendarz ICS, druk/PDF**, eksport Markdown/HTML.
+6. **Web Push** (sekcja 12a).
 
 ## 14. Organizacja pracy (agent swarm) [decyzja projektanta]
 
