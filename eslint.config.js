@@ -59,8 +59,6 @@ export default defineConfig(
       'no-restricted-properties': [
         'error',
         { object: 'Date', property: 'now', message: 'Czas wstrzykuj jako now: number.' },
-        { object: 'window', property: '*', message: 'Domena nie używa window.' },
-        { object: 'document', property: '*', message: 'Domena nie używa document.' },
       ],
     },
   },
