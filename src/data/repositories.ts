@@ -6,7 +6,7 @@
 import type { Table } from 'dexie';
 import type { z } from 'zod';
 import type { DayKey } from '../domain/day';
-import { PLANT_ID, type RytmDB } from './db';
+import type { RytmDB } from './db';
 import { deepEqual, newId, softDelete, touch, type FieldChanges } from './meta';
 import {
   CategorySchema,
@@ -14,6 +14,7 @@ import {
   DeadlineSchema,
   FocusSessionSchema,
   NoteSchema,
+  PLANT_ID,
   PlantStateRecordSchema,
   RecordMetaSchema,
   RESEARCH_ID,

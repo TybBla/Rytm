@@ -1,5 +1,21 @@
 /** Shared fast-check generators. Later tasks add entity arbitraries here. */
 import * as fc from 'fast-check';
+import type { BackupTables } from '../data/backup';
+import {
+  PLANT_ID,
+  RESEARCH_ID,
+  SETTINGS_ID,
+  type Category,
+  type Deadline,
+  type FocusSession,
+  type Note,
+  type PlantStateRecord,
+  type RecordMeta,
+  type ResearchState,
+  type Settings,
+  type Task,
+} from '../data/schemas';
+import { addDays, type DayKey } from '../domain/day';
 import type { CompletedEstimate } from '../domain/realism';
 import type { SessionCommand } from '../domain/session';
 
@@ -104,3 +120,219 @@ export const completedHistoryArb: fc.Arbitrary<CompletedEstimate[]> = fc
       .array(completedEstimateFieldsArb, { minLength: times.length, maxLength: times.length })
       .map((fields) => fields.map((f, i): CompletedEstimate => ({ ...f, doneAt: times[i] ?? 0 }))),
   );
+
+// ---------- Encje (rekordy zgodne ze schematami, stabilne przy parse) ----------
+
+const EPOCH_MIN = 1_600_000_000_000;
+const EPOCH_MAX = 1_900_000_000_000;
+const epochArb = fc.integer({ min: EPOCH_MIN, max: EPOCH_MAX });
+const idArb = fc.uuid();
+const BASE_DAY = '2020-01-01' as DayKey; // cast: literał poprawnej daty
+
+export const dayKeyArb: fc.Arbitrary<DayKey> = fc
+  .integer({ min: 0, max: 4000 })
+  .map((n) => addDays(BASE_DAY, n));
+
+const timeOfDayArb = fc
+  .tuple(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 59 }))
+  .map(([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+
+const positiveMinArb = fc.double({ min: 0.5, max: 600, noNaN: true });
+const nonNegativeArb = fc.oneof(fc.constant(0), fc.double({ min: 0.1, max: 1500, noNaN: true }));
+
+function metaArb(fields: readonly [string, ...string[]]): fc.Arbitrary<RecordMeta> {
+  return fc.record(
+    {
+      id: idArb,
+      createdAt: epochArb,
+      updatedAt: epochArb,
+      deletedAt: epochArb,
+      // kopia: słownik fast-check może mieć prototyp null
+      fieldClock: fc.dictionary(fc.constantFrom(...fields), epochArb).map((d) => ({ ...d })),
+      ownerId: idArb,
+    },
+    { requiredKeys: ['id', 'createdAt', 'updatedAt', 'fieldClock'] },
+  );
+}
+
+function withMeta<D extends object>(
+  fields: readonly [string, ...string[]],
+  data: fc.Arbitrary<D>,
+): fc.Arbitrary<RecordMeta & D> {
+  return fc.tuple(metaArb(fields), data).map(([m, d]) => ({ ...m, ...d }));
+}
+
+export const categoryArb: fc.Arbitrary<Category> = withMeta(
+  ['key', 'name', 'color', 'icon'],
+  fc.oneof(
+    fc.record({
+      key: fc.constantFrom('study', 'work', 'reading'),
+      color: fc.string({ minLength: 1 }),
+      icon: fc.string({ minLength: 1 }),
+    }),
+    fc.record({
+      key: fc.constant('custom'),
+      // już przycięta i niepusta — `trim()` schematu jej nie zmieni
+      name: fc
+        .string({ minLength: 1, maxLength: 40 })
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+      color: fc.string({ minLength: 1 }),
+      icon: fc.string({ minLength: 1 }),
+    }),
+  ),
+);
+
+const sourceArb = fc.constantFrom('user', 'ai');
+
+export const taskArb: fc.Arbitrary<Task> = withMeta(
+  ['title', 'done', 'doneAt', 'estimateMin', 'plannedFor'],
+  fc.record(
+    {
+      title: fc.string(),
+      firstStep: fc.string(),
+      categoryId: idArb,
+      plannedFor: dayKeyArb,
+      plannedStart: timeOfDayArb,
+      estimateInitialMin: positiveMinArb,
+      estimateMin: positiveMinArb,
+      suggestedMin: positiveMinArb,
+      suggestionDecision: fc.constantFrom('accepted', 'rejected', 'none'),
+      actualMin: nonNegativeArb,
+      done: fc.boolean(),
+      doneAt: epochArb,
+      steps: fc.array(
+        fc.record({ id: idArb, text: fc.string(), done: fc.boolean(), source: sourceArb }),
+        { maxLength: 3 },
+      ),
+      source: sourceArb,
+    },
+    { requiredKeys: ['title', 'actualMin', 'done', 'source'] },
+  ),
+);
+
+export const deadlineArb: fc.Arbitrary<Deadline> = withMeta(
+  ['title', 'date'],
+  fc.record(
+    { title: fc.string(), date: dayKeyArb, categoryId: idArb },
+    { requiredKeys: ['title', 'date'] },
+  ),
+);
+
+export const focusSessionArb: fc.Arbitrary<FocusSession> = withMeta(
+  ['status', 'accumulatedActiveMs', 'endedAt'],
+  fc.record(
+    {
+      taskId: idArb,
+      deviceId: idArb,
+      status: fc.constantFrom('running', 'paused', 'completed', 'abandoned'),
+      plannedMs: fc.integer({ min: 0, max: 7_200_000 }),
+      accumulatedActiveMs: fc.integer({ min: 0, max: 7_200_000 }),
+      lastResumeEpoch: fc.option(epochArb, { nil: null }),
+      lastResumePerf: fc.option(fc.integer({ min: 0, max: 1e9 }), { nil: null }),
+      startedAt: epochArb,
+      endedAt: fc.option(epochArb, { nil: null }),
+      clockSuspect: fc.boolean(),
+      distractions: fc.array(
+        fc.record(
+          {
+            at: epochArb,
+            durationMs: fc.integer({ min: 0, max: 600_000 }),
+            reason: fc.constantFrom('study', 'other'),
+          },
+          { requiredKeys: ['at', 'durationMs'] },
+        ),
+        { maxLength: 3 },
+      ),
+      noteId: idArb,
+    },
+    {
+      requiredKeys: [
+        'deviceId',
+        'status',
+        'plannedMs',
+        'accumulatedActiveMs',
+        'lastResumeEpoch',
+        'lastResumePerf',
+        'startedAt',
+        'endedAt',
+        'clockSuspect',
+        'distractions',
+      ],
+    },
+  ),
+);
+
+export const noteArb: fc.Arbitrary<Note> = withMeta(
+  ['title', 'doc', 'status', 'linkedNoteIds'],
+  fc.record({
+    title: fc.string(),
+    doc: fc.record(
+      {
+        type: fc.constant('doc'),
+        content: fc.array(fc.record({ type: fc.constant('paragraph'), text: fc.string() }), {
+          maxLength: 3,
+        }),
+      },
+      { requiredKeys: ['type'] },
+    ),
+    status: fc.constantFrom('seedling', 'shrub', 'tree'),
+    linkedNoteIds: fc.array(idArb, { maxLength: 4 }),
+  }),
+);
+
+export const plantArb: fc.Arbitrary<PlantStateRecord> = withMeta(
+  ['growthPoints', 'health', 'strictMode'],
+  fc.record({
+    growthPoints: fc.nat({ max: 1000 }),
+    health: fc.integer({ min: 1, max: 3 }),
+    strictMode: fc.boolean(),
+  }),
+).map((p) => ({ ...p, id: PLANT_ID }));
+
+export const settingsArb: fc.Arbitrary<Settings> = withMeta(
+  ['theme', 'timeZone'],
+  fc.record({
+    // wszystkie pola z wartością domyślną obecne — parse niczego nie dopisze
+    language: fc.constantFrom('pl', 'en', 'system'),
+    theme: fc.constantFrom('light', 'dark', 'system'),
+    calmView: fc.boolean(),
+    sessionMin: fc.integer({ min: 1, max: 120 }),
+    breakMin: fc.integer({ min: 1, max: 60 }),
+    graceSeconds: fc.integer({ min: 0, max: 60 }),
+    soundOn: fc.boolean(),
+    aiEnabled: fc.boolean(),
+    timeZone: fc.constantFrom('Europe/Warsaw', 'UTC', 'America/New_York', 'Asia/Tokyo'),
+  }),
+).map((s) => ({ ...s, id: SETTINGS_ID }));
+
+export const researchArb: fc.Arbitrary<ResearchState> = withMeta(
+  ['uploadMode', 'studyCode'],
+  fc.record(
+    {
+      studyCode: fc.string({ minLength: 1 }),
+      enrolledAt: epochArb,
+      consentAt: epochArb,
+      uploadMode: fc.constantFrom('auto', 'file'),
+      participantToken: fc.string({ minLength: 1 }),
+      surveyCompletedAt: epochArb,
+    },
+    { requiredKeys: ['uploadMode'] },
+  ),
+).map((r) => ({ ...r, id: RESEARCH_ID }));
+
+const rows = <T extends RecordMeta>(arb: fc.Arbitrary<T>) =>
+  fc.uniqueArray(arb, { selector: (r) => r.id, maxLength: 6 });
+const singleton = <T>(arb: fc.Arbitrary<T>) => fc.array(arb, { maxLength: 1 });
+
+/** Losowa zawartość wszystkich tabel synchronizowanych (z tombstone'ami). */
+export const backupTablesArb: fc.Arbitrary<BackupTables> = fc.record({
+  categories: rows(categoryArb),
+  tasks: rows(taskArb),
+  deadlines: rows(deadlineArb),
+  sessions: rows(focusSessionArb),
+  notes: rows(noteArb),
+  plant: singleton(plantArb),
+  settings: singleton(settingsArb),
+  research: singleton(researchArb),
+});

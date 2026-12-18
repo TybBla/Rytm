@@ -12,8 +12,7 @@ import type {
   Task,
 } from './schemas';
 
-/** Stałe id singletonu rośliny (ustawienia i badanie mają swoje w schemas.ts). */
-export const PLANT_ID = 'plant';
+export { PLANT_ID } from './schemas';
 
 export const DEFAULT_DB_NAME = 'rytm';
 

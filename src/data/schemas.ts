@@ -152,6 +152,9 @@ export type Note = z.infer<typeof NoteSchema>;
 
 // ---------- Roślina ----------
 
+/** Stałe id singletonu rośliny. */
+export const PLANT_ID = 'plant';
+
 export const PlantStateRecordSchema = RecordMetaSchema.extend({
   growthPoints: z.number().int().nonnegative(),
   health: z.number().int().min(MIN_HEALTH).max(MAX_HEALTH),
