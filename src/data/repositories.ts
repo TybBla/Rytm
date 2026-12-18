@@ -136,8 +136,12 @@ async function updateIn<T extends RecordMeta, I>(
   );
   // np. wyczyszczenie pola z wartością domyślną równą poprzedniej — faktycznie bez zmian
   if (changed.length === 0) return cur;
-  await writeWithOutbox(ctx, next, changed, now);
-  return next;
+  // zegar tylko dla pól faktycznie zmienionych po normalizacji schematem (np. trim)
+  const fieldClock = { ...cur.fieldClock };
+  for (const k of changed) fieldClock[k] = now;
+  const rec: T = { ...next, fieldClock };
+  await writeWithOutbox(ctx, rec, changed, now);
+  return rec;
 }
 
 async function removeIn<T extends RecordMeta, I>(

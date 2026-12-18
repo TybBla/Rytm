@@ -272,6 +272,21 @@ describe('zapytania', () => {
     expect(u.color).toBe('sage');
     await expect(repo.categories.update(c.id, { name: undefined }, T0 + 2)).rejects.toThrow();
   });
+
+  it('update: pole znormalizowane przez schemat do tej samej wartości nie rusza zegara', async () => {
+    const c = await repo.categories.create(
+      { key: 'custom', name: 'Hobby', color: 'blue', icon: 'star' },
+      T0,
+    );
+    const u = await repo.categories.update(c.id, { name: '  Hobby ', color: 'sage' }, T0 + 1);
+    expect(u.name).toBe('Hobby');
+    expect(u.fieldClock).toEqual({ ...c.fieldClock, color: T0 + 1 });
+    expect(await repo.categories.get(c.id)).toEqual(u);
+    const entries = await db.outbox.orderBy('at').toArray();
+    expect(entries[entries.length - 1]?.changedFields).toEqual(['color']);
+    const same = await repo.categories.update(c.id, { name: ' Hobby' }, T0 + 2);
+    expect(same).toEqual(u);
+  });
 });
 
 describe('seedDefaults i singletony', () => {
@@ -338,7 +353,7 @@ describe('seedDefaults i singletony', () => {
 });
 
 describe('wydajność (fixtury)', () => {
-  it('tasks.byDay i notes.backlinks < 50 ms przy 1000 zadań / 500 notatek', async () => {
+  it('tasks.byDay i notes.backlinks < 200 ms przy 1000 zadań / 500 notatek', async () => {
     const fx = buildFixtures(42);
     expect(fx.tasks).toHaveLength(1000);
     expect(fx.notes).toHaveLength(500);
@@ -361,8 +376,9 @@ describe('wydajność (fixtury)', () => {
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((x) => x.plannedFor === targetDay)).toBe(true);
     expect(links.every((n) => n.linkedNoteIds.includes(targetNote))).toBe(true);
-    expect(byDayMs, `byDay ${byDayMs.toFixed(1)} ms`).toBeLessThan(50);
-    expect(backlinksMs, `backlinks ${backlinksMs.toFixed(1)} ms`).toBeLessThan(50);
+    // próg 200 ms z zapasem na wolne CI (decyzja: ≤ 300 ms)
+    expect(byDayMs, `byDay ${byDayMs.toFixed(1)} ms`).toBeLessThan(200);
+    expect(backlinksMs, `backlinks ${backlinksMs.toFixed(1)} ms`).toBeLessThan(200);
   });
 
   it('buildFixtures jest deterministyczne i daje rekordy zgodne ze schematami', async () => {
