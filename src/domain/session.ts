@@ -85,7 +85,7 @@ function settle(s: SessionState, now: number, perf: number | null): SessionState
       accumulatedActiveMs: s.plannedMs,
       lastResumeEpoch: null,
       lastResumePerf: null,
-      endedAt: s.lastResumeEpoch + Math.max(0, left),
+      endedAt: Math.max(s.startedAt, s.lastResumeEpoch + Math.max(0, left)),
       clockSuspect: suspect,
     };
   }

@@ -60,7 +60,7 @@ describe('session properties (monotone clocks)', () => {
           const now = clocks[i] ?? 0;
           expect(activeMs(s, now + later)).toBe(activeMs(s, now));
           const next = states[i + 1];
-          if (next?.status === 'paused')
+          if (next?.status === 'paused' || next?.status === 'running')
             expect(next.accumulatedActiveMs).toBe(s.accumulatedActiveMs);
         });
       }),
@@ -109,6 +109,7 @@ describe('session properties (clock may move back)', () => {
           const r = remainingMs(s, clocks[i] ?? 0);
           expect(r).toBeGreaterThanOrEqual(0);
           expect(r).toBeLessThanOrEqual(s.plannedMs);
+          if (s.endedAt !== null) expect(s.endedAt).toBeGreaterThanOrEqual(s.startedAt);
         });
       }),
     );

@@ -254,6 +254,24 @@ describe('finish / abandon', () => {
     expect(s.endedAt).toBe(P25);
   });
 
+  it('expiry after a backwards clock never ends before startedAt (tick)', () => {
+    let s = startSession(P25, 100 * MIN, 0);
+    s = applyCommand(s, { type: 'tick', now: 0, perf: 1_000 });
+    s = applyCommand(s, { type: 'tick', now: 30 * MIN, perf: 2_000 });
+    expect(s.status).toBe('completed');
+    expect(s.clockSuspect).toBe(true);
+    expect(s.endedAt).toBe(100 * MIN);
+  });
+
+  it('expiry after a backwards clock never ends before startedAt (recoverSession)', () => {
+    let s = startSession(P25, 100 * MIN, 0);
+    s = applyCommand(s, { type: 'tick', now: 0, perf: 1_000 });
+    const r = recoverSession(s, 30 * MIN, 5);
+    if ('needsDecision' in r) throw new Error('expected completed');
+    expect(r.status).toBe('completed');
+    expect(r.endedAt).toBe(100 * MIN);
+  });
+
   it('endedAt never precedes startedAt, even with a backwards clock', () => {
     const s = applyCommand(startSession(P25, 10 * MIN, 0), {
       type: 'finish',
