@@ -83,6 +83,31 @@ export function makeStudyCode(random: () => number): string {
   return indices.map((i) => STUDY_CODE_ALPHABET.charAt(i)).join('') + checkChar(indices);
 }
 
+// ---------- Pseudonim zdarzenia ----------
+
+const FNV_OFFSET = 0xcbf29ce484222325n;
+const FNV_PRIME = 0x100000001b3n;
+const MASK_64 = 0xffffffffffffffffn;
+const utf8 = new TextEncoder();
+
+/** FNV-1a 64 (bajty UTF-8), 16 znaków hex. Niekryptograficzny — tylko pseudonimizacja id. */
+export function fnv1a64Hex(input: string): string {
+  let h = FNV_OFFSET;
+  for (const byte of utf8.encode(input)) {
+    h ^= BigInt(byte);
+    h = (h * FNV_PRIME) & MASK_64;
+  }
+  return h.toString(16).padStart(16, '0');
+}
+
+/**
+ * `event_id` = FNV-1a 64 z `${studyCode}:${recordId}`. Deterministyczny (powtórne eksporty
+ * scalają się bez duplikatów), a znacznik czasu z UUIDv7 rekordu nie jest odtwarzalny.
+ */
+export function researchEventId(studyCode: string, recordId: string): string {
+  return fnv1a64Hex(`${studyCode}:${recordId}`);
+}
+
 // ---------- Schemat eksportu ----------
 
 const NonNegInt = z.number().int().nonnegative();
@@ -90,8 +115,8 @@ const NonNeg = z.number().nonnegative();
 const NullableMin = z.number().positive().nullable();
 
 const EventBase = {
-  /** Id rekordu (losowy UUIDv7 / identyfikator techniczny) — nie dane osobowe. */
-  event_id: z.string().min(1),
+  /** `researchEventId(study_code, recordId)` — nie surowe id rekordu. */
+  event_id: z.string().regex(/^[0-9a-f]{16}$/),
   study_day: z.number().int().min(1),
   local_hour: z.number().int().min(0).max(23),
   phase: z.enum(['A', 'B', 'ended']),
@@ -169,7 +194,7 @@ export function buildResearchExport(input: ResearchExportInput): ResearchExport 
   const base = (id: string, at: number) => {
     const day = studyDay(enrolledAt, at, timeZone);
     return {
-      event_id: id,
+      event_id: researchEventId(input.code, id),
       study_day: day,
       local_hour: new TZDate(at, timeZone).getHours(),
       phase: studyPhase(day),

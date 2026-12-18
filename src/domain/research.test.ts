@@ -8,7 +8,9 @@ import {
   STUDY_CODE_ALPHABET,
   buildResearchExport,
   isValidStudyCode,
+  fnv1a64Hex,
   makeStudyCode,
+  researchEventId,
   studyDay,
   studyPhase,
   surveyDue,
@@ -284,6 +286,8 @@ const notes: Note[] = [
   },
 ];
 
+const eid = (recordId: string): string => researchEventId(CODE, recordId);
+
 function build(): ResearchExport {
   return buildResearchExport({
     code: CODE,
@@ -334,14 +338,14 @@ describe('buildResearchExport', () => {
 
   it('pomija rekordy usunięte i sprzed zapisu', () => {
     const ids = build().events.map((e) => e.event_id);
-    expect(ids).toEqual(['task-study', 'task-nocat', 'task-sensitive', 'session-1']);
+    expect(ids).toEqual(['task-study', 'task-nocat', 'task-sensitive', 'session-1'].map(eid));
   });
 
   it('zadanie: liczby, decyzja, kategoria custom, dzień i godzina z doneAt', () => {
-    const t = build().events.find((e) => e.event_id === 'task-sensitive');
+    const t = build().events.find((e) => e.event_id === eid('task-sensitive'));
     expect(t).toEqual({
       type: 'task',
-      event_id: 'task-sensitive',
+      event_id: eid('task-sensitive'),
       study_day: 3, // doneAt = 2026-12-20 23:50
       local_hour: 23,
       phase: 'B',
@@ -358,9 +362,9 @@ describe('buildResearchExport', () => {
 
   it('zadanie nieukończone: czas z createdAt, brakujące pola → null', () => {
     const exp = build();
-    expect(exp.events.find((e) => e.event_id === 'task-study')).toEqual({
+    expect(exp.events.find((e) => e.event_id === eid('task-study'))).toEqual({
       type: 'task',
-      event_id: 'task-study',
+      event_id: eid('task-study'),
       study_day: 2, // createdAt = 2026-12-19 00:20
       local_hour: 0,
       phase: 'A',
@@ -373,7 +377,7 @@ describe('buildResearchExport', () => {
       category: 'study',
       source: 'ai',
     });
-    const nocat = exp.events.find((e) => e.event_id === 'task-nocat');
+    const nocat = exp.events.find((e) => e.event_id === eid('task-nocat'));
     expect(nocat).toMatchObject({ category: null });
   });
 
@@ -421,15 +425,16 @@ describe('buildResearchExport', () => {
       notes: [],
       categories,
     });
-    expect(exp.events.map((e) => e.event_id)).toEqual(['a-task', 'b-task', 'b-task', 'c-task']);
+    const expected = ['a-task', 'b-task', 'b-task', 'c-task'].map(eid).sort();
+    expect(exp.events.map((e) => e.event_id)).toEqual(expected);
     expect(exp.events[0]).toMatchObject({ category: null });
   });
 
   it('sesja: minuty, rozproszenia w sekundach, clock_suspect', () => {
-    const s = build().events.find((e) => e.event_id === 'session-1');
+    const s = build().events.find((e) => e.event_id === eid('session-1'));
     expect(s).toEqual({
       type: 'session',
-      event_id: 'session-1',
+      event_id: eid('session-1'),
       study_day: 4,
       local_hour: 23,
       phase: 'B',
@@ -474,5 +479,84 @@ describe('buildResearchExport', () => {
     const bad = { ...exp, events: [{ ...first, title: 'x' }] };
     expect(ResearchExportSchema.safeParse(bad).success).toBe(false);
     expect(ResearchExportSchema.safeParse({ ...exp, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('event_id (pseudonim rekordu)', () => {
+  it('FNV-1a 64: wektory referencyjne', () => {
+    expect(fnv1a64Hex('')).toBe('cbf29ce484222325');
+    expect(fnv1a64Hex('a')).toBe('af63dc4c8601ec8c');
+    expect(fnv1a64Hex('foobar')).toBe('85944171f73967e8');
+  });
+
+  it('FNV-1a 64 koduje znaki spoza ASCII jako UTF-8', () => {
+    expect(fnv1a64Hex('ą')).toBe(fnv1a64Hex('\u0105'));
+    expect(fnv1a64Hex('ą')).not.toBe(fnv1a64Hex('a'));
+    expect(fnv1a64Hex('ą')).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('= hash `${kod}:${id}`, 16 znaków hex', () => {
+    expect(researchEventId(CODE, 'task-1')).toBe(fnv1a64Hex(`${CODE}:task-1`));
+    expect(researchEventId(CODE, 'task-1')).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('nigdy nie równa się ani nie zawiera id rekordu', () => {
+    const exp = build();
+    const recordIds = ['task-sensitive', 'task-study', 'task-nocat', 'session-1'];
+    for (const e of exp.events) {
+      for (const id of recordIds) {
+        expect(e.event_id).not.toBe(id);
+        expect(e.event_id).not.toContain(id);
+      }
+    }
+    const json = JSON.stringify(exp);
+    for (const id of recordIds) expect(json).not.toContain(id);
+  });
+
+  it('UUIDv7 rekordu (ze znacznikiem czasu) nie przecieka do eksportu', () => {
+    const uuid = '019b3a2f-6c00-7abc-8def-0123456789ab';
+    const exp = buildResearchExport({
+      code: CODE,
+      enrolledAt: ENROLL,
+      timeZone: TZ,
+      appVersion: '0.1.0',
+      tasks: [{ ...studyTask, id: uuid }],
+      sessions: [],
+      notes: [],
+      categories: [],
+    });
+    const json = JSON.stringify(exp);
+    expect(json).not.toContain(uuid);
+    expect(json).not.toContain(uuid.slice(0, 8));
+    expect(json).not.toContain(uuid.replaceAll('-', '').slice(0, 12));
+  });
+
+  it('ten sam rekord → ten sam event_id w dwóch eksportach', () => {
+    expect(build().events.map((e) => e.event_id)).toEqual(build().events.map((e) => e.event_id));
+  });
+
+  it('inny kod badania → inny event_id dla tego samego rekordu', async () => {
+    const other = makeStudyCode(seq([0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3]));
+    expect(other).not.toBe(CODE);
+    const ids = (code: string) =>
+      buildResearchExport({
+        code,
+        enrolledAt: ENROLL,
+        timeZone: TZ,
+        appVersion: '0.1.0',
+        tasks: [studyTask],
+        sessions: [session],
+        notes: [],
+        categories: [],
+      }).events.map((e) => e.event_id);
+    const a = ids(CODE);
+    const b = ids(other);
+    expect(a).toHaveLength(2);
+    for (const x of a) expect(b).not.toContain(x);
+    await fc.assert(
+      fc.property(fc.string({ minLength: 1 }), (recordId) => {
+        expect(researchEventId(CODE, recordId)).not.toBe(researchEventId(other, recordId));
+      }),
+    );
   });
 });
