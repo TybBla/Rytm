@@ -22,7 +22,7 @@ Kary i zawstydzanie domyślnie, dark patterns, reklamy/subskrypcje/IAP, utrata p
 
 ## 2. Ograniczenia
 
-- Koszt utrzymania: **0 zł** (darmowe plany usług).
+- Koszt utrzymania: **0 zł** (darmowe plany usług), **bez własnej domeny** — adres na subdomenie Cloudflare (`*.pages.dev` / `*.workers.dev`).
 - Dane w UE (RODO art. 5 ust. 1 lit. c, art. 25). Repo publiczne: żadnych danych osobowych (promotor, uczestnicy) w repo i commitach.
 - TypeScript strict, **zakaz `any`** (wymuszony linterem), `as` tylko z komentarzem uzasadniającym.
 - Aplikacja w pełni działa **bez konta i bez sieci** (po pierwszym załadowaniu).
@@ -57,7 +57,7 @@ Kary i zawstydzanie domyślnie, dark patterns, reklamy/subskrypcje/IAP, utrata p
 | Daty | date-fns 4 (locale pl/en), dzień = lokalna strefa |
 | Walidacja | Zod 4 — wszystko, co z zewnątrz (import, serwer, URL, AI, eksport badawczy) |
 | i18n | i18next + react-i18next, **PL i EN od startu [ZMIANA]**, typowane klucze, pluralizacja PL |
-| Backend | Supabase: Auth (e-mail+hasło, Google), Postgres + RLS, region UE (Frankfurt); SMTP zewnętrzny darmowy (np. Resend) |
+| Backend | Supabase: Auth (e-mail+hasło, Google), Postgres + RLS, region UE (Frankfurt); e-maile auth przez SMTP Gmaila (osobne konto Gmail projektu, hasło aplikacji, limit ~500/dzień) — bez własnej domeny |
 | AI | Cloudflare Worker (proxy) → Workers AI: Whisper (mowa→tekst) + model LLM (tekst→struktura); weryfikacja JWT Supabase w Workerze |
 | Hosting | Cloudflare (Workers static assets lub Pages — wg aktualnej rekomendacji Cloudflare), CSP przez `_headers` |
 | Jakość | ESLint + typescript-eslint strict-type-checked, Prettier |
