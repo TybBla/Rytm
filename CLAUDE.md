@@ -20,7 +20,7 @@ Pełny projekt: `docs/superpowers/specs/2026-12-18-rytm-design.md` (zatwierdzony
 - PWA, mobile-first, local-first z **opcjonalnym kontem** (sync telefon↔komputer). Bez reklam, subskrypcji i zakupów. Budżet 0 zł, bez własnej domeny (pages.dev/workers.dev). Dane w IndexedDB (Dexie), eksport/import JSON (import zastępuje dane).
 - Konta: Supabase (EU/Frankfurt), e-mail + hasło i Google; maile przez Gmail SMTP (hasło aplikacji tylko w panelu Supabase, nigdy w repo).
 - Sync: outbox w Dexie, LWW per pole (`fieldClock`), tombstony (`deletedAt`) 90 dni, kopia konfliktu dla notatek, jedna aktywna sesja na konto. Id tekstowe (UUIDv7), stałe id: `category-study/work/reading`, singletony `settings`/`plant`/`research`; w Postgresie PK (owner_id, id).
-- Oś dnia: **lista blokowa** (karta „Teraz" + następne bloki). Makiety: `docs/mockups/`. Design do wyboru z kilku wariantów (etap 0).
+- Oś dnia: **lista blokowa** (karta „Teraz" + następne bloki). Makiety: `docs/mockups/`. Design: wariant 2 „Ogród o świcie”, tokeny i zasady w `docs/design/` (ciemny motyw później, na bazie jasnego).
 - Nawigacja (wariant B): Dziś (przełącznik Dziś|Tydzień, Terminy, „Do przeniesienia") / Fokus / Notatki / Statystyki / Ustawienia. Tryb skupienia pełnoekranowy, bez powiadomień w trakcie.
 - Kategorie domyślne: Nauka, Praca, Czytanie (edytowalne, opcjonalne przy zadaniu).
 - Rdzeń naukowy: współczynnik realizmu r = actual/estimate, odrzucić poza [0,2; 5], k = mediana z ostatnich 10, **min. 3 próbki**, najpierw kategoria, potem globalnie; sugestia zaokrąglona do 5 min; |k−1| ≤ 0,1 → „trafnie". Pole „pierwszy krok" (intencje wdrożeniowe).
@@ -40,4 +40,4 @@ Pełny projekt: `docs/superpowers/specs/2026-12-18-rytm-design.md` (zatwierdzony
 Min. 15 pozycji naukowych (w tym 3 obcojęzyczne, bez stron www), >25 stron, Times New Roman 12, interlinia 1,5, marginesy 2,5 cm (wewn. 3,5 cm), przypisy z numerem strony, oświadczenia o samodzielności i AI w eUczelni, JSA. Szczegóły w Notion.
 
 ## Otwarte pytania
-Nazwa produktu (roboczo „Rytm"), design (etap 0), urządzenia do testów ręcznych, ankiety wbudowane w aplikację, styl cytowań (Harvard vs przypisy dolne), dopuszczalność klasyków starszych niż 10 lat, dokumentowanie kodu z AI, czy pilotaż wymaga potwierdzenia promotora w sprawie etyki.
+Nazwa produktu (roboczo „Rytm"), urządzenia do testów ręcznych, ankiety wbudowane w aplikację, styl cytowań (Harvard vs przypisy dolne), dopuszczalność klasyków starszych niż 10 lat, dokumentowanie kodu z AI, czy pilotaż wymaga potwierdzenia promotora w sprawie etyki.

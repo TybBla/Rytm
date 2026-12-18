@@ -1,0 +1,58 @@
+/* Rytm — tokeny motywu jasnego (etap 0, wariant 2 „Ogród o świcie”).
+   Do wklejenia w src/styles w etapie 1b (Tailwind 4: @import "tailwindcss"; potem ten blok).
+   Ciemny motyw powstanie później na bazie tych tokenów. */
+@theme {
+  /* Powierzchnie i tekst */
+  --color-paper: #F6F1E7;        /* tło ekranów, pasek kart */
+  --color-sunk: #EDE6D7;         /* tor przełącznika segmentowego */
+  --color-ink: #263027;          /* tekst główny */
+  --color-muted: #5C5A52;        /* tekst drugorzędny, nieaktywne karty, godziny */
+  --color-hairline: #E2DACB;     /* linie podziału */
+  --color-axis: #C4B9A4;         /* kropkowana ścieżka „Następne” */
+
+  /* Pole (jedna pełna plama na ekran: „Teraz”, tło Fokusu) */
+  --color-field: #55735A;
+  --color-on-field: #FBF7EE;     /* tekst i główny przycisk na polu (4,9:1) */
+  --color-field-deep: #3F5A44;   /* tekst akcentowy na papierze, aktywna ikona */
+  --color-field-tint: #DFE6D6;   /* tło aktywnej karty */
+  --color-field-blob: #4E6B53;   /* plama za rośliną na Fokusie */
+
+  /* Akcent */
+  --color-clay: #B8693F;         /* ikony, grafika (nie do małego tekstu) */
+  --color-clay-text: #94502D;    /* tekst w kolorze gliny (5,4:1) */
+
+  /* Kategorie (klucze z domeny: study / work / reading) */
+  --color-cat-study: #55735A;
+  --color-cat-work: #B8693F;
+  --color-cat-reading: #C9A75E;  /* tylko kropki; na skali realizmu #B08A3E */
+  --color-cat-study-tint: #C9D6C3;
+  --color-cat-work-tint: #EBCDB8;
+  --color-cat-reading-tint: #EADBB5;
+  --color-chart-bar: #D8E0CF;
+
+  /* Typografia */
+  --font-display: "Fraunces", Georgia, serif;   /* wagi 500 (400 kursywa); font-variation-settings: "SOFT" 100, "opsz" 96 */
+  --font-sans: "Figtree", system-ui, sans-serif; /* wagi 400 / 500 / 600 */
+
+  --text-timer: 68px;   --text-timer--line-height: 72px;   --text-timer--letter-spacing: -0.035em;
+  --text-stat: 60px;    --text-stat--line-height: 62px;    --text-stat--letter-spacing: -0.035em;
+  --text-h1: 28px;      --text-h1--line-height: 34px;      --text-h1--letter-spacing: -0.02em;
+  --text-title: 26px;   --text-title--line-height: 30px;   --text-title--letter-spacing: -0.022em;
+  --text-h2: 22px;      --text-h2--line-height: 28px;      --text-h2--letter-spacing: -0.015em;
+  --text-section: 19px; --text-section--line-height: 24px; --text-section--letter-spacing: -0.01em;
+  --text-base: 15px;    --text-base--line-height: 20px;
+  --text-sm: 14px;      --text-sm--line-height: 20px;
+  --text-xs: 13px;      --text-xs--line-height: 18px;
+  --text-2xs: 12px;     --text-2xs--line-height: 16px;   /* minimum w UI */
+
+  /* Promienie: kształty asymetryczne (jeden róg mniej zaokrąglony) jako osobne narzędzia, patrz README */
+  --radius-segment: 12px;
+  --radius-segment-inner: 9px;
+  --radius-pill: 999px;
+}
+
+@utility rounded-field { border-radius: 30px 30px 30px 10px; }   /* pole „Teraz” */
+@utility rounded-button { border-radius: 16px 16px 16px 6px; }   /* Start fokusu */
+@utility rounded-button-lg { border-radius: 18px 18px 18px 7px; } /* Pauza, +5 min */
+@utility rounded-tab { border-radius: 14px 14px 14px 6px; }      /* aktywna karta */
+@utility font-display-soft { font-variation-settings: "SOFT" 100, "opsz" 96; }
