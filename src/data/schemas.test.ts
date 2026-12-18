@@ -13,6 +13,7 @@ import {
   RecordMetaSchema,
   ResearchStateSchema,
   SettingsSchema,
+  SyncOutboxEntrySchema,
   TaskSchema,
   type Deadline,
   type FocusSession,
@@ -288,5 +289,17 @@ describe('zgodność typów z domeną (compile-time)', () => {
     expectTypeOf<PlantStateRecord>().toExtend<PlantState>();
     expectTypeOf<Deadline['date']>().toEqualTypeOf<DayKey>();
     expectTypeOf<NonNullable<Task['plannedFor']>>().toEqualTypeOf<DayKey>();
+  });
+});
+
+describe('SyncOutboxEntrySchema', () => {
+  const entry = { id: 'o1', table: 'tasks', recordId: 'r1', changedFields: ['title'], at: 1 };
+  it('przyjmuje poprawny wpis', () => {
+    expect(SyncOutboxEntrySchema.safeParse(entry).success).toBe(true);
+  });
+  it('odrzuca nieznaną tabelę, outbox i puste changedFields', () => {
+    expect(SyncOutboxEntrySchema.safeParse({ ...entry, table: 'outbox' }).success).toBe(false);
+    expect(SyncOutboxEntrySchema.safeParse({ ...entry, table: 'x' }).success).toBe(false);
+    expect(SyncOutboxEntrySchema.safeParse({ ...entry, changedFields: [] }).success).toBe(false);
   });
 });

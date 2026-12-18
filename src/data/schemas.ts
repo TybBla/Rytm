@@ -206,3 +206,29 @@ export const ResearchStateSchema = RecordMetaSchema.extend({
   surveyCompletedAt: EpochMs.exactOptional(),
 });
 export type ResearchState = z.infer<typeof ResearchStateSchema>;
+
+// ---------- Synchronizacja (outbox) ----------
+
+/** Tabele synchronizowane (wszystko poza `outbox`); kolejność = kolejność w kopii zapasowej. */
+export const SYNCED_TABLES = [
+  'categories',
+  'tasks',
+  'deadlines',
+  'sessions',
+  'notes',
+  'plant',
+  'settings',
+  'research',
+] as const;
+export const SyncedTableSchema = z.enum(SYNCED_TABLES);
+export type SyncedTable = z.infer<typeof SyncedTableSchema>;
+
+/** Wpis kolejki zmian do wysłania (etap sync): które pola którego rekordu zmieniły się kiedy. */
+export const SyncOutboxEntrySchema = z.object({
+  id: Id,
+  table: SyncedTableSchema,
+  recordId: Id,
+  changedFields: z.array(z.string().min(1)).min(1),
+  at: EpochMs,
+});
+export type SyncOutboxEntry = z.infer<typeof SyncOutboxEntrySchema>;
