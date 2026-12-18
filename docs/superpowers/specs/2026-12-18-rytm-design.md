@@ -223,3 +223,12 @@ Linki to węzły TipTap `wikiLink { noteId, label }`; `linkedNoteIds` wyliczane 
 
 ## 16. Pozostawione wykonawcy
 Struktura katalogów, nazwy plików, dokładne progi etapów rośliny, teksty komunikatów (łagodny ton), wybór modelu LLM/Whisper w Workers AI, szczegóły ikon kategorii, kształt endpointów Workera.
+
+## 17. Uwagi z etapu 1a
+- **Identyfikatory to tekst, nie uuid.** Rekordy dostają UUIDv7 jako string, ale kategorie domyślne mają stałe id (`category-study`, `category-work`, `category-reading`), a singletony — `settings`, `plant`, `research` (seed na wielu urządzeniach bez duplikatów). W Postgres kolumna `id` typu `text`, klucz główny `(owner_id, id)`.
+- **`lastResumePerf` jest lokalny dla strony** (`performance.now()` startuje od 0 w każdej karcie). Każde przekazanie stanu sesji — odczyt z Dexie, inna karta, inne urządzenie — przechodzi przez `recoverSession`; `lastResumePerf` nie jest synchronizowany.
+- **`clock_suspect`** zapala się także po uśpieniu laptopa (czas ścienny biegnie, `performance.now()` nie). W analizie pilotażu traktowany jako „podejrzany zegar lub uśpienie", nie jako manipulacja.
+- **`completedHistory(limit)`** trzeba wołać z dostatecznie dużym limitem (lub bez ograniczenia), bo k per kategoria wymaga ostatnich 10 zadań *danej kategorii*, a nie 10 ogółem.
+- **`MIN_SAMPLES = 3`** (decyzja autora; zastępuje 5 z notatki Notion/CLAUDE.md).
+- **Faza A:** `suggestEstimate(…, { hidden: true })` zwraca `{ kind: 'none', reason: 'research-phase-a', hidden }`, gdzie `hidden` to wyliczona sugestia (lub `null` przy braku danych) — do logowania w tle (`suggested_min`).
+- **Minimalna sesja (1 min, `MIN_COUNTED_MS`):** zakończone sesje krótsze są pomijane w eksporcie badawczym i w sugestii długości sesji; trwające (`running`/`paused`) eksport zachowuje.
