@@ -16,19 +16,28 @@ Główna notatka Notion „Licencjat v2 – Prokrastynacja i harmonogram dnia: p
 - „git" w wiadomościach użytkownika bywa potwierdzeniem, nie prośbą o GitHub.
 
 ## Decyzje projektowe
-- PWA, mobile-first, local-first, bez kont i chmury, bez reklam, subskrypcji i zakupów w aplikacji. Dane w IndexedDB, eksport/import JSON.
-- Oś dnia: **lista blokowa** (karta „Teraz" + następne bloki), siatka godzinowa opcjonalnie później. Makiety: `docs/mockups/`.
-- Nawigacja: Dziś / Plan / Notatki / Ja. Tryb skupienia pełnoekranowy, bez powiadomień w trakcie.
-- Rdzeń naukowy: współczynnik realizmu (r = actual/estimate, odrzucić poza [0,2; 5], k = mediana z ostatnich N=10 (min. 5), sugestia = zaokrąglenie do 5 min); pole „pierwszy krok" (intencje wdrożeniowe).
-- Timer ze znaczników czasu (`Date.now()`), nie z liczby tyknięć; stan w IndexedDB; `navigator.locks` + BroadcastChannel.
-- Pet/roślina: bez kary domyślnie; „tryb ścisły" opcjonalny z wyjściem awaryjnym; streak z naprawą.
-- Moduł AI (Gemini): opcjonalny, poza MVP i poza pilotażem, domyślnie wyłączony, BYOK. Darmowy plan Gemini nie nadaje się do aplikacji dla użytkowników z EOG (warunki Google).
-- Pilotaż: ≤10 osób, układ A/B (2 dni bez sugestii, potem z sugestią), SUS + logi + wywiad, dane pseudonimizowane, zgoda uczestników.
-- Stos: React 19, Vite, TypeScript strict, Dexie, Zustand, vite-plugin-pwa/Workbox, unified/remark, CodeMirror 6 (lazy), Chart.js (lazy), Vitest, Playwright, fast-check, Cloudflare Pages.
+Pełny projekt: `docs/superpowers/specs/2026-12-18-rytm-design.md` (zatwierdzony; §17 = uwagi z etapu 1a). Plany: `docs/superpowers/plans/` (roadmapa: etapy 0, 1a–1f, 2–6).
+- PWA, mobile-first, local-first z **opcjonalnym kontem** (sync telefon↔komputer). Bez reklam, subskrypcji i zakupów. Budżet 0 zł, bez własnej domeny (pages.dev/workers.dev). Dane w IndexedDB (Dexie), eksport/import JSON (import zastępuje dane).
+- Konta: Supabase (EU/Frankfurt), e-mail + hasło i Google; maile przez Gmail SMTP (hasło aplikacji tylko w panelu Supabase, nigdy w repo).
+- Sync: outbox w Dexie, LWW per pole (`fieldClock`), tombstony (`deletedAt`) 90 dni, kopia konfliktu dla notatek, jedna aktywna sesja na konto. Id tekstowe (UUIDv7), stałe id: `category-study/work/reading`, singletony `settings`/`plant`/`research`; w Postgresie PK (owner_id, id).
+- Oś dnia: **lista blokowa** (karta „Teraz" + następne bloki). Makiety: `docs/mockups/`. Design do wyboru z kilku wariantów (etap 0).
+- Nawigacja (wariant B): Dziś (przełącznik Dziś|Tydzień, Terminy, „Do przeniesienia") / Fokus / Notatki / Statystyki / Ustawienia. Tryb skupienia pełnoekranowy, bez powiadomień w trakcie.
+- Kategorie domyślne: Nauka, Praca, Czytanie (edytowalne, opcjonalne przy zadaniu).
+- Rdzeń naukowy: współczynnik realizmu r = actual/estimate, odrzucić poza [0,2; 5], k = mediana z ostatnich 10, **min. 3 próbki**, najpierw kategoria, potem globalnie; sugestia zaokrąglona do 5 min; |k−1| ≤ 0,1 → „trafnie". Pole „pierwszy krok" (intencje wdrożeniowe).
+- Personalizacja: sugestia szacunku, współczynnik per kategoria, sugestia długości sesji, podsumowanie tygodnia. Sesje < 1 min nie liczą się.
+- Timer ze znaczników czasu (`Date.now()` źródłem prawdy, `performance.now()` do wykrywania skoków → `clockSuspect`); każde przejęcie sesji przez `recoverSession`; `navigator.locks` + BroadcastChannel.
+- Roślina: 5 etapów, bez kary domyślnie, „tryb ścisły" opcjonalny, streak z 1 naprawą na tydzień ISO.
+- Powiadomienia: lokalne (koniec sesji/przerwy) w etapie 1, Web Push w etapie 6. Eksport do kalendarza: ICS.
+- AI: Cloudflare Workers AI przez Worker-proxy (Whisper + LLM): „rozbij zadanie na kroki" i „plan dnia z głosu/tekstu" z podglądem przed zapisem. Domyślnie wyłączone, wymaga konta i zgody (przetwarzanie nie gwarantowane w EOG), automatycznie wyłączone w trybie badania.
+- Tryb badania (pilotaż ≤10 osób, studenci i dorośli; aplikacja ogólna): kod badania 8 znaków ze znakiem kontrolnym, faza A (dni 1–2, sugestie ukryte, ale liczone i logowane) / B (dni 3–7) / koniec, SUS w dniach 6–7. Dane przez konto (`research_events`, token uczestnika) albo plik. Eksport bez wolnego tekstu i dat, `event_id` = hash FNV-1a-64. Zgoda uczestników.
+- Stos: React 19, Vite 8, TypeScript 6 strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), React Router 7 (parametry przez Zod), Zustand + `useLiveQuery`, Dexie 4, Tailwind 4 + shadcn/ui, vite-plugin-pwa (`registerType: 'prompt'`, bez pytania o aktualizację w trakcie sesji), TipTap 3 (JSON; eksport HTML/Markdown, druk/PDF), Recharts, date-fns 4 + @date-fns/tz, Zod 4, i18next PL+EN, Cloudflare Pages.
+- Kod: `src/domain` czysta logika (bez React, Dexie, DOM, `Date.now`; czas przekazywany parametrem), `src/data` schematy/repozytoria/backup.
+- Testy proporcjonalnie (~¼ pracy, nie priorytet): Vitest, fast-check 5 (zawsze `await fc.assert`), fake-indexeddb, Testing Library, Playwright (+`page.clock`), axe, pgTAP, Lighthouse CI; Stryker ręcznie na domenie. Pokrycie `src/domain` ≥ 90%.
+- Proces: superpowers (brainstorming → writing-plans → subagent-driven-development), praca na gałęzi etapu, potem fast-forward do `main` i push (bez PR). Modele: Opus do architektury/domeny/przeglądów końcowych, Sonnet do UI/e2e, Haiku do prac mechanicznych.
 - Struktura pracy: wg szablonu UG (wstęp, rozdział narzędziowy, rozdział projektowy, zakończenie, literatura, spis rysunków i tabel); rozdział empiryczny (pilotaż) do uzgodnienia.
 
 ## Wymogi UG (skrót)
 Min. 15 pozycji naukowych (w tym 3 obcojęzyczne, bez stron www), >25 stron, Times New Roman 12, interlinia 1,5, marginesy 2,5 cm (wewn. 3,5 cm), przypisy z numerem strony, oświadczenia o samodzielności i AI w eUczelni, JSA. Szczegóły w Notion.
 
 ## Otwarte pytania
-Nazwa produktu (roboczo „Rytm"), kategorie zadań, ankiety wbudowane w aplikację, styl cytowań (Harvard vs przypisy dolne), dopuszczalność klasyków starszych niż 10 lat, dokumentowanie kodu z AI, czy pilotaż wymaga potwierdzenia promotora w sprawie etyki, zakres modułu AI.
+Nazwa produktu (roboczo „Rytm"), design (etap 0), urządzenia do testów ręcznych, ankiety wbudowane w aplikację, styl cytowań (Harvard vs przypisy dolne), dopuszczalność klasyków starszych niż 10 lat, dokumentowanie kodu z AI, czy pilotaż wymaga potwierdzenia promotora w sprawie etyki.
