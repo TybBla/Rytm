@@ -1,0 +1,99 @@
+/**
+ * Realism coefficient k = median(actual / estimate) over the user's own recent
+ * completed tasks, and an estimate suggestion derived from it.
+ */
+
+export interface CompletedEstimate {
+  estimateMin: number | undefined;
+  actualMin: number;
+  doneAt: number;
+  categoryId: string | undefined;
+}
+
+export type Suggestion =
+  | { kind: 'none'; reason: 'insufficient-data' | 'research-phase-a' }
+  | { kind: 'accurate'; k: number; scope: 'category' | 'global' }
+  | { kind: 'suggest'; k: number; scope: 'category' | 'global'; suggestedMin: number };
+
+/** Most recent valid tasks taken into account. */
+export const WINDOW = 10;
+/** Minimum valid tasks needed to compute k in a scope. */
+export const MIN_SAMPLES = 3;
+/** Ratios outside [R_MIN, R_MAX] are treated as outliers and dropped. */
+export const R_MIN = 0.2;
+export const R_MAX = 5;
+/** |k − 1| ≤ ACCURATE_BAND → the user's estimates are accurate. */
+export const ACCURATE_BAND = 0.1;
+
+/** Tolerance so that a band edge (e.g. k = 1.1 from 11/10) counts as accurate. */
+const EPS = 1e-9;
+
+function median(sorted: readonly number[]): number {
+  const mid = Math.floor(sorted.length / 2);
+  const hi = sorted[mid] ?? Number.NaN;
+  if (sorted.length % 2 === 1) return hi;
+  const lo = sorted[mid - 1] ?? Number.NaN;
+  return (lo + hi) / 2;
+}
+
+/** Valid ratios, newest first (stable on equal doneAt), at most WINDOW. */
+function recentRatios(history: readonly CompletedEstimate[]): number[] {
+  const valid: { r: number; doneAt: number }[] = [];
+  for (const t of history) {
+    const e = t.estimateMin;
+    if (e === undefined || !Number.isFinite(e) || e <= 0) continue;
+    if (!Number.isFinite(t.actualMin) || t.actualMin <= 0) continue;
+    const r = t.actualMin / e;
+    if (r < R_MIN || r > R_MAX) continue;
+    valid.push({ r, doneAt: t.doneAt });
+  }
+  // Array.prototype.sort is stable, so ties keep input order.
+  valid.sort((a, b) => b.doneAt - a.doneAt);
+  return valid.slice(0, WINDOW).map((v) => v.r);
+}
+
+function coefficientOf(history: readonly CompletedEstimate[]): { k: number; n: number } | null {
+  const ratios = recentRatios(history);
+  if (ratios.length < MIN_SAMPLES) return null;
+  ratios.sort((a, b) => a - b);
+  return { k: median(ratios), n: ratios.length };
+}
+
+/**
+ * k for the given category if it has ≥ MIN_SAMPLES valid tasks, otherwise
+ * global (all categories); null if neither has enough data.
+ */
+export function realismCoefficient(
+  history: readonly CompletedEstimate[],
+  categoryId: string | undefined,
+): { k: number; scope: 'category' | 'global'; n: number } | null {
+  if (categoryId !== undefined) {
+    const cat = coefficientOf(history.filter((t) => t.categoryId === categoryId));
+    if (cat !== null) return { ...cat, scope: 'category' };
+  }
+  const global = coefficientOf(history);
+  return global === null ? null : { ...global, scope: 'global' };
+}
+
+/** Round half up to the nearest multiple of 5, never below 5. */
+export function roundTo5(min: number): number {
+  return Math.max(5, Math.floor(min / 5 + 0.5) * 5);
+}
+
+export function suggestEstimate(
+  estimateMin: number,
+  history: readonly CompletedEstimate[],
+  categoryId: string | undefined,
+  opts: { hidden?: boolean } = {},
+): Suggestion {
+  if (opts.hidden === true) return { kind: 'none', reason: 'research-phase-a' };
+  if (!Number.isFinite(estimateMin) || estimateMin <= 0) {
+    return { kind: 'none', reason: 'insufficient-data' };
+  }
+  const c = realismCoefficient(history, categoryId);
+  if (c === null) return { kind: 'none', reason: 'insufficient-data' };
+  if (Math.abs(c.k - 1) <= ACCURATE_BAND + EPS) {
+    return { kind: 'accurate', k: c.k, scope: c.scope };
+  }
+  return { kind: 'suggest', k: c.k, scope: c.scope, suggestedMin: roundTo5(estimateMin * c.k) };
+}
