@@ -54,6 +54,22 @@ describe('suggestSessionLength', () => {
       ),
     ).toBe(20);
   });
+  it('ignores sessions shorter than MIN_COUNTED_MS (§7.1)', () => {
+    const blip: Rec = { status: 'abandoned', plannedMs: 25 * MIN, accumulatedActiveMs: 59_999 };
+    expect(suggestSessionLength(Array.from({ length: 5 }, () => blip), 25)).toBeNull();
+    const counted: Rec = { ...blip, accumulatedActiveMs: MIN };
+    expect(suggestSessionLength(Array.from({ length: 5 }, () => counted), 25)).toBe(20);
+    // blips do not occupy slots in the 10-session window either
+    expect(
+      suggestSessionLength(
+        [
+          ...Array.from({ length: 5 }, () => abandoned(0.1)),
+          ...Array.from({ length: 10 }, () => blip),
+        ],
+        25,
+      ),
+    ).toBe(20);
+  });
   it('fewer than 10 records still works when ≥5 qualify', () => {
     expect(
       suggestSessionLength(
@@ -127,6 +143,14 @@ describe('weeklySummary', () => {
   it('steady within ±10%', () => {
     expect(weeklySummary({ ...base, focusMinThisWeek: 105 }).key).toBe('steady');
     expect(weeklySummary({ ...base, focusMinThisWeek: 95 }).key).toBe('steady');
+  });
+  it('below 0.5 min rounds to 0 → empty, never "0 minut" (§7.3)', () => {
+    expect(weeklySummary({ ...base, focusMinThisWeek: 0.4 })).toEqual({
+      key: 'empty',
+      params: { focusMin: 0, activeDays: 3 },
+    });
+    expect(weeklySummary({ ...base, focusMinThisWeek: 0.5 }).params.focusMin).toBe(1);
+    expect(weeklySummary({ ...base, focusMinThisWeek: 0.5 }).key).not.toBe('empty');
   });
   it('rounds focusMin', () => {
     expect(weeklySummary({ ...base, focusMinThisWeek: 104.6 }).params.focusMin).toBe(105);

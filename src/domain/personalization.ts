@@ -1,4 +1,4 @@
-import type { SessionState } from './session';
+import { MIN_COUNTED_MS, type SessionState } from './session';
 
 const LENGTHS = [10, 15, 20, 25, 30, 45, 60] as const;
 const WINDOW = 10;
@@ -6,14 +6,16 @@ const MIN_ABANDONED = 5;
 const EARLY_FRACTION = 0.6;
 
 /**
- * Suggests a shorter session when ≥5 of the last 10 sessions (oldest→newest input)
- * were abandoned before 60% of the plan. Returns the next lower standard length, or null.
+ * Suggests a shorter session when ≥5 of the last 10 counted sessions (oldest→newest input;
+ * sessions with < MIN_COUNTED_MS active time are ignored) were abandoned before 60% of the
+ * plan. Returns the next lower standard length, or null.
  */
 export function suggestSessionLength(
   recent: readonly Pick<SessionState, 'status' | 'plannedMs' | 'accumulatedActiveMs'>[],
   currentMin: number,
 ): number | null {
   const early = recent
+    .filter((s) => s.accumulatedActiveMs >= MIN_COUNTED_MS) // §7.1: < 1 min nie liczy się
     .slice(-WINDOW)
     .filter(
       (s) => s.status === 'abandoned' && s.accumulatedActiveMs < EARLY_FRACTION * s.plannedMs,
@@ -44,8 +46,10 @@ export function weeklySummary(input: {
   medianAbsLogRatioLastWeek: number | null;
 }): WeeklySummary {
   const { focusMinThisWeek: cur, focusMinLastWeek: prev, activeDays } = input;
-  const params: Record<string, number> = { focusMin: Math.round(cur), activeDays };
-  if (cur === 0) return { key: 'empty', params };
+  const focusMin = Math.round(cur);
+  const params: Record<string, number> = { focusMin, activeDays };
+  // decyzja po zaokrągleniu: 0 < cur < 0,5 dałoby „0 minut" (zakazane w §7.3)
+  if (focusMin === 0) return { key: 'empty', params };
   const mThis = input.medianAbsLogRatioThisWeek;
   const mLast = input.medianAbsLogRatioLastWeek;
   if (mThis !== null && mLast !== null && mThis * 10 <= mLast * 9) {

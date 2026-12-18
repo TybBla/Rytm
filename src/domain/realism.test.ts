@@ -169,12 +169,36 @@ describe('suggestEstimate', () => {
     });
   });
 
-  it('hidden: true → none/research-phase-a', () => {
+  it('hidden: true → none/research-phase-a, carrying the computed suggestion (§7.2)', () => {
+    const visible = suggestEstimate(30, three, undefined, { hidden: false });
+    expect(visible.kind).toBe('suggest');
     expect(suggestEstimate(30, three, undefined, { hidden: true })).toEqual({
       kind: 'none',
       reason: 'research-phase-a',
+      hidden: visible,
     });
-    expect(suggestEstimate(30, three, undefined, { hidden: false }).kind).toBe('suggest');
+  });
+
+  it('hidden: true keeps an accurate verdict in the background', () => {
+    const h = [task(1.05, 1), task(1.05, 2), task(1.05, 3)];
+    expect(suggestEstimate(30, h, undefined, { hidden: true })).toEqual({
+      kind: 'none',
+      reason: 'research-phase-a',
+      hidden: { kind: 'accurate', k: 1.05, scope: 'global' },
+    });
+  });
+
+  it('hidden: true with insufficient data or bad estimate → hidden: null', () => {
+    expect(suggestEstimate(30, [task(2, 1)], undefined, { hidden: true })).toEqual({
+      kind: 'none',
+      reason: 'research-phase-a',
+      hidden: null,
+    });
+    expect(suggestEstimate(0, three, undefined, { hidden: true })).toEqual({
+      kind: 'none',
+      reason: 'research-phase-a',
+      hidden: null,
+    });
   });
 
   it('estimate ≤ 0 or non-finite → none/insufficient-data', () => {

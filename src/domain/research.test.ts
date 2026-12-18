@@ -449,6 +449,37 @@ describe('buildResearchExport', () => {
     });
   });
 
+  it('sesje zakończone krótsze niż MIN_COUNTED_MS pominięte; trwające zostają (§7.1)', () => {
+    const at = ENROLL + HOUR;
+    const mk = (id: string, status: FocusSession['status'], ms: number): FocusSession => ({
+      ...session,
+      ...meta(id, at),
+      status,
+      accumulatedActiveMs: ms,
+      startedAt: at,
+      endedAt: status === 'completed' || status === 'abandoned' ? at + ms : null,
+    });
+    const exp = buildResearchExport({
+      code: CODE,
+      enrolledAt: ENROLL,
+      timeZone: TZ,
+      appVersion: '0.1.0',
+      tasks: [],
+      sessions: [
+        mk('s-short-done', 'completed', MIN - 1),
+        mk('s-short-abandoned', 'abandoned', 10_000),
+        mk('s-min-done', 'completed', MIN),
+        mk('s-short-running', 'running', 5_000),
+        mk('s-short-paused', 'paused', 0),
+      ],
+      notes: [],
+      categories,
+    });
+    expect(exp.events.map((e) => e.event_id).sort()).toEqual(
+      ['s-min-done', 's-short-running', 's-short-paused'].map(eid).sort(),
+    );
+  });
+
   it('notatki: tylko liczniki z nieusuniętych', () => {
     expect(build().notes).toEqual({
       count: 2,

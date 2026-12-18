@@ -10,10 +10,20 @@ export interface CompletedEstimate {
   categoryId: string | undefined;
 }
 
-export type Suggestion =
-  | { kind: 'none'; reason: 'insufficient-data' | 'research-phase-a' }
+/** A message the user would see about their estimate. */
+export type VisibleSuggestion =
   | { kind: 'accurate'; k: number; scope: 'category' | 'global' }
   | { kind: 'suggest'; k: number; scope: 'category' | 'global'; suggestedMin: number };
+
+/**
+ * `research-phase-a`: nothing is shown, but the suggestion is still computed (spec §7.2,
+ * logged in the background, e.g. `suggestedMin` in the research export); `hidden` is null
+ * when there was not enough data.
+ */
+export type Suggestion =
+  | { kind: 'none'; reason: 'insufficient-data' }
+  | { kind: 'none'; reason: 'research-phase-a'; hidden: VisibleSuggestion | null }
+  | VisibleSuggestion;
 
 /** Most recent valid tasks taken into account. */
 export const WINDOW = 10;
@@ -86,12 +96,19 @@ export function suggestEstimate(
   categoryId: string | undefined,
   opts: { hidden?: boolean } = {},
 ): Suggestion {
-  if (opts.hidden === true) return { kind: 'none', reason: 'research-phase-a' };
-  if (!Number.isFinite(estimateMin) || estimateMin <= 0) {
-    return { kind: 'none', reason: 'insufficient-data' };
-  }
+  const s = computeSuggestion(estimateMin, history, categoryId);
+  if (opts.hidden === true) return { kind: 'none', reason: 'research-phase-a', hidden: s };
+  return s ?? { kind: 'none', reason: 'insufficient-data' };
+}
+
+function computeSuggestion(
+  estimateMin: number,
+  history: readonly CompletedEstimate[],
+  categoryId: string | undefined,
+): VisibleSuggestion | null {
+  if (!Number.isFinite(estimateMin) || estimateMin <= 0) return null;
   const c = realismCoefficient(history, categoryId);
-  if (c === null) return { kind: 'none', reason: 'insufficient-data' };
+  if (c === null) return null;
   if (Math.abs(c.k - 1) <= ACCURATE_BAND + EPS) {
     return { kind: 'accurate', k: c.k, scope: c.scope };
   }

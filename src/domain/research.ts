@@ -10,6 +10,7 @@ import { TZDate } from '@date-fns/tz';
 import { z } from 'zod';
 import type { Category, FocusSession, Note, Task } from '../data/schemas';
 import { toDayKey, type DayKey } from './day';
+import { MIN_COUNTED_MS } from './session';
 
 export const RESEARCH_SCHEMA_VERSION = 1;
 
@@ -183,7 +184,8 @@ function toMin(ms: number): number {
 
 /**
  * Eksport badawczy: tylko rekordy nieusunięte, z czasem ≥ `enrolledAt`
- * (zadanie: `doneAt` jeśli ukończone, inaczej `createdAt`; sesja: `startedAt`).
+ * (zadanie: `doneAt` jeśli ukończone, inaczej `createdAt`; sesja: `startedAt`). Zakończone
+ * sesje z `accumulatedActiveMs < MIN_COUNTED_MS` pomijane (§7.1).
  * Wynik walidowany `ResearchExportSchema` — rzuca przy niepoprawnym kodzie.
  */
 export function buildResearchExport(input: ResearchExportInput): ResearchExport {
@@ -223,6 +225,9 @@ export function buildResearchExport(input: ResearchExportInput): ResearchExport 
 
   for (const s of input.sessions) {
     if (s.deletedAt !== undefined || s.startedAt < enrolledAt) continue;
+    // §7.1: zakończone sesje < 1 min nie są liczone; trwające (running/paused) zostają
+    const terminal = s.status === 'completed' || s.status === 'abandoned';
+    if (terminal && s.accumulatedActiveMs < MIN_COUNTED_MS) continue;
     stamped.push({
       at: s.startedAt,
       event: {
