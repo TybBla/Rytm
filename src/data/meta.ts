@@ -25,23 +25,39 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
+/** Zmiany pól rekordu; `undefined` czyści pole opcjonalne (to też zmiana z zegarem). */
+export type FieldChanges<T extends RecordMeta> = {
+  [K in keyof Omit<T, keyof RecordMeta>]?: T[K] | undefined;
+};
+
 /**
  * Nanosi `changes` na rekord. `fieldClock[pole] = now` i `updatedAt = now` tylko dla pól
  * faktycznie zmienionych; gdy nic się nie zmieniło — zwraca ten sam obiekt.
+ * `undefined` dla pola obecnego w rekordzie usuwa klucz (zmiana); dla nieobecnego — nic.
  */
-export function touch<T extends RecordMeta>(
-  rec: T,
-  changes: Partial<Omit<T, keyof RecordMeta>>,
-  now: number,
-): T {
+export function touch<T extends RecordMeta>(rec: T, changes: FieldChanges<T>, now: number): T {
   const current: Record<string, unknown> = rec;
-  const changed = Object.entries(changes)
-    .filter(([k, v]) => v !== undefined && !deepEqual(current[k], v))
-    .map(([k]) => k);
-  if (changed.length === 0) return rec;
+  const sets: [string, unknown][] = [];
+  const clears: string[] = [];
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === undefined) {
+      if (Object.hasOwn(rec, k)) clears.push(k);
+    } else if (!deepEqual(current[k], v)) {
+      sets.push([k, v]);
+    }
+  }
+  if (sets.length === 0 && clears.length === 0) return rec;
   const fieldClock = { ...rec.fieldClock };
-  for (const k of changed) fieldClock[k] = now;
-  return { ...rec, ...changes, updatedAt: now, fieldClock };
+  const next: T = { ...rec, updatedAt: now, fieldClock };
+  for (const [k, v] of sets) {
+    Reflect.set(next, k, v);
+    fieldClock[k] = now;
+  }
+  for (const k of clears) {
+    Reflect.deleteProperty(next, k);
+    fieldClock[k] = now;
+  }
+  return next;
 }
 
 /** Tombstone: ustawia `deletedAt` (i jego zegar). Ponowne usunięcie nic nie zmienia. */

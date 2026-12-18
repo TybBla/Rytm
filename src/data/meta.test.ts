@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deepEqual, newId, softDelete, touch } from './meta';
-import type { Task } from './schemas';
+import { DayKeySchema, TaskSchema, type Task } from './schemas';
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -77,10 +77,33 @@ describe('touch', () => {
     expect(r.steps?.[0]?.done).toBe(true);
   });
 
-  it('pole o wartości undefined w changes jest ignorowane', () => {
-    const t = { ...task(), estimateMin: 30 };
-    const changes: Partial<Omit<Task, 'id'>> = {};
-    expect(touch(t, changes, 5_000)).toBe(t);
+  it('undefined dla istniejącego pola czyści je: klucz usunięty, zegar podbity, schemat przechodzi', () => {
+    const t: Task = {
+      ...task(),
+      categoryId: 'cat-1',
+      plannedFor: DayKeySchema.parse('2026-12-18'),
+    };
+    const r = touch(t, { categoryId: undefined, plannedFor: undefined }, 5_000);
+    expect(r).not.toBe(t);
+    expect(Object.hasOwn(r, 'categoryId')).toBe(false);
+    expect(Object.hasOwn(r, 'plannedFor')).toBe(false);
+    expect(r.fieldClock).toEqual({ title: 1_000, categoryId: 5_000, plannedFor: 5_000 });
+    expect(r.updatedAt).toBe(5_000);
+    expect(t.categoryId).toBe('cat-1');
+    expect(TaskSchema.safeParse(r).success).toBe(true);
+  });
+
+  it('undefined dla nieobecnego pola to brak zmiany (ten sam obiekt)', () => {
+    const t = task();
+    expect(touch(t, { categoryId: undefined }, 5_000)).toBe(t);
+  });
+
+  it('zmiana i wyczyszczenie w jednym wywołaniu', () => {
+    const t: Task = { ...task(), firstStep: 'x' };
+    const r = touch(t, { title: 'B', firstStep: undefined }, 5_000);
+    expect(r.title).toBe('B');
+    expect('firstStep' in r).toBe(false);
+    expect(r.fieldClock).toEqual({ title: 5_000, firstStep: 5_000 });
   });
 });
 

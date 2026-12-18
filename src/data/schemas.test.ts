@@ -133,6 +133,18 @@ describe('CategorySchema', () => {
     expect(CategorySchema.safeParse({ ...base, name: 'Sport' }).success).toBe(true);
   });
 
+  it('kategoria domyślna nie może mieć nazwy (nazwy z i18n)', () => {
+    expect(
+      CategorySchema.safeParse({
+        ...meta,
+        key: 'study',
+        name: 'Nauka',
+        color: 'sage',
+        icon: 'book',
+      }).success,
+    ).toBe(false);
+  });
+
   it('odrzuca nieznany klucz', () => {
     expect(
       CategorySchema.safeParse({ ...meta, key: 'gym', color: 'sage', icon: 'x' }).success,

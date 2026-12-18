@@ -48,8 +48,8 @@ export const CategorySchema = RecordMetaSchema.extend({
   name: z.string().trim().min(1).max(40).exactOptional(),
   color: z.string().min(1),
   icon: z.string().min(1),
-}).refine((c) => c.key !== 'custom' || c.name !== undefined, {
-  error: 'Kategoria użytkownika wymaga nazwy',
+}).refine((c) => (c.key === 'custom' ? c.name !== undefined : c.name === undefined), {
+  error: 'Nazwa wymagana tylko (i zawsze) dla kategorii custom',
   path: ['name'],
 });
 export type Category = z.infer<typeof CategorySchema>;
