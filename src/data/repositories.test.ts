@@ -11,7 +11,13 @@ import {
   type CreateInput,
   type Repositories,
 } from './repositories';
-import { RESEARCH_ID, SETTINGS_ID, SyncOutboxEntrySchema, TaskSchema } from './schemas';
+import {
+  DEFAULT_CATEGORY_ID,
+  RESEARCH_ID,
+  SETTINGS_ID,
+  SyncOutboxEntrySchema,
+  TaskSchema,
+} from './schemas';
 
 const T0 = 1_766_000_000_000;
 const day = (s: string): DayKey => s as DayKey; // cast: literały dni w testach są poprawne
@@ -289,6 +295,22 @@ describe('seedDefaults i singletony', () => {
     expect(await db.outbox.count()).toBe(5);
   });
 
+  it('kategorie domyślne mają stałe id — dwie bazy seedowane w różnym czasie dają te same id', async () => {
+    const other = createDb(`test-${newId()}`);
+    await other.open();
+    try {
+      await seedDefaults(db, T0, 'UTC');
+      await seedDefaults(other, T0 + 86_400_000, 'Europe/Warsaw');
+      const ids = async (d: RytmDB) =>
+        (await d.categories.toArray()).map((c) => [c.key, c.id] as const).sort();
+      expect(await ids(other)).toEqual(await ids(db));
+      expect(new Map(await ids(db))).toEqual(new Map(Object.entries(DEFAULT_CATEGORY_ID)));
+    } finally {
+      other.close();
+      await other.delete();
+    }
+  });
+
   it('seedDefaults uzupełnia tylko brakujące; usunięta kategoria domyślna nie wraca', async () => {
     await seedDefaults(db, T0, 'UTC');
     const work = (await repo.categories.all()).find((c) => c.key === 'work');
@@ -339,9 +361,8 @@ describe('wydajność (fixtury)', () => {
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((x) => x.plannedFor === targetDay)).toBe(true);
     expect(links.every((n) => n.linkedNoteIds.includes(targetNote))).toBe(true);
-    console.info(`perf: byDay ${byDayMs.toFixed(1)} ms, backlinks ${backlinksMs.toFixed(1)} ms`);
-    expect(byDayMs).toBeLessThan(50);
-    expect(backlinksMs).toBeLessThan(50);
+    expect(byDayMs, `byDay ${byDayMs.toFixed(1)} ms`).toBeLessThan(50);
+    expect(backlinksMs, `backlinks ${backlinksMs.toFixed(1)} ms`).toBeLessThan(50);
   });
 
   it('buildFixtures jest deterministyczne i daje rekordy zgodne ze schematami', async () => {

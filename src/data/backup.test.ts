@@ -130,6 +130,7 @@ describe('importBackup — odrzucenia (baza nietknięta)', () => {
     const [plant] = good.tables.plant;
     const bad = { ...good, tables: { ...good.tables, plant: [{ ...plant, id: 'other' }] } };
     expect(await importBackup(db, bad)).toEqual({ ok: false, error: 'invalid-format' });
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('awaria zapisu w trakcie importu → wyjątek i pełne wycofanie transakcji', async () => {

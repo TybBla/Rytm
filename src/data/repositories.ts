@@ -11,6 +11,7 @@ import { deepEqual, newId, softDelete, touch, type FieldChanges } from './meta';
 import {
   CategorySchema,
   DEFAULT_CATEGORIES,
+  DEFAULT_CATEGORY_ID,
   DeadlineSchema,
   FocusSessionSchema,
   NoteSchema,
@@ -275,8 +276,8 @@ export type Repositories = ReturnType<typeof createRepositories>;
 
 /**
  * Dane startowe, idempotentnie, w jednej transakcji (z wpisami outbox):
- * - 3 kategorie domyślne — każda tylko gdy nie ma ŻADNEGO rekordu z tym kluczem (także
- *   usuniętego: skasowana kategoria domyślna nie wraca),
+ * - 3 kategorie domyślne o stałych id (`DEFAULT_CATEGORY_ID`) — każda tylko gdy rekordu o tym
+ *   id nie ma wcale (także usuniętego: skasowana kategoria domyślna nie wraca),
  * - ustawienia z `timeZone` (strefa IANA urządzenia, np. z `Intl`) — gdy brak,
  * - roślina `{ growthPoints: 0, health: 3, strictMode: false }` — gdy brak.
  */
@@ -284,8 +285,10 @@ export async function seedDefaults(db: RytmDB, now: number, timeZone: string): P
   const c = contexts(db);
   await db.transaction('rw', [db.categories, db.settings, db.plant, db.outbox], async () => {
     for (const def of DEFAULT_CATEGORIES) {
-      if ((await db.categories.where('key').equals(def.key).count()) === 0) {
-        await insertIn(c.categories, def, newId(), now);
+      const id = DEFAULT_CATEGORY_ID[def.key];
+      // get() widzi też tombstone — usunięta kategoria domyślna nie wraca
+      if ((await db.categories.get(id)) === undefined) {
+        await insertIn(c.categories, def, id, now);
       }
     }
     if ((await db.settings.get(SETTINGS_ID)) === undefined) {

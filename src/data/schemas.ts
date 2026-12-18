@@ -61,6 +61,16 @@ export const DEFAULT_CATEGORIES = [
   { key: 'reading', color: 'blue', icon: 'book-open' },
 ] as const satisfies readonly Pick<Category, 'key' | 'color' | 'icon'>[];
 
+/**
+ * Stałe id kategorii domyślnych: dwa urządzenia seedujące offline tworzą TEN SAM rekord
+ * (sync LWW po id scala je zamiast duplikować), a usunięta domyślna pozostaje tombstone'em.
+ */
+export const DEFAULT_CATEGORY_ID = {
+  study: 'category-study',
+  work: 'category-work',
+  reading: 'category-reading',
+} as const satisfies Record<(typeof DEFAULT_CATEGORIES)[number]['key'], string>;
+
 // ---------- Zadanie ----------
 
 export const SourceSchema = z.enum(['user', 'ai']);
