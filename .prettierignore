@@ -1,0 +1,8 @@
+dist
+coverage
+node_modules
+package-lock.json
+.superpowers
+docs
+CLAUDE.md
+README.md
