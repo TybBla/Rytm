@@ -131,4 +131,19 @@ describe('weeklySummary', () => {
   it('rounds focusMin', () => {
     expect(weeklySummary({ ...base, focusMinThisWeek: 104.6 }).params.focusMin).toBe(105);
   });
+  it('exactly +10% → moreThanLastWeek', () => {
+    expect(weeklySummary({ ...base, focusMinThisWeek: 110 }).key).toBe('moreThanLastWeek');
+  });
+  it('exactly -10% → lessThanLastWeek', () => {
+    expect(weeklySummary({ ...base, focusMinThisWeek: 90 }).key).toBe('lessThanLastWeek');
+  });
+  it('empty wins over improving medians', () => {
+    const r = weeklySummary({
+      ...base,
+      focusMinThisWeek: 0,
+      medianAbsLogRatioThisWeek: 0.1,
+      medianAbsLogRatioLastWeek: 0.5,
+    });
+    expect(r.key).toBe('empty');
+  });
 });

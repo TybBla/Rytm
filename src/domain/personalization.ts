@@ -48,12 +48,12 @@ export function weeklySummary(input: {
   if (cur === 0) return { key: 'empty', params };
   const mThis = input.medianAbsLogRatioThisWeek;
   const mLast = input.medianAbsLogRatioLastWeek;
-  if (mThis !== null && mLast !== null && mThis <= 0.9 * mLast) {
+  if (mThis !== null && mLast !== null && mThis * 10 <= mLast * 9) {
     return { key: 'estimatesImproving', params };
   }
   if (prev === 0) return { key: 'firstSessions', params };
   const deltaPct = Math.round(Math.abs((cur - prev) / prev) * 100);
-  if (cur >= 1.1 * prev) return { key: 'moreThanLastWeek', params: { ...params, deltaPct } };
-  if (cur <= 0.9 * prev) return { key: 'lessThanLastWeek', params: { ...params, deltaPct } };
+  if (cur * 10 >= prev * 11) return { key: 'moreThanLastWeek', params: { ...params, deltaPct } };
+  if (cur * 10 <= prev * 9) return { key: 'lessThanLastWeek', params: { ...params, deltaPct } };
   return { key: 'steady', params };
 }
