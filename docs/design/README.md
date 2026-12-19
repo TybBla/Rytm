@@ -30,6 +30,6 @@ Rozmiary i kolory z rund 3–8 nadpisują wartości z sekcji „Zasady” powyż
 - Pływający pasek kart (tło `surface`, `rounded-nav`) z etykietami zawsze widocznymi.
 - Pierścień wzrostu rośliny z podpisem „Etap N z 5”.
 - Obok dużego „Start fokusu” mały link „Zmień czas”.
-- Przełącznik Dziś | Tydzień jako pigułka.
+- Przełącznik Dziś | Tydzień jako pigułka, po prawej; nagłówek wersja 2: roślina z pierścieniem listków po lewej, data jednym wierszem (Fraunces) pod spodem.
 
 Canvas: https://claude.ai/artifact/Vqi6LYMH5LHszUkh28BCh7 (strona „Runda 8”).
