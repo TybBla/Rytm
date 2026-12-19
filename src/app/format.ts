@@ -54,3 +54,10 @@ export function pluralKey(lang: Lang, n: number): PluralCategory {
 export function formatRelativeDay(days: number, lang: Lang): string {
   return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(days, 'day');
 }
+
+/** „14 gru” / „Dec 14” — krótka data dnia (etykieta zakresu tygodnia). */
+export function formatDayMonth(day: DayKey, lang: Lang): string {
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    utcDate(day),
+  );
+}

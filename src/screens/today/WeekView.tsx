@@ -1,8 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { formatDayHeader, formatRelativeDay, formatWeekday, pluralKey } from '@/app/format';
+import {
+  formatDayHeader,
+  formatDayMonth,
+  formatRelativeDay,
+  formatWeekday,
+  pluralKey,
+} from '@/app/format';
 import { useRepos, useSettings } from '@/app/hooks';
 import type { Deadline, Task } from '@/data/schemas';
 import { addDays, type DayKey } from '@/domain/day';
@@ -12,7 +19,7 @@ import { cn } from '@/lib/utils';
 import { DeadlineSheet } from './DeadlineSheet';
 import { TaskBlock } from './TaskBlock';
 import { TaskSheet } from './TaskSheet';
-import { useTaskActions } from './useTaskActions';
+import { UNDO_MS, useTaskActions } from './useTaskActions';
 
 const NAV =
   'flex size-11 items-center justify-center rounded-pill outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
@@ -37,7 +44,7 @@ export function WeekView({ today }: { today: DayKey }) {
     open: false,
   });
 
-  const data = useLiveQuery(async () => {
+  const live = useLiveQuery(async () => {
     const [tasks, deadlines, categories] = await Promise.all([
       repos.tasks.between(first, last),
       repos.deadlines.between(first, last),
@@ -46,6 +53,11 @@ export function WeekView({ today }: { today: DayKey }) {
     return { tasks, deadlines, categories };
   }, [repos, first, last]);
 
+  // Przy zmianie tygodnia `useLiveQuery` na chwilę zwraca `undefined`; zachowujemy poprzednie dane,
+  // żeby widok się nie odmontował (inaczej fokus spada na body).
+  const [kept, setKept] = useState(live);
+  if (live !== undefined && live !== kept) setKept(live);
+  const data = live ?? kept;
   if (data === undefined || settings === undefined) return null;
   const dayTasks = data.tasks.filter((x) => x.plannedFor === selected);
   const deadlines = [...data.deadlines].sort((a, b) =>
@@ -55,7 +67,7 @@ export function WeekView({ today }: { today: DayKey }) {
 
   return (
     <div className="mt-4">
-      <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between">
         <button
           type="button"
           aria-label={t('week.prev')}
@@ -66,44 +78,9 @@ export function WeekView({ today }: { today: DayKey }) {
         >
           <ChevronLeft aria-hidden="true" className="size-5" />
         </button>
-        <div role="group" aria-label={t('week.strip')} className="grid flex-1 grid-cols-7 gap-1">
-          {week.map((d) => {
-            const open = data.tasks.filter((x) => x.plannedFor === d && !x.done).length;
-            const isToday = d === today;
-            const isSelected = d === selected;
-            return (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={isSelected}
-                {...(isToday ? { 'aria-current': 'date' as const } : {})}
-                onClick={() => {
-                  setPicked(d);
-                }}
-                className={cn(
-                  'rounded-button flex min-h-14 flex-col items-center justify-center gap-0.5 border-2 border-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  isSelected ? 'bg-field text-on-field' : 'bg-surface text-ink',
-                  isToday && !isSelected && 'border-field',
-                )}
-              >
-                <span className="text-xs font-medium">{formatWeekday(d, lang, 'short')}</span>
-                <span className="text-base font-semibold tabular-nums">{Number(d.slice(8))}</span>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'size-1.5 rounded-pill',
-                    open > 0 ? (isSelected ? 'bg-on-field' : 'bg-field') : 'bg-transparent',
-                  )}
-                />
-                {open > 0 && (
-                  <span className="sr-only">
-                    {t(`week.tasksCount.${pluralKey(lang, open)}`, { n: open })}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <p className="text-base font-medium tabular-nums">
+          {formatDayMonth(first, lang)} – {formatDayMonth(last, lang)}
+        </p>
         <button
           type="button"
           aria-label={t('week.next')}
@@ -114,6 +91,51 @@ export function WeekView({ today }: { today: DayKey }) {
         >
           <ChevronRight aria-hidden="true" className="size-5" />
         </button>
+      </div>
+      <div
+        role="group"
+        aria-label={t('week.strip')}
+        className="mt-1 grid grid-cols-[repeat(7,minmax(0,1fr))] gap-0.5"
+      >
+        {week.map((d) => {
+          const open = data.tasks.filter((x) => x.plannedFor === d && !x.done).length;
+          const isToday = d === today;
+          const isSelected = d === selected;
+          return (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={isSelected}
+              {...(isToday ? { 'aria-current': 'date' as const } : {})}
+              onClick={() => {
+                setPicked(d);
+              }}
+              className={cn(
+                'rounded-button flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-2 border-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                isSelected ? 'bg-field text-on-field' : 'bg-surface text-ink',
+                isToday && !isSelected && 'border-field',
+              )}
+            >
+              <span aria-hidden="true" className="text-xs font-medium">
+                {formatWeekday(d, lang, 'narrow')}
+              </span>
+              <span aria-hidden="true" className="text-base font-semibold tabular-nums">
+                {Number(d.slice(8))}
+              </span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-1.5 rounded-pill',
+                  open > 0 ? (isSelected ? 'bg-on-field' : 'bg-field') : 'bg-transparent',
+                )}
+              />
+              <span className="sr-only">
+                {formatDayHeader(d, lang)}
+                {open > 0 && `, ${t(`week.tasksCount.${pluralKey(lang, open)}`, { n: open })}`}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <section className="mt-5" aria-labelledby="week-day">
@@ -142,7 +164,20 @@ export function WeekView({ today }: { today: DayKey }) {
                 onOpen={(x) => {
                   setTaskSheet({ open: true, task: x });
                 }}
-                onMove={(x) => void actions.moveTo(x, addDays(x.plannedFor ?? selected, 1))}
+                onMove={(x) => {
+                  const from = x.plannedFor ?? selected;
+                  void actions.moveTo(x, addDays(from, 1)).then(() => {
+                    toast(t('week.moved'), {
+                      duration: UNDO_MS,
+                      action: {
+                        label: t('today.undo'),
+                        onClick: () => {
+                          void actions.moveTo(x, from);
+                        },
+                      },
+                    });
+                  });
+                }}
               />
             ))}
           </ul>

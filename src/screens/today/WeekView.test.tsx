@@ -63,9 +63,15 @@ function renderWeek() {
   );
 }
 
-async function strip() {
+async function strip(): Promise<HTMLElement[]> {
   const group = await screen.findByRole('group', { name: 'Dni tygodnia' });
   return within(group).getAllByRole('button');
+}
+
+function nth(list: HTMLElement[], i: number): HTMLElement {
+  const el = list[i];
+  if (el === undefined) throw new Error(`brak elementu ${String(i)}`);
+  return el;
 }
 
 describe('WeekView', () => {
@@ -73,7 +79,7 @@ describe('WeekView', () => {
     renderWeek();
     const days = await strip();
     expect(days).toHaveLength(7);
-    expect(days[0]?.textContent).toMatch(/pon/i);
+    expect(days[0]?.textContent).toMatch(/poniedziałek, 14 grudnia/i);
     expect(days[0]?.textContent).toContain('14');
     expect(days[6]?.textContent).toContain('20');
     expect(days[3]).toHaveAttribute('aria-current', 'date');
@@ -86,7 +92,7 @@ describe('WeekView', () => {
     renderWeek();
     await screen.findByText('Zadanie czwartkowe');
     expect(screen.queryByText('Zadanie piątkowe')).toBeNull();
-    await userEvent.click((await strip())[4] as HTMLElement);
+    await userEvent.click(nth(await strip(), 4));
     await screen.findByText('Zadanie piątkowe');
     await userEvent.click(
       screen.getByRole('button', { name: /Przesuń na jutro: Zadanie piątkowe/ }),
@@ -123,6 +129,103 @@ describe('WeekView', () => {
       const list = await db.deadlines.toArray();
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ title: 'Termin A', date: '2026-12-19' });
+    });
+  });
+
+  it('termin z przeszłości ma „minął”', async () => {
+    await addDeadline('Termin stary', '2026-12-14');
+    renderWeek();
+    const row = await screen.findByText(/Termin stary/);
+    expect(row.closest('button')).toHaveTextContent('minął');
+  });
+
+  it('dzień z niezrobionym zadaniem ma licznik dla czytników; zrobiony nie', async () => {
+    await addTask('Zadanie A', '2026-12-17');
+    const done = await addTask('Zadanie B', '2026-12-18');
+    await createRepositories(db).tasks.update(done.id, { done: true, doneAt: NOW }, NOW);
+    renderWeek();
+    await screen.findByText('Zadanie A');
+    await waitFor(async () => {
+      expect(nth(await strip(), 3)).toHaveTextContent('1 do zrobienia');
+    });
+    expect(nth(await strip(), 4)).not.toHaveTextContent('do zrobienia');
+  });
+
+  it('aria-current podąża za dzisiejszą datą (znika w innym tygodniu)', async () => {
+    renderWeek();
+    await strip();
+    await userEvent.click(screen.getByRole('button', { name: 'Następny tydzień' }));
+    await waitFor(async () => {
+      expect(nth(await strip(), 0)).toHaveTextContent('21 grudnia');
+    });
+    for (const b of await strip()) expect(b).not.toHaveAttribute('aria-current');
+    await userEvent.click(screen.getByRole('button', { name: 'Poprzedni tydzień' }));
+    await waitFor(async () => {
+      expect(nth(await strip(), 3)).toHaveAttribute('aria-current', 'date');
+    });
+  });
+
+  it('granica roku: 31.12 → 28.12–03.01, następny tydzień od 04.01', async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 9, 0));
+    renderWeek();
+    const days = await strip();
+    expect(nth(days, 0)).toHaveTextContent('28 grudnia');
+    expect(nth(days, 6)).toHaveTextContent('3 stycznia');
+    await userEvent.click(screen.getByRole('button', { name: 'Następny tydzień' }));
+    await waitFor(async () => {
+      expect(nth(await strip(), 0)).toHaveTextContent('4 stycznia');
+    });
+  });
+
+  it('fokus zostaje na przycisku „Następny tydzień” po kliknięciu', async () => {
+    renderWeek();
+    await strip();
+    const next = screen.getByRole('button', { name: 'Następny tydzień' });
+    await userEvent.click(next);
+    await waitFor(async () => {
+      expect(nth(await strip(), 0)).toHaveTextContent('21 grudnia');
+    });
+    expect(screen.getByRole('button', { name: 'Następny tydzień' })).toHaveFocus();
+  });
+
+  it('„Przesuń na jutro” pokazuje toast z Cofnij, który przywraca dzień', async () => {
+    const task = await addTask('Zadanie A', '2026-12-17');
+    renderWeek();
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Przesuń na jutro: Zadanie A/ }),
+    );
+    await screen.findByText('Przeniesiono na jutro');
+    await userEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
+    await waitFor(async () => {
+      expect((await createRepositories(db).tasks.get(task.id))?.plannedFor).toBe('2026-12-17');
+    });
+  });
+
+  it('edycja terminu zapisuje zmiany', async () => {
+    const d = await addDeadline('Termin A', '2026-12-18');
+    renderWeek();
+    await userEvent.click(await screen.findByText(/Termin A/));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByLabelText('Tytuł');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Termin B');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Zapisz' }));
+    await waitFor(async () => {
+      expect((await createRepositories(db).deadlines.get(d.id))?.title).toBe('Termin B');
+    });
+  });
+
+  it('usuwanie terminu wymaga potwierdzenia i ustawia tombstone', async () => {
+    const d = await addDeadline('Termin A', '2026-12-18');
+    renderWeek();
+    await userEvent.click(await screen.findByText(/Termin A/));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Usuń' }));
+    const confirm = await screen.findByRole('alertdialog');
+    expect((await db.deadlines.get(d.id))?.deletedAt).toBeUndefined();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Usuń' }));
+    await waitFor(async () => {
+      expect((await db.deadlines.get(d.id))?.deletedAt).toBeDefined();
     });
   });
 });

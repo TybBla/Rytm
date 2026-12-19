@@ -121,6 +121,18 @@ function DeadlineForm({ titleRef, deadline, defaultDay, onClose }: FormProps) {
     }
   };
 
+  const remove = async (): Promise<void> => {
+    if (deadline === undefined || busy.current) return;
+    busy.current = true;
+    try {
+      await repos.deadlines.remove(deadline.id, wallNow());
+      onClose();
+    } catch {
+      busy.current = false;
+      toast.error(t('deadlineSheet.saveError'));
+    }
+  };
+
   return (
     <>
       <SheetHeader>
@@ -212,7 +224,7 @@ function DeadlineForm({ titleRef, deadline, defaultDay, onClose }: FormProps) {
               <AlertDialogCancel>{t('deadlineSheet.cancel')}</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => {
-                  void repos.deadlines.remove(deadline.id, wallNow()).then(onClose);
+                  void remove();
                 }}
               >
                 {t('deadlineSheet.delete')}
