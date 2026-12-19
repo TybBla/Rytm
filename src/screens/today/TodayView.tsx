@@ -1,4 +1,3 @@
-import type { TFunction } from 'i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -10,28 +9,21 @@ import { suggestionHidden } from '@/domain/estimate';
 import { plantStage, streak } from '@/domain/plant';
 import { realismCoefficient, type CompletedEstimate } from '@/domain/realism';
 import { activeDays, selectTeraz } from '@/domain/today';
-import type { Category, Settings, Task } from '@/data/schemas';
+import type { DayKey } from '@/domain/day';
+import type { Category, Deadline, Settings, Task } from '@/data/schemas';
 import { EmptyState } from '../EmptyState';
+import { categoryName } from './categoryName';
+import { DeadlineRow } from './DeadlineRow';
+import { NextList } from './NextList';
 import { NowCard } from './NowCard';
+import { OverdueRow } from './OverdueRow';
+import { useTaskActions } from './useTaskActions';
 import { TodayHeader, type TodayMode } from './TodayHeader';
 
 const DEFAULT_ESTIMATE_MIN = 25;
 const STREAK_LOOKBACK_DAYS = 60;
 const HISTORY_LIMIT = 10_000;
-
-function categoryName(c: Category | undefined, t: TFunction) {
-  if (c === undefined) return undefined;
-  switch (c.key) {
-    case 'custom':
-      return c.name;
-    case 'study':
-      return t('categories.study');
-    case 'work':
-      return t('categories.work');
-    case 'reading':
-      return t('categories.reading');
-  }
-}
+const DEADLINE_HORIZON_DAYS = 14;
 
 /** Nagłówek + (Dziś | Tydzień) z danymi z Dexie; „dziś” z `useClock` w strefie ustawień. */
 export function TodayView({ settings }: { settings: Settings }) {
@@ -43,20 +35,23 @@ export function TodayView({ settings }: { settings: Settings }) {
   const { nowMs, nowMin, today } = useClock(settings.timeZone);
 
   const data = useLiveQuery(async () => {
-    const [tasks, categories, research, plant, history, sessions] = await Promise.all([
-      repos.tasks.byDay(today),
-      repos.categories.all(),
-      repos.research.get(),
-      repos.plant.get(),
-      repos.tasks.completedHistory(HISTORY_LIMIT),
-      db.sessions
-        .where('startedAt')
-        // dzień wcześniej na zapas: granica dnia w `timeZone` różni się od UTC o < 1 doby
-        .aboveOrEqual(Date.parse(`${addDays(today, -(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`))
-        .filter((s) => s.deletedAt === undefined)
-        .toArray(),
-    ]);
-    return { tasks, categories, research, plant, history, sessions };
+    const [tasks, overdue, deadline, categories, research, plant, history, sessions] =
+      await Promise.all([
+        repos.tasks.byDay(today),
+        repos.tasks.overdue(today),
+        repos.deadlines.nearest(today, DEADLINE_HORIZON_DAYS),
+        repos.categories.all(),
+        repos.research.get(),
+        repos.plant.get(),
+        repos.tasks.completedHistory(HISTORY_LIMIT),
+        db.sessions
+          .where('startedAt')
+          // dzień wcześniej na zapas: granica dnia w `timeZone` różni się od UTC o < 1 doby
+          .aboveOrEqual(Date.parse(`${addDays(today, -(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`))
+          .filter((s) => s.deletedAt === undefined)
+          .toArray(),
+      ]);
+    return { tasks, overdue, deadline, categories, research, plant, history, sessions };
   }, [repos, db, today]);
 
   const setMode = (m: TodayMode): void => {
@@ -88,6 +83,9 @@ export function TodayView({ settings }: { settings: Settings }) {
       ) : (
         <NowSection
           tasks={data.tasks}
+          overdue={data.overdue}
+          deadline={data.deadline}
+          today={today}
           categories={data.categories}
           history={data.history}
           research={data.research}
@@ -103,6 +101,9 @@ export function TodayView({ settings }: { settings: Settings }) {
 
 interface NowSectionProps {
   tasks: Task[];
+  overdue: Task[];
+  deadline: Deadline | undefined;
+  today: DayKey;
   categories: Category[];
   history: Task[];
   research: Parameters<typeof suggestionHidden>[0];
@@ -114,6 +115,9 @@ interface NowSectionProps {
 
 function NowSection({
   tasks,
+  overdue,
+  deadline,
+  today,
   categories,
   history,
   research,
@@ -123,21 +127,45 @@ function NowSection({
   nowMin,
 }: NowSectionProps) {
   const { t } = useTranslation();
+  const actions = useTaskActions();
   const teraz = selectTeraz(tasks, nowMin, DEFAULT_ESTIMATE_MIN);
+  const openAdd = (): void => {
+    // Arkusz dodawania — Task 7.
+  };
+  const openTask = (): void => {
+    // Edycja zadania — Task 7.
+  };
+  const footer = (
+    <>
+      <OverdueRow tasks={overdue} today={today} tomorrow={addDays(today, 1)} actions={actions} />
+      <DeadlineRow deadline={deadline} today={today} />
+    </>
+  );
 
   if (teraz === null) {
     return (
-      <EmptyState
-        title={t('today.emptyTitle')}
-        body={t('today.emptyBody')}
-        headingLevel={2}
-        action={{
-          label: t('today.add'),
-          onClick: () => {
-            // Arkusz dodawania — Task 7.
-          },
-        }}
-      />
+      <>
+        <EmptyState
+          title={t('today.emptyTitle')}
+          body={t('today.emptyBody')}
+          headingLevel={2}
+          action={{ label: t('today.add'), onClick: openAdd }}
+        />
+        {tasks.length > 0 && (
+          <NextList
+            tasks={tasks}
+            teraz={null}
+            categories={categories}
+            view={settings.listView}
+            nowMin={nowMin}
+            defaultMin={DEFAULT_ESTIMATE_MIN}
+            onToggle={(task) => void actions.toggleDone(task)}
+            onOpen={openTask}
+            onAdd={openAdd}
+          />
+        )}
+        {footer}
+      </>
     );
   }
 
@@ -167,14 +195,26 @@ function NowSection({
   }
 
   return (
-    <NowCard
-      task={task}
-      category={categoryName(category, t)}
-      stage={stage}
-      suggestionRow={suggestionRow}
-      onDone={() => {
-        // Odhaczanie z cofnięciem — Task 6.
-      }}
-    />
+    <>
+      <NowCard
+        task={task}
+        category={categoryName(category, t)}
+        stage={stage}
+        suggestionRow={suggestionRow}
+        onDone={() => void actions.toggleDone(task)}
+      />
+      <NextList
+        tasks={tasks}
+        teraz={task}
+        categories={categories}
+        view={settings.listView}
+        nowMin={nowMin}
+        defaultMin={DEFAULT_ESTIMATE_MIN}
+        onToggle={(x) => void actions.toggleDone(x)}
+        onOpen={openTask}
+        onAdd={openAdd}
+      />
+      {footer}
+    </>
   );
 }

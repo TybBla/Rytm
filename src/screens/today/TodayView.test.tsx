@@ -1,12 +1,14 @@
 import 'fake-indexeddb/auto';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
+import { Toaster } from '@/components/ui/sonner';
 import { createDb, type RytmDB } from '@/data/db';
 import { createRepositories, seedDefaults } from '@/data/repositories';
 import { DayKeySchema, SETTINGS_ID, type Task } from '@/data/schemas';
+import { toast } from 'sonner';
 import { pl } from '@/i18n';
 import { TodayScreen } from '../TodayScreen';
 
@@ -25,6 +27,7 @@ beforeEach(async () => {
   await db.settings.update(SETTINGS_ID, { language: 'pl', timeZone: 'Europe/Warsaw' });
 });
 afterEach(async () => {
+  toast.dismiss();
   db.close();
   await db.delete();
   vi.useRealTimers();
@@ -58,6 +61,7 @@ function renderAt(url: string) {
         element: (
           <>
             <TodayScreen />
+            <Toaster />
             <Url />
           </>
         ),
@@ -202,5 +206,166 @@ describe('TodayView: szczegóły karty', () => {
     await addTask({ plannedStart: '09:30' });
     renderAt('/');
     expect(await screen.findByText('09:30')).toBeVisible();
+  });
+});
+
+describe('TodayView: odhaczanie z cofnięciem', () => {
+  it('odhaczenie zadania „Teraz” zapisuje done+doneAt i pokazuje następne; „Cofnij” przywraca', async () => {
+    const user = userEvent.setup();
+    const a = await addTask({ title: 'Zadanie A', plannedStart: '09:30', estimateMin: 50 });
+    await addTask({ title: 'Zadanie B', plannedStart: '12:00', estimateMin: 30 });
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Zadanie A' });
+    await user.click(screen.getByRole('button', { name: pl.today.done }));
+    expect(await screen.findByRole('heading', { name: 'Zadanie B' })).toBeVisible();
+    const rec = await db.tasks.get(a.id);
+    expect(rec?.done).toBe(true);
+    expect(typeof rec?.doneAt).toBe('number');
+    await user.click(await screen.findByRole('button', { name: pl.today.undo }));
+    await waitFor(async () => {
+      const back = await db.tasks.get(a.id);
+      expect(back?.done).toBe(false);
+      expect(back !== undefined && 'doneAt' in back).toBe(false);
+    });
+    expect(await screen.findByRole('heading', { name: 'Zadanie A' })).toBeVisible();
+  });
+
+  it('po 5 s przycisk „Cofnij” znika, a zadanie zostaje zrobione', async () => {
+    // Pełne fałszywe timery zawieszają fake-indexeddb, więc czekamy realnie (toast = 5 s).
+    const user = userEvent.setup();
+    const a = await addTask({ plannedStart: '09:30', estimateMin: 50 });
+    renderAt('/');
+    await user.click(await screen.findByRole('button', { name: pl.today.done }));
+    expect(await screen.findByRole('button', { name: pl.today.undo })).toBeVisible();
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('button', { name: pl.today.undo })).toBeNull();
+      },
+      { timeout: 8_000 },
+    );
+    expect((await db.tasks.get(a.id))?.done).toBe(true);
+  }, 15_000);
+
+  it('„Cofnij” po zmianie zadania (ponowne odhaczenie przez inną drogę) nie nadpisuje stanu', async () => {
+    const user = userEvent.setup();
+    const repos = createRepositories(db);
+    const a = await addTask({ plannedStart: '09:30', estimateMin: 50 });
+    renderAt('/');
+    await user.click(await screen.findByRole('button', { name: pl.today.done }));
+    const undo = await screen.findByRole('button', { name: pl.today.undo });
+    await repos.tasks.update(a.id, { done: true, doneAt: NOW + 1_000 }, NOW + 1_000);
+    await user.click(undo);
+    await new Promise((r) => setTimeout(r, 50));
+    const rec = await db.tasks.get(a.id);
+    expect(rec?.done).toBe(true);
+    expect(rec?.doneAt).toBe(NOW + 1_000);
+  });
+});
+
+describe('TodayView: Następne', () => {
+  async function four() {
+    await addTask({ title: 'T1', plannedStart: '09:30', estimateMin: 50 });
+    await addTask({
+      title: 'T2',
+      plannedStart: '11:00',
+      estimateMin: 30,
+      categoryId: 'category-work',
+    });
+    await addTask({ title: 'T3', plannedStart: '12:00', estimateMin: 30 });
+    await addTask({ title: 'T4', plannedStart: '14:00', estimateMin: 45 });
+  }
+
+  it('pokazuje 2 bloki, po „Pokaż wszystkie” 4 (także zrobione, przekreślone)', async () => {
+    const user = userEvent.setup();
+    await four();
+    const done = await addTask({ title: 'T0', plannedStart: '08:00', estimateMin: 10 });
+    await createRepositories(db).tasks.update(done.id, { done: true, doneAt: NOW - 1000 }, NOW);
+    renderAt('/');
+    const list = await screen.findByRole('list', { name: /Następne/ });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: pl.today.showAll }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+    expect(screen.getByRole('button', { name: pl.today.showLess })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const box = screen.getByRole('checkbox', { name: /T0/ });
+    expect(box).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('T0')).toHaveClass('line-through');
+  });
+
+  it('nagłówek: liczba bloków i suma czasu', async () => {
+    await four();
+    renderAt('/');
+    expect(await screen.findByText(/3 bloki/)).toHaveTextContent('1 h 45 min');
+  });
+
+  it('data-view zależy od settings.listView', async () => {
+    await four();
+    await db.settings.update(SETTINGS_ID, { listView: 'timeline' });
+    renderAt('/');
+    expect((await screen.findByRole('list', { name: /Następne/ })).getAttribute('data-view')).toBe(
+      'timeline',
+    );
+  });
+
+  it('domyślnie blocks', async () => {
+    await four();
+    renderAt('/');
+    expect((await screen.findByRole('list', { name: /Następne/ })).getAttribute('data-view')).toBe(
+      'blocks',
+    );
+  });
+});
+
+describe('TodayView: Do przeniesienia i termin', () => {
+  it('„Na dziś” przenosi zaległe zadanie i wiersz znika', async () => {
+    const user = userEvent.setup();
+    await addTask({ title: 'Zadanie A', plannedStart: '09:30', estimateMin: 50 });
+    await addTask({
+      title: 'Stare',
+      plannedFor: DayKeySchema.parse('2026-12-17'),
+      estimateMin: 20,
+    });
+    renderAt('/');
+    const row = await screen.findByRole('button', { name: /Do przeniesienia \(1\)/ });
+    await user.click(row);
+    await user.click(screen.getByRole('button', { name: /^Na dziś/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Do przeniesienia/ })).toBeNull();
+    });
+    expect(await screen.findByText('Stare')).toBeVisible();
+  });
+
+  it('„Usuń” pyta o potwierdzenie i robi tombstone', async () => {
+    const user = userEvent.setup();
+    const old = await addTask({ title: 'Stare', plannedFor: DayKeySchema.parse('2026-12-17') });
+    renderAt('/');
+    await user.click(await screen.findByRole('button', { name: /Do przeniesienia/ }));
+    await user.click(screen.getByRole('button', { name: /^Usuń: Stare/ }));
+    await user.click(await screen.findByRole('button', { name: pl.today.delete }));
+    await waitFor(async () => {
+      expect((await db.tasks.get(old.id))?.deletedAt).toBeTypeOf('number');
+    });
+  });
+
+  it('termin za 3 dni pokazuje „za 3 dni”, za 20 dni — brak wiersza', async () => {
+    const repos = createRepositories(db);
+    await repos.deadlines.create({ title: 'Oddanie', date: DayKeySchema.parse('2026-12-21') }, NOW);
+    renderAt('/');
+    expect(await screen.findByText(/za 3 dni/)).toBeVisible();
+    expect(screen.getByRole('link', { name: /Oddanie/ })).toHaveAttribute(
+      'href',
+      '/?widok=tydzien',
+    );
+  });
+
+  it('termin za 20 dni nie jest pokazany', async () => {
+    const repos = createRepositories(db);
+    await addTask();
+    await repos.deadlines.create({ title: 'Daleko', date: DayKeySchema.parse('2027-01-07') }, NOW);
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Zadanie A' });
+    expect(screen.queryByText(/Daleko/)).toBeNull();
   });
 });
