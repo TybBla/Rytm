@@ -31,6 +31,9 @@ import { addDays, type DayKey } from '@/domain/day';
 import { buildEstimateFields, suggestionHidden } from '@/domain/estimate';
 import { suggestEstimate, type CompletedEstimate } from '@/domain/realism';
 import { categoryName } from './categoryName';
+import { CHIP as chip } from './styles';
+import { useTaskActions } from './useTaskActions';
+import { useSheetFocus } from './useSheetFocus';
 
 const HISTORY_LIMIT = 10_000;
 const PRESETS = ['15', '25', '45', '60'] as const;
@@ -53,30 +56,15 @@ export interface TaskSheetProps {
 export function TaskSheet({ open, onOpenChange, task, defaultDay }: TaskSheetProps) {
   const { t } = useTranslation();
   const settings = useSettings();
-  const titleRef = useRef<HTMLInputElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
+  const { titleRef, onOpenAutoFocus, onCloseAutoFocus } = useSheetFocus();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {settings !== undefined && (
         <SheetContent
           closeLabel={t('taskSheet.close')}
           aria-describedby={undefined}
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            // bez `Dialog.Trigger` Radix nie wie, komu oddać fokus — zapamiętujemy otwierający element
-            const a = document.activeElement;
-            openerRef.current = a instanceof HTMLElement ? a : null;
-            titleRef.current?.focus();
-          }}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            const opener = openerRef.current;
-            openerRef.current = null;
-            // Gdy otwierającego już nie ma (np. przycisk pustego stanu po dodaniu zadania),
-            // fokus trafia na nagłówek dnia.
-            if (opener?.isConnected === true) opener.focus();
-            else document.querySelector<HTMLElement>('[data-focus-fallback]')?.focus();
-          }}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <TaskForm
             key={task?.id ?? 'new'}
@@ -126,6 +114,7 @@ interface FormProps {
 function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) {
   const { t, i18n } = useTranslation();
   const repos = useRepos();
+  const actions = useTaskActions();
   const { today, nowMs } = useClock(settings.timeZone);
   const tomorrow = addDays(today, 1);
 
@@ -243,18 +232,16 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
       }
       toast(t('taskSheet.saved'));
       onClose();
+      // blokada zostaje po sukcesie: arkusz się zamyka, drugi zapis byłby duplikatem
     } catch {
-      toast.error(t('taskSheet.saveError'));
-    } finally {
       busy.current = false;
+      toast.error(t('taskSheet.saveError'));
     }
   };
 
   const kText = (k: number): string =>
     new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(k);
   const categories: Category[] = data?.categories ?? [];
-  const chip =
-    'rounded-pill min-h-11 border border-control px-4 text-base font-medium data-[state=on]:border-field data-[state=on]:bg-field data-[state=on]:text-on-field';
 
   return (
     <>
@@ -490,7 +477,9 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
               <AlertDialogCancel>{t('today.cancel')}</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => {
-                  void repos.tasks.remove(task.id, Date.now()).then(onClose);
+                  void actions.remove(task).then((ok) => {
+                    if (ok) onClose();
+                  });
                 }}
               >
                 {t('today.delete')}

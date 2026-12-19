@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { useState } from 'react';
@@ -356,11 +356,34 @@ describe('TaskSheet: fokus, podwójny zapis, drobne', () => {
     });
     const form = saveBtn().closest('form');
     if (form === null) throw new Error('brak formularza');
-    fireEvent.submit(form);
-    fireEvent.submit(form);
+    // oba wysłania w jednym `act` (jeden tick)
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
     await waitFor(async () => {
       expect(await liveTasks()).toHaveLength(1);
     });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await liveTasks()).toHaveLength(1);
+  });
+
+  it('po udanym zapisie (arkusz jeszcze zamontowany) kolejne wysłanie nie tworzy duplikatu', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await waitFor(() => {
+      expect(saveBtn()).toBeEnabled();
+    });
+    const form = saveBtn().closest('form');
+    if (form === null) throw new Error('brak formularza');
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    // arkusz w teście zostaje otwarty (mock), jak w animacji zamykania
+    fireEvent.submit(form);
+    await user.keyboard('{Enter}');
     await new Promise((r) => setTimeout(r, 100));
     expect(await liveTasks()).toHaveLength(1);
   });
@@ -402,5 +425,43 @@ describe('TaskSheet: fokus, podwójny zapis, drobne', () => {
     expect(none).toBeChecked();
     await user.click(await screen.findByRole('radio', { name: pl.categories.study }));
     expect(none).not.toBeChecked();
+  });
+});
+
+describe('useSheetFocus: element otwierający', () => {
+  function FocusHarness() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <h1 tabIndex={-1} data-focus-fallback>
+          Dziś
+        </h1>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          opener
+        </button>
+        <TaskSheet open={open} onOpenChange={setOpen} defaultDay={TODAY} />
+      </>
+    );
+  }
+
+  it('gdy otwierający nie ma fokusu (Safari: activeElement = body), fokus wraca na nagłówek', async () => {
+    const user = userEvent.setup();
+    render(
+      <DataProvider db={db}>
+        <FocusHarness />
+      </DataProvider>,
+    );
+    // `fireEvent.click` nie ustawia fokusu na przycisku, więc `activeElement` to `body`
+    fireEvent.click(await screen.findByRole('button', { name: 'opener' }));
+    expect(await screen.findByLabelText(pl.taskSheet.title)).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Dziś' })).toHaveFocus();
+    });
   });
 });

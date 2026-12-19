@@ -21,6 +21,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DayKeySchema, type Deadline } from '@/data/schemas';
 import type { DayKey } from '@/domain/day';
 import { categoryName } from './categoryName';
+import { CHIP as chip } from './styles';
+import { useSheetFocus } from './useSheetFocus';
 
 const TITLE_MAX = 200;
 const NO_CATEGORY = 'none'; // Radix traktuje '' jako brak wartości
@@ -38,27 +40,14 @@ export interface DeadlineSheetProps {
 /** Arkusz dolny dodawania i edycji terminu; zawartość montowana tylko przy otwarciu. */
 export function DeadlineSheet({ open, onOpenChange, deadline, defaultDay }: DeadlineSheetProps) {
   const { t } = useTranslation();
-  const titleRef = useRef<HTMLInputElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
+  const { titleRef, onOpenAutoFocus, onCloseAutoFocus } = useSheetFocus();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         closeLabel={t('deadlineSheet.close')}
         aria-describedby={undefined}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          // bez `Dialog.Trigger` Radix nie wie, komu oddać fokus — zapamiętujemy otwierający element
-          const a = document.activeElement;
-          openerRef.current = a instanceof HTMLElement && a !== document.body ? a : null;
-          titleRef.current?.focus();
-        }}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          const opener = openerRef.current;
-          openerRef.current = null;
-          if (opener?.isConnected === true) opener.focus();
-          else document.querySelector<HTMLElement>('[data-focus-fallback]')?.focus();
-        }}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DeadlineForm
           key={deadline?.id ?? 'new'}
@@ -93,8 +82,6 @@ function DeadlineForm({ titleRef, deadline, defaultDay, onClose }: FormProps) {
 
   const trimmed = title.trim();
   const canSave = trimmed.length > 0 && trimmed.length <= TITLE_MAX;
-  const chip =
-    'rounded-pill min-h-11 border border-control px-4 text-base font-medium data-[state=on]:border-field data-[state=on]:bg-field data-[state=on]:text-on-field';
 
   const save = async (): Promise<void> => {
     if (!canSave || busy.current) return;
