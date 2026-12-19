@@ -66,6 +66,14 @@ export const en: Translation = {
       unitSec: '{{count}} s',
       decrease: 'Decrease: {{label}}',
       increase: 'Increase: {{label}}',
+      notify: 'Notifications when a session or break ends',
+      notifyOn: 'On',
+      notifyEnable: 'Turn on',
+      notifyDenied: 'Blocked in the browser — you can turn them on in the site settings',
+      notifyIos: 'On iPhone, notifications work after you add Rytm to the Home Screen',
+      notifyUnsupported: 'This browser does not support notifications. You will only hear a sound.',
+      notifyLimit:
+        'They arrive while Rytm is open (also in the background). On iPhone — when you return to the app.',
     },
     data: {
       title: 'Data',
@@ -98,6 +106,12 @@ export const en: Translation = {
       privacy:
         'Your data stays on this device. The app works without an account and without internet.',
     },
+  },
+  notify: {
+    sessionEndTitle: 'Session finished',
+    sessionEndBody: 'Time for a moment to breathe.',
+    breakEndTitle: 'Break finished',
+    breakEndBody: 'Whenever you are ready, get back to it.',
   },
   pwa: {
     updateTitle: 'A new version of the app is available.',

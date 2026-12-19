@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from 'react-router';
 import { Toaster } from '@/components/ui/sonner';
+import { defaultChime, defaultNotifier } from './focus/defaults';
 import { FocusRuntime } from './focus/FocusRuntime';
 import { useActiveSession } from './hooks';
 import { NavBar } from './NavBar';
@@ -13,7 +14,7 @@ export function AppLayout() {
   const immersive = pathname === ROUTES.focus && session !== null && session !== undefined;
   return (
     <div className="relative z-[1] min-h-dvh">
-      <FocusRuntime />
+      <FocusRuntime deps={{ notifier: defaultNotifier, chime: defaultChime }} />
       {!immersive && <NavBar />}
       <Toaster position="top-center" />
       <UpdatePrompt />

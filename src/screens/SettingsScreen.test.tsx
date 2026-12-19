@@ -7,6 +7,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { createDb, type RytmDB } from '@/data/db';
 import { seedDefaults } from '@/data/repositories';
 import { SETTINGS_ID } from '@/data/schemas';
+import type { NotifyEnv } from '@/app/focus/notify';
 import { pl } from '@/i18n';
 import { SettingsScreen } from './SettingsScreen';
 
@@ -24,10 +25,10 @@ afterEach(async () => {
   await db.delete();
 });
 
-function renderScreen() {
+function renderScreen(notifyEnv?: NotifyEnv) {
   render(
     <DataProvider db={db}>
-      <SettingsScreen />
+      <SettingsScreen {...(notifyEnv === undefined ? {} : { notifyEnv })} />
       <Toaster />
     </DataProvider>,
   );
@@ -139,5 +140,35 @@ describe('SettingsScreen', () => {
       expect((await settingsRow())?.sessionMin).toBe(25);
     });
     expect(await db.categories.count()).toBe(3);
+  });
+
+  describe('powiadomienia', () => {
+    const env = (permission: ReturnType<NotifyEnv['permission']>, iosTab = false) => {
+      const request = vi.fn(() => Promise.resolve('granted' as const));
+      return { request, env: { permission: () => permission, request, iosTab: () => iosTab } };
+    };
+    it('default → „Włącz” woła request w kliknięciu i pokazuje „Włączone”', async () => {
+      const user = userEvent.setup();
+      const { env: e, request } = env('default');
+      renderScreen(e);
+      const btn = await screen.findByRole('button', { name: pl.settings.focus.notifyEnable });
+      expect(request).not.toHaveBeenCalled();
+      await user.click(btn);
+      expect(request).toHaveBeenCalledOnce();
+      expect(await screen.findByText(pl.settings.focus.notifyOn)).toBeInTheDocument();
+    });
+    it('denied → wskazówka o blokadzie, bez przycisku', async () => {
+      renderScreen(env('denied').env);
+      expect(await screen.findByText(/Zablokowane w przeglądarce/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: pl.settings.focus.notifyEnable })).toBeNull();
+    });
+    it('brak Notification + iOS → tekst o ekranie głównym', async () => {
+      renderScreen(env('unsupported', true).env);
+      expect(await screen.findByText(/dodaniu Rytmu do ekranu głównego/)).toBeInTheDocument();
+    });
+    it('zawsze dopisek o ograniczeniach', async () => {
+      renderScreen(env('granted').env);
+      expect(await screen.findByText(pl.settings.focus.notifyLimit)).toBeInTheDocument();
+    });
   });
 });

@@ -43,6 +43,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        importScripts: ['notify-sw.js'],
       },
     }),
   ],

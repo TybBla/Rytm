@@ -65,6 +65,14 @@ export const pl = {
       unitSec: '{{count}} s',
       decrease: 'Zmniejsz: {{label}}',
       increase: 'Zwiększ: {{label}}',
+      notify: 'Powiadomienia o końcu sesji i przerwy',
+      notifyOn: 'Włączone',
+      notifyEnable: 'Włącz',
+      notifyDenied: 'Zablokowane w przeglądarce — możesz je włączyć w ustawieniach strony',
+      notifyIos: 'Na iPhonie powiadomienia działają po dodaniu Rytmu do ekranu głównego',
+      notifyUnsupported: 'Ta przeglądarka nie obsługuje powiadomień. Usłyszysz tylko dźwięk.',
+      notifyLimit:
+        'Przychodzą, gdy Rytm jest otwarty (także w tle). Na iPhonie — po powrocie do aplikacji.',
     },
     data: {
       title: 'Dane',
@@ -95,6 +103,12 @@ export const pl = {
       version: 'Wersja {{version}}',
       privacy: 'Twoje dane zostają na tym urządzeniu. Aplikacja działa bez konta i bez internetu.',
     },
+  },
+  notify: {
+    sessionEndTitle: 'Sesja skończona',
+    sessionEndBody: 'Czas na chwilę oddechu.',
+    breakEndTitle: 'Przerwa skończona',
+    breakEndBody: 'Gdy będziesz gotowa lub gotowy, wróć do pracy.',
   },
   pwa: {
     updateTitle: 'Dostępna jest nowa wersja aplikacji.',

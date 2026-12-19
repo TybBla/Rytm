@@ -1,12 +1,22 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { browserNotifyEnv, type NotifyEnv } from '@/app/focus/notify';
 import { useDb, useRepos } from '@/app/hooks';
+import { Button } from '@/components/ui/button';
 import type { Settings } from '@/data/schemas';
 import { Section } from './Section';
 import { Stepper } from './Stepper';
 import { SwitchRow } from './SwitchRow';
 
-export function FocusSection({ settings }: { settings: Settings }) {
+export function FocusSection({
+  settings,
+  notifyEnv = browserNotifyEnv,
+}: {
+  settings: Settings;
+  notifyEnv?: NotifyEnv;
+}) {
   const { t } = useTranslation();
+  const [permission, setPermission] = useState(() => notifyEnv.permission());
   const repos = useRepos();
   const db = useDb();
   const save = (changes: Parameters<typeof repos.settings.update>[0]): void => {
@@ -68,6 +78,38 @@ export function FocusSection({ settings }: { settings: Settings }) {
           save({ soundOn });
         }}
       />
+      <div className="flex flex-col gap-1 py-1">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <span className="text-base text-ink">{t('settings.focus.notify')}</span>
+          {permission === 'granted' && (
+            <span className="text-sm text-muted">{t('settings.focus.notifyOn')}</span>
+          )}
+          {permission === 'default' && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 min-w-11"
+              onClick={() => {
+                // gest użytkownika: prośba o zgodę wyłącznie tutaj
+                void notifyEnv.request().then(setPermission);
+              }}
+            >
+              {t('settings.focus.notifyEnable')}
+            </Button>
+          )}
+        </div>
+        {permission === 'denied' && (
+          <p className="text-sm text-muted">{t('settings.focus.notifyDenied')}</p>
+        )}
+        {permission === 'unsupported' && (
+          <p className="text-sm text-muted">
+            {notifyEnv.iosTab()
+              ? t('settings.focus.notifyIos')
+              : t('settings.focus.notifyUnsupported')}
+          </p>
+        )}
+        <p className="text-sm text-muted">{t('settings.focus.notifyLimit')}</p>
+      </div>
     </Section>
   );
 }

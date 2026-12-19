@@ -1,11 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { browserNotifyEnv, type NotifyEnv } from '@/app/focus/notify';
 import { useSettings } from '@/app/hooks';
 import { AppearanceSection } from './settings/AppearanceSection';
 import { DataSection } from './settings/DataSection';
 import { FocusSection } from './settings/FocusSection';
 import { Section } from './settings/Section';
 
-export function SettingsScreen() {
+export function SettingsScreen({ notifyEnv = browserNotifyEnv }: { notifyEnv?: NotifyEnv }) {
   const { t } = useTranslation();
   const settings = useSettings();
   return (
@@ -14,7 +15,7 @@ export function SettingsScreen() {
       {settings !== undefined && (
         <>
           <AppearanceSection settings={settings} />
-          <FocusSection settings={settings} />
+          <FocusSection settings={settings} notifyEnv={notifyEnv} />
           <DataSection settings={settings} />
         </>
       )}
