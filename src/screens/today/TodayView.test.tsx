@@ -218,6 +218,13 @@ describe('TodayView: szczegóły karty', () => {
     expect(await screen.findByText(/Nauka/)).toHaveTextContent('Nauka · 50 min');
   });
 
+  it('zadanie bez godziny w blokach ma tekst dla czytników „bez godziny”', async () => {
+    await addTask({ title: 'Zadanie A', plannedStart: '09:30', estimateMin: 50 });
+    await addTask({ title: 'Bez godziny', estimateMin: 25 });
+    renderAt('/');
+    expect(await screen.findByText(pl.today.noTime)).toBeInTheDocument();
+  });
+
   it('z godziną i bez szacunku pokazuje samą godzinę', async () => {
     await addTask({ plannedStart: '09:30' });
     renderAt('/');
@@ -336,6 +343,22 @@ describe('TodayView: Następne', () => {
 });
 
 describe('TodayView: Do przeniesienia i termin', () => {
+  it('„Do przeniesienia” nie jest na ekranie Dziś, tylko w Tygodniu', async () => {
+    await addTask({ title: 'Zadanie A', plannedStart: '09:30', estimateMin: 50 });
+    await addTask({ title: 'Stare', plannedFor: DayKeySchema.parse('2026-12-17') });
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Zadanie A' });
+    expect(screen.queryByRole('button', { name: /Do przeniesienia/ })).toBeNull();
+  });
+
+  it('w Tygodniu wiersz „Do przeniesienia” jest nad paskiem dni', async () => {
+    await addTask({ title: 'Stare', plannedFor: DayKeySchema.parse('2026-12-17') });
+    renderAt('/?widok=tydzien');
+    const row = await screen.findByRole('button', { name: /Do przeniesienia \(1\)/ });
+    const strip = screen.getByRole('group', { name: pl.week.strip });
+    expect(row.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('„Na dziś” przenosi zaległe zadanie i wiersz znika', async () => {
     const user = userEvent.setup();
     await addTask({ title: 'Zadanie A', plannedStart: '09:30', estimateMin: 50 });
@@ -344,7 +367,7 @@ describe('TodayView: Do przeniesienia i termin', () => {
       plannedFor: DayKeySchema.parse('2026-12-17'),
       estimateMin: 20,
     });
-    renderAt('/');
+    renderAt('/?widok=tydzien');
     const row = await screen.findByRole('button', { name: /Do przeniesienia \(1\)/ });
     await user.click(row);
     await user.click(screen.getByRole('button', { name: /^Na dziś/ }));
@@ -357,7 +380,7 @@ describe('TodayView: Do przeniesienia i termin', () => {
   it('„Usuń” pyta o potwierdzenie i robi tombstone', async () => {
     const user = userEvent.setup();
     const old = await addTask({ title: 'Stare', plannedFor: DayKeySchema.parse('2026-12-17') });
-    renderAt('/');
+    renderAt('/?widok=tydzien');
     await user.click(await screen.findByRole('button', { name: /Do przeniesienia/ }));
     await user.click(screen.getByRole('button', { name: /^Usuń: Stare/ }));
     await user.click(await screen.findByRole('button', { name: pl.today.delete }));
@@ -424,7 +447,7 @@ describe('TodayView: przesunięcie zaległego z cofnięciem', () => {
   it('„Na jutro” pokazuje toast, a „Cofnij” przywraca poprzedni dzień (handler się wykonał)', async () => {
     const user = userEvent.setup();
     const old = await addTask({ title: 'Stare', plannedFor: YESTERDAY });
-    renderAt('/');
+    renderAt('/?widok=tydzien');
     await user.click(await screen.findByRole('button', { name: /Do przeniesienia/ }));
     await user.click(screen.getByRole('button', { name: /^Na jutro: Stare/ }));
     await waitFor(async () => {
@@ -455,7 +478,7 @@ describe('TodayView: błędy zapisu i odmontowanie', () => {
   it('błąd zapisu przy przenoszeniu daje toast błędu', async () => {
     const user = userEvent.setup();
     await addTask({ title: 'Stare', plannedFor: DayKeySchema.parse('2026-12-17') });
-    renderAt('/');
+    renderAt('/?widok=tydzien');
     await user.click(await screen.findByRole('button', { name: /Do przeniesienia/ }));
     vi.spyOn(db, 'transaction').mockRejectedValue(new Error('quota'));
     await user.click(screen.getByRole('button', { name: /^Na dziś: Stare/ }));

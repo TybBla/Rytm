@@ -32,9 +32,6 @@
   --color-chart-bar: #d8e0cf;
 
   /* Tła bloków „Następne” i tekst kategorii na nich */
-  --color-block-study: #e2e9da;
-  --color-block-work: #f3e2d5;
-  --color-block-reading: #f2e9d0;
   --color-cat-study-text: #3f5a44; /* = field-deep */
   --color-cat-work-text: #8f4d2b;
   --color-cat-reading-text: #6e5418;
@@ -45,8 +42,6 @@
   --color-plant-vein: #a9bea3;
   --color-plant-rim: #c27650; /* rant doniczki, nagłówek */
   --color-plant-pot: #a65c36;
-  --color-plant-ring-leaf: #8fa98a; /* wypełniony listek pierścienia */
-  --color-plant-ring-off: #9c8f78; /* obrys pustego listka */
   --color-plant-ring-dots: #cdbfa6; /* kropkowany pierścień */
   --color-plant-flower: #e9c46a;
   --color-plant-card-leaf-a: #93af8e; /* liście na polu „Teraz” */

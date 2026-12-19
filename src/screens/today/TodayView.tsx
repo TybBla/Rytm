@@ -17,7 +17,6 @@ import { categoryName } from './categoryName';
 import { DeadlineRow } from './DeadlineRow';
 import { NextList } from './NextList';
 import { NowCard } from './NowCard';
-import { OverdueRow } from './OverdueRow';
 import { useTaskActions } from './useTaskActions';
 import { TaskSheet } from './TaskSheet';
 import { WeekView } from './WeekView';
@@ -37,23 +36,21 @@ export function TodayView({ settings }: { settings: Settings }) {
   const { nowMs, nowMin, today } = useClock(settings.timeZone);
 
   const data = useKeyedLiveQuery(today, async () => {
-    const [tasks, overdue, deadline, categories, research, plant, history, sessions] =
-      await Promise.all([
-        repos.tasks.byDay(today),
-        repos.tasks.overdue(today),
-        repos.deadlines.nearest(today, DEADLINE_HORIZON_DAYS),
-        repos.categories.all(),
-        repos.research.get(),
-        repos.plant.get(),
-        repos.tasks.completedHistory(HISTORY_LIMIT),
-        db.sessions
-          .where('startedAt')
-          // dzień wcześniej na zapas: granica dnia w `timeZone` różni się od UTC o < 1 doby
-          .aboveOrEqual(Date.parse(`${addDays(today, -(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`))
-          .filter((s) => s.deletedAt === undefined)
-          .toArray(),
-      ]);
-    return { tasks, overdue, deadline, categories, research, plant, history, sessions };
+    const [tasks, deadline, categories, research, plant, history, sessions] = await Promise.all([
+      repos.tasks.byDay(today),
+      repos.deadlines.nearest(today, DEADLINE_HORIZON_DAYS),
+      repos.categories.all(),
+      repos.research.get(),
+      repos.plant.get(),
+      repos.tasks.completedHistory(HISTORY_LIMIT),
+      db.sessions
+        .where('startedAt')
+        // dzień wcześniej na zapas: granica dnia w `timeZone` różni się od UTC o < 1 doby
+        .aboveOrEqual(Date.parse(`${addDays(today, -(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`))
+        .filter((s) => s.deletedAt === undefined)
+        .toArray(),
+    ]);
+    return { tasks, deadline, categories, research, plant, history, sessions };
   }, [repos, db]);
 
   const setMode = (m: TodayMode): void => {
@@ -93,7 +90,6 @@ export function TodayView({ settings }: { settings: Settings }) {
       ) : (
         <NowSection
           tasks={data.tasks}
-          overdue={data.overdue}
           deadline={data.deadline}
           today={today}
           categories={data.categories}
@@ -121,7 +117,6 @@ export function TodayView({ settings }: { settings: Settings }) {
 
 interface NowSectionProps {
   tasks: Task[];
-  overdue: Task[];
   deadline: Deadline | undefined;
   today: DayKey;
   categories: Category[];
@@ -137,7 +132,6 @@ interface NowSectionProps {
 
 function NowSection({
   tasks,
-  overdue,
   deadline,
   today,
   categories,
@@ -156,7 +150,6 @@ function NowSection({
   const teraz = selectTeraz(tasks, nowMin, DEFAULT_ESTIMATE_MIN);
   const footer = (
     <>
-      <OverdueRow tasks={overdue} today={today} tomorrow={addDays(today, 1)} actions={actions} />
       <DeadlineRow deadline={deadline} today={today} />
     </>
   );
