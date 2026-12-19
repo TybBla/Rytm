@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { createDb, type RytmDB } from '@/data/db';
@@ -110,6 +110,19 @@ describe('SettingsScreen', () => {
     await user.upload(input, new File(['{nie json'], 'x.json', { type: 'application/json' }));
     await user.click(await screen.findByRole('button', { name: pl.settings.data.importConfirm }));
     expect(await screen.findByText(pl.settings.data.importInvalid)).toBeInTheDocument();
+  });
+
+  it('plik większy niż 50 MB → komunikat invalid-format, bez czytania', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    const input = await screen.findByLabelText(pl.settings.data.import, { selector: 'input' });
+    const big = new File(['{}'], 'duzy.json', { type: 'application/json' });
+    Object.defineProperty(big, 'size', { value: 50 * 1024 * 1024 + 1 });
+    const read = vi.spyOn(big, 'text');
+    await user.upload(input, big);
+    await user.click(await screen.findByRole('button', { name: pl.settings.data.importConfirm }));
+    expect((await screen.findAllByText(pl.settings.data.importInvalid)).length).toBeGreaterThan(0);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('usunięcie danych wymaga potwierdzenia i przywraca ustawienia domyślne', async () => {

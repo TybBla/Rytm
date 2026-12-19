@@ -2,6 +2,8 @@
 import * as fc from 'fast-check';
 import type { BackupTables } from '../data/backup';
 import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_CATEGORY_ID,
   PLANT_ID,
   RESEARCH_ID,
   SETTINGS_ID,
@@ -338,3 +340,58 @@ export const backupTablesArb: fc.Arbitrary<BackupTables> = fc.record({
   settings: singleton(settingsArb),
   research: singleton(researchArb),
 });
+
+const META_FIELDS: ReadonlySet<string> = new Set([
+  'id',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+  'fieldClock',
+  'ownerId',
+]);
+
+/** Każde pole danych ma wpis w `fieldClock` (tak zapisuje aplikacja). */
+function fullClock<T extends RecordMeta>(r: T): T {
+  const fieldClock = { ...r.fieldClock };
+  for (const k of Object.keys(r)) {
+    if (!META_FIELDS.has(k) && fieldClock[k] === undefined) fieldClock[k] = r.updatedAt;
+  }
+  return { ...r, fieldClock };
+}
+
+/**
+ * Kopia taka, jak wyeksportowałaby ją aplikacja: oba singletony ustawień i rośliny, trzy
+ * kategorie domyślne (żywe lub z tombstone'em) i pełne zegary pól. Import takiego pliku nie
+ * ma czego dopełniać ani normalizować, więc eksport po imporcie musi być identyczny.
+ */
+export const realisticBackupTablesArb: fc.Arbitrary<BackupTables> = fc
+  .tuple(
+    backupTablesArb,
+    settingsArb,
+    plantArb,
+    fc.array(fc.option(epochArb), { minLength: 3, maxLength: 3 }),
+  )
+  .map(([t, settings, plant, tombstones]) => {
+    const defaults: Category[] = DEFAULT_CATEGORIES.map((def, i): Category => {
+      const base: Category = {
+        ...def,
+        id: DEFAULT_CATEGORY_ID[def.key],
+        createdAt: EPOCH_MIN,
+        updatedAt: EPOCH_MIN,
+        fieldClock: {},
+      };
+      const gone = tombstones[i];
+      return gone === null || gone === undefined ? base : { ...base, deletedAt: gone };
+    });
+    return {
+      ...t,
+      categories: [...t.categories, ...defaults].map(fullClock),
+      tasks: t.tasks.map(fullClock),
+      deadlines: t.deadlines.map(fullClock),
+      sessions: t.sessions.map(fullClock),
+      notes: t.notes.map(fullClock),
+      plant: [fullClock(t.plant[0] ?? plant)],
+      settings: [fullClock(t.settings[0] ?? settings)],
+      research: t.research.map(fullClock),
+    };
+  });
