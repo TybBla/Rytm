@@ -429,7 +429,8 @@ describe('createNoteSaver: poprawki przeglądu', () => {
     t.pending.shift()?.reject(new Error('zapis nieudany'));
     await vi.advanceTimersByTimeAsync(0);
     expect(t.writeDraft).toHaveBeenCalledTimes(1);
-    expect(t.writeDraft.mock.calls[0]?.[0].doc).toEqual(docOf('Treść B'));    t.setMode('instant');
+    expect(t.writeDraft.mock.calls[0]?.[0].doc).toEqual(docOf('Treść B'));
+    t.setMode('instant');
   });
 
   it('odrzucony persist (np. notatka usunięta) → szkic zostaje, stan error', async () => {
@@ -490,6 +491,35 @@ describe('createNoteSaver: poprawki przeglądu', () => {
     await expect(t.saver.flush()).resolves.toBeUndefined();
     expect(t.persist).toHaveBeenCalledTimes(2);
     expect(t.saver.state).toBe('saved');
+  });
+
+  it('dispose przy niezapisanych zmianach → szkic synchronicznie przed końcem zapisu, usunięty po zapisie', async () => {
+    const t = setup();
+    t.saver.markSaved(t.read());
+    t.setMode('manual');
+    t.type('Treść B');
+    const disposing = t.saver.dispose();
+    // jeszcze w tym samym wywołaniu: szkic jest, zapis do bazy w toku
+    expect(t.writeDraft).toHaveBeenCalledTimes(1);
+    expect(t.writeDraft.mock.calls[0]?.[0].doc).toEqual(docOf('Treść B'));
+    expect(t.clearDraft).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.persist).toHaveBeenCalledTimes(1);
+    expect(t.writeDraft.mock.invocationCallOrder[0]).toBeLessThan(
+      t.persist.mock.invocationCallOrder[0] ?? 0,
+    );
+    t.pending.shift()?.resolve();
+    await disposing;
+    expect(t.clearDraft).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('dispose bez niezapisanych zmian → bez szkicu', async () => {
+    const t = setup();
+    t.saver.markSaved(t.read());
+    await t.saver.dispose();
+    expect(t.writeDraft).not.toHaveBeenCalled();
+    expect(t.persist).not.toHaveBeenCalled();
   });
 
   it('po dispose flush i flushSync nic nie robią', async () => {

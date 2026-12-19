@@ -17,7 +17,8 @@
  *   niezapisanych zmianach najpierw synchronicznie szkic, potem `void flush()`.
  * - Szkic usuwany (`clearDraft`) tylko po udanym zapisie migawki co najmniej tak nowej jak
  *   ostatni szkic — szkic z nowszą zmianą (doszłą w trakcie zapisu) zostaje.
- * - Po `dispose()` publiczne `flush`/`flushSync` nic nie robią (sam `dispose` robi ostatni zapis).
+ * - `dispose()` jak `flushSync`: najpierw synchronicznie szkic (przy niezapisanych zmianach),
+ *   potem ostatni zapis; później publiczne `flush`/`flushSync` nic nie robią.
  */
 import type { NoteStatus } from '@/data/schemas';
 import type { NoteDoc } from '@/domain/noteDoc';
@@ -93,6 +94,7 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
   let queued: Promise<void> | null = null;
   /** Pokolenie bazy porównania: `markSaved` w trakcie zapisu unieważnia jego księgowanie. */
   let generation = 0;
+  let disposing: Promise<void> | null = null;
 
   const setState = (s: SaveState): void => {
     if (state === s) return;
@@ -240,6 +242,18 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
     return p;
   };
 
+  /** Szkic bieżącego stanu synchronicznie, gdy są niezapisane zmiany (wyjątki połykane). */
+  const draftNowIfUnsaved = (): void => {
+    if (!hasUnsaved()) return;
+    try {
+      const snap = deps.read();
+      const key = JSON.stringify(snap);
+      if (key !== lastSavedKey || state === 'error') writeDraftOf(snap, key, seq);
+    } catch {
+      // edytor niedostępny — `flush` ustawi `error`
+    }
+  };
+
   /** Zapis teraz (szeregowany) — wewnętrznie także po `dispose` (ostatni zapis). */
   function flushNow(): Promise<void> {
     clearSaveTimers();
@@ -274,15 +288,7 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
     },
     flushSync() {
       if (disposed) return;
-      if (hasUnsaved()) {
-        try {
-          const snap = deps.read();
-          const key = JSON.stringify(snap);
-          if (key !== lastSavedKey || state === 'error') writeDraftOf(snap, key, seq);
-        } catch {
-          // edytor niedostępny — `flush` ustawi `error`
-        }
-      }
+      draftNowIfUnsaved();
       void flushNow();
     },
     markSaved(s) {
@@ -293,15 +299,22 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
       clearAllTimers();
       setState('saved');
     },
-    async dispose() {
+    dispose() {
+      // kolejne wywołania czekają na ten sam ostatni zapis
+      if (disposing !== null) return disposing;
+      // odmontowanie to wyzwalacz szkicu (Ruling 11): karta może zginąć przed końcem zapisu
+      draftNowIfUnsaved();
       disposed = true;
-      try {
-        await flushNow();
-        // zapis kolejkowany w trakcie (np. `flushSync` z `pagehide`)
-        while (queued !== null || running !== null) await (queued ?? running);
-      } finally {
-        clearAllTimers();
-      }
+      disposing = (async () => {
+        try {
+          await flushNow();
+          // zapis kolejkowany w trakcie (np. `flushSync` z `pagehide`)
+          while (queued !== null || running !== null) await (queued ?? running);
+        } finally {
+          clearAllTimers();
+        }
+      })();
+      return disposing;
     },
   };
 }
