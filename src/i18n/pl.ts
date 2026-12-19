@@ -157,6 +157,7 @@ export const pl = {
     },
     moveTomorrow: 'Przesuń na jutro',
     moved: 'Przeniesiono na jutro',
+    moveError: 'Nie udało się przenieść zadania. Spróbuj ponownie.',
     emptyDay: 'Ten dzień jest wolny.',
     deadlines: 'Terminy',
     addDeadline: 'Dodaj termin',

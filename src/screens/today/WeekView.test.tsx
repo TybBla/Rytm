@@ -228,4 +228,38 @@ describe('WeekView', () => {
       expect((await db.deadlines.get(d.id))?.deletedAt).toBeDefined();
     });
   });
+
+  it('Cofnij nie nadpisuje późniejszego przesunięcia', async () => {
+    const task = await addTask('Zadanie A', '2026-12-18');
+    renderWeek();
+    await userEvent.click(nth(await strip(), 4));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Przesuń na jutro: Zadanie A/ }),
+    );
+    const firstUndo = await screen.findByRole('button', { name: 'Cofnij' });
+    await userEvent.click(nth(await strip(), 5));
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Przesuń na jutro: Zadanie A/ }),
+    );
+    await waitFor(async () => {
+      expect((await createRepositories(db).tasks.get(task.id))?.plannedFor).toBe('2026-12-20');
+    });
+    await userEvent.click(firstUndo);
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await createRepositories(db).tasks.get(task.id))?.plannedFor).toBe('2026-12-20');
+  });
+
+  it('Cofnij po usunięciu zadania nie wywala i zostawia je usunięte', async () => {
+    const task = await addTask('Zadanie A', '2026-12-17');
+    renderWeek();
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Przesuń na jutro: Zadanie A/ }),
+    );
+    const undo = await screen.findByRole('button', { name: 'Cofnij' });
+    await createRepositories(db).tasks.remove(task.id, NOW);
+    await userEvent.click(undo);
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await db.tasks.get(task.id))?.deletedAt).toBeDefined();
+    expect((await db.tasks.get(task.id))?.plannedFor).toBe('2026-12-18');
+  });
 });

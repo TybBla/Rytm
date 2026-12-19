@@ -160,6 +160,7 @@ export const en: Translation = {
     },
     moveTomorrow: 'Move to tomorrow',
     moved: 'Moved to tomorrow',
+    moveError: 'Could not move the task. Please try again.',
     emptyDay: 'This day is free.',
     deadlines: 'Deadlines',
     addDeadline: 'Add deadline',

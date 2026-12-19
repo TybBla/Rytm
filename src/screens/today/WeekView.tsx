@@ -58,6 +58,35 @@ export function WeekView({ today }: { today: DayKey }) {
   const [kept, setKept] = useState(live);
   if (live !== undefined && live !== kept) setKept(live);
   const data = live ?? kept;
+  const moveTomorrow = (x: Task): void => {
+    const from = x.plannedFor ?? selected;
+    const to = addDays(from, 1);
+    actions
+      .moveTo(x, to)
+      .then(() => {
+        toast(t('week.moved'), {
+          duration: UNDO_MS,
+          action: {
+            label: t('today.undo'),
+            onClick: () => {
+              void (async () => {
+                // cofamy tylko, gdy zadanie nadal jest tam, dokąd je przesunęliśmy (nie edytowane/usunięte)
+                const cur = await repos.tasks.get(x.id);
+                if (cur === undefined || cur.deletedAt !== undefined || cur.plannedFor !== to)
+                  return;
+                await actions.moveTo(cur, from);
+              })().catch(() => {
+                toast.error(t('week.moveError'));
+              });
+            },
+          },
+        });
+      })
+      .catch(() => {
+        toast.error(t('week.moveError'));
+      });
+  };
+
   if (data === undefined || settings === undefined) return null;
   const dayTasks = data.tasks.filter((x) => x.plannedFor === selected);
   const deadlines = [...data.deadlines].sort((a, b) =>
@@ -164,20 +193,7 @@ export function WeekView({ today }: { today: DayKey }) {
                 onOpen={(x) => {
                   setTaskSheet({ open: true, task: x });
                 }}
-                onMove={(x) => {
-                  const from = x.plannedFor ?? selected;
-                  void actions.moveTo(x, addDays(from, 1)).then(() => {
-                    toast(t('week.moved'), {
-                      duration: UNDO_MS,
-                      action: {
-                        label: t('today.undo'),
-                        onClick: () => {
-                          void actions.moveTo(x, from);
-                        },
-                      },
-                    });
-                  });
-                }}
+                onMove={moveTomorrow}
               />
             ))}
           </ul>
