@@ -42,6 +42,31 @@ export class RytmDB extends Dexie {
       research: 'id',
       outbox: 'id, at',
     });
+    // v2: nowe pola ustawień (listView, textScale); indeksy bez zmian.
+    // Odczyty repozytoriów nie parsują Zodem, więc braki uzupełnia migracja.
+    this.version(2)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table('settings')
+          .toCollection()
+          .modify((rec: Record<string, unknown>) => {
+            const updatedAt = typeof rec['updatedAt'] === 'number' ? rec['updatedAt'] : 0;
+            const clock: Record<string, number> =
+              typeof rec['fieldClock'] === 'object' && rec['fieldClock'] !== null
+                ? { ...(rec['fieldClock'] as Record<string, number>) } // cast: fieldClock zwalidowany schematem v1
+                : {};
+            if (rec['listView'] === undefined) {
+              rec['listView'] = 'blocks';
+              clock['listView'] ??= updatedAt;
+            }
+            if (rec['textScale'] === undefined) {
+              rec['textScale'] = 'normal';
+              clock['textScale'] ??= updatedAt;
+            }
+            rec['fieldClock'] = clock;
+          }),
+      );
   }
 }
 

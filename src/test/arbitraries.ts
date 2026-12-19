@@ -297,6 +297,8 @@ export const settingsArb: fc.Arbitrary<Settings> = withMeta(
     language: fc.constantFrom('pl', 'en', 'system'),
     theme: fc.constantFrom('light', 'dark', 'system'),
     calmView: fc.boolean(),
+    listView: fc.constantFrom('blocks', 'timeline'),
+    textScale: fc.constantFrom('normal', 'large', 'xlarge'),
     sessionMin: fc.integer({ min: 1, max: 120 }),
     breakMin: fc.integer({ min: 1, max: 60 }),
     graceSeconds: fc.integer({ min: 0, max: 60 }),

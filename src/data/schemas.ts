@@ -191,11 +191,18 @@ function isValidTimeZone(tz: string): boolean {
 
 export const SETTINGS_ID = 'settings';
 
+export const LIST_VIEWS = ['blocks', 'timeline'] as const;
+export type ListView = (typeof LIST_VIEWS)[number];
+export const TEXT_SCALES = ['normal', 'large', 'xlarge'] as const;
+export type TextScale = (typeof TEXT_SCALES)[number];
+
 export const SettingsSchema = RecordMetaSchema.extend({
   id: z.literal(SETTINGS_ID),
   language: z.enum(['pl', 'en', 'system']).default('system'),
   theme: z.enum(['light', 'dark', 'system']).default('system'),
   calmView: z.boolean().default(false),
+  listView: z.enum(LIST_VIEWS).default('blocks'),
+  textScale: z.enum(TEXT_SCALES).default('normal'),
   sessionMin: PositiveMin.default(25),
   breakMin: PositiveMin.default(5),
   graceSeconds: NonNegative.default(10),

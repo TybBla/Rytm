@@ -248,6 +248,12 @@ describe('SettingsSchema', () => {
     });
   });
 
+  it('stary rekord z etapu 1a dostaje listView i textScale', () => {
+    expect(SettingsSchema.parse(base)).toMatchObject({ listView: 'blocks', textScale: 'normal' });
+    expect(SettingsSchema.safeParse({ ...base, listView: 'x' }).success).toBe(false);
+    expect(SettingsSchema.safeParse({ ...base, textScale: 'huge' }).success).toBe(false);
+  });
+
   it('id musi być "settings"', () => {
     expect(SettingsSchema.safeParse({ ...base, id: 'x' }).success).toBe(false);
   });
