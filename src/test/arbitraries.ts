@@ -18,6 +18,19 @@ import {
   type Task,
 } from '../data/schemas';
 import { addDays, type DayKey } from '../domain/day';
+import {
+  CALLOUT_COLORS,
+  CALLOUT_EMOJI,
+  extractLinkedNoteIds,
+  NOTE_HIGHLIGHTS,
+  NOTE_TEXT_COLORS,
+  ORDERED_LIST_TYPES,
+  TEXT_ALIGNS,
+  WIKI_LINK,
+  type NoteDoc,
+  type NoteMark,
+  type NoteNode,
+} from '../domain/noteDoc';
 import type { CompletedEstimate } from '../domain/realism';
 import type { SessionCommand } from '../domain/session';
 
@@ -265,23 +278,192 @@ export const focusSessionArb: fc.Arbitrary<FocusSession> = withMeta(
   ),
 );
 
+// ---------- Dokument notatki (kanoniczny: `normalizeDoc(d)` deep-equal `d`) ----------
+
+/** Polskie znaki i znaki specjalne Markdownu. */
+const NOTE_CHARS = Array.from('aąbcćeęlłnńoósśzźżAĄŁŚŻ01 |*[]`#_\\>-~!');
+const noteTextArb = fc.string({
+  unit: fc.constantFrom(...NOTE_CHARS),
+  minLength: 1,
+  maxLength: 12,
+});
+
+const optional = <T>(arb: fc.Arbitrary<T>): fc.Arbitrary<T | undefined> =>
+  fc.option(arb, { nil: undefined });
+
+/** Obiekt bez kluczy z `undefined`; pusty → `undefined` (jak w `normalizeDoc`). */
+function compact(entries: Record<string, unknown>): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(entries)) if (v !== undefined) out[k] = v;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function mk(
+  type: string,
+  attrs: Record<string, unknown> | undefined,
+  content?: NoteNode[],
+  marks?: NoteMark[],
+): NoteNode {
+  const n: NoteNode = { type };
+  if (attrs !== undefined) n.attrs = attrs;
+  if (content !== undefined && content.length > 0) n.content = content;
+  if (marks !== undefined && marks.length > 0) n.marks = marks;
+  return n;
+}
+
+const markArb: fc.Arbitrary<NoteMark> = fc.oneof(
+  fc.constantFrom('bold', 'italic', 'underline', 'strike').map((type) => ({ type })),
+  fc
+    .constantFrom('https://example.org/a', 'http://example.org', 'mailto:a@example.org')
+    .map((href) => ({ type: 'link', attrs: { href } })),
+  fc.constantFrom(...NOTE_TEXT_COLORS).map((color) => ({ type: 'noteColor', attrs: { color } })),
+  fc.constantFrom(...NOTE_HIGHLIGHTS).map((color) => ({ type: 'noteHighlight', attrs: { color } })),
+);
+
+/** Znaczniki bez duplikatów typu; `code` zawsze sam. */
+const marksArb: fc.Arbitrary<NoteMark[]> = fc.oneof(
+  { weight: 4, arbitrary: fc.uniqueArray(markArb, { selector: (m) => m.type, maxLength: 3 }) },
+  { weight: 1, arbitrary: fc.constant<NoteMark[]>([{ type: 'code' }]) },
+);
+
+const noteIdArb = fc.oneof(fc.constantFrom('a', 'b', 'self'), fc.uuid());
+
+const inlineArb: fc.Arbitrary<NoteNode> = fc.oneof(
+  {
+    weight: 6,
+    arbitrary: fc.tuple(noteTextArb, marksArb).map(([text, marks]) => {
+      const n: NoteNode = { type: 'text', text };
+      if (marks.length > 0) n.marks = marks;
+      return n;
+    }),
+  },
+  { weight: 1, arbitrary: fc.constant<NoteNode>({ type: 'hardBreak' }) },
+  {
+    weight: 2,
+    arbitrary: fc
+      .tuple(noteIdArb, fc.string({ unit: fc.constantFrom(...NOTE_CHARS), maxLength: 20 }))
+      .map(([noteId, label]): NoteNode => ({ type: WIKI_LINK, attrs: { noteId, label } })),
+  },
+);
+
+const inlinesArb = fc.array(inlineArb, { maxLength: 4 });
+const alignArb = optional(fc.constantFrom(...TEXT_ALIGNS));
+
+const paragraphArb: fc.Arbitrary<NoteNode> = fc
+  .tuple(alignArb, inlinesArb)
+  .map(([textAlign, c]) => mk('paragraph', compact({ textAlign }), c));
+
+const leafBlockArb: fc.Arbitrary<NoteNode> = fc.oneof(
+  { weight: 5, arbitrary: paragraphArb },
+  {
+    weight: 2,
+    arbitrary: fc
+      .tuple(optional(fc.integer({ min: 1, max: 3 })), alignArb, inlinesArb)
+      .map(([level, textAlign, c]) => mk('heading', compact({ level, textAlign }), c)),
+  },
+  {
+    weight: 1,
+    arbitrary: fc
+      .tuple(
+        optional(fc.constantFrom('ts', 'js', 'python', 'sql')),
+        fc.array(noteTextArb, { maxLength: 3 }),
+      )
+      .map(([language, texts]) =>
+        mk(
+          'codeBlock',
+          compact({ language }),
+          texts.map((text): NoteNode => ({ type: 'text', text })),
+        ),
+      ),
+  },
+  { weight: 1, arbitrary: fc.constant<NoteNode>({ type: 'horizontalRule' }) },
+);
+
+const cellAttrsArb = fc
+  .record(
+    {
+      colspan: fc.integer({ min: 1, max: 3 }),
+      rowspan: fc.integer({ min: 1, max: 3 }),
+      colwidth: fc.array(fc.integer({ min: 1, max: 400 }), { minLength: 1, maxLength: 3 }),
+    },
+    { requiredKeys: [] },
+  )
+  .map((a) => compact(a));
+
+/** Bloki o zagnieżdżeniu ≤ `depth` poziomów kontenerów. */
+function blockArb(depth: number): fc.Arbitrary<NoteNode> {
+  if (depth <= 0) return leafBlockArb;
+  const inner = fc.array(blockArb(depth - 1), { minLength: 1, maxLength: 2 });
+  const itemBody = fc
+    .tuple(paragraphArb, fc.array(blockArb(depth - 1), { maxLength: 1 }))
+    .map(([first, rest]) => [first, ...rest]);
+  const items = (type: 'listItem' | 'taskItem') =>
+    fc.array(
+      fc
+        .tuple(itemBody, optional(fc.boolean()))
+        .map(([c, checked]) => mk(type, type === 'taskItem' ? compact({ checked }) : undefined, c)),
+      { minLength: 1, maxLength: 3 },
+    );
+  return fc.oneof(
+    { weight: 4, arbitrary: leafBlockArb },
+    { weight: 1, arbitrary: items('listItem').map((c) => mk('bulletList', undefined, c)) },
+    {
+      weight: 1,
+      arbitrary: fc
+        .tuple(
+          optional(fc.integer({ min: 1, max: 50 })),
+          optional(fc.constantFrom(...ORDERED_LIST_TYPES)),
+          items('listItem'),
+        )
+        .map(([start, type, c]) => mk('orderedList', compact({ start, type }), c)),
+    },
+    { weight: 1, arbitrary: items('taskItem').map((c) => mk('taskList', undefined, c)) },
+    { weight: 1, arbitrary: inner.map((c) => mk('blockquote', undefined, c)) },
+    {
+      weight: 1,
+      arbitrary: fc
+        .tuple(fc.constantFrom(...CALLOUT_EMOJI), fc.constantFrom(...CALLOUT_COLORS), inner)
+        .map(([emoji, color, c]) => mk('callout', { emoji, color }, c)),
+    },
+    {
+      weight: 1,
+      arbitrary: fc
+        .array(
+          fc.array(
+            fc
+              .tuple(fc.constantFrom('tableCell', 'tableHeader'), cellAttrsArb, inner)
+              .map(([type, a, c]) => mk(type, a, c)),
+            { minLength: 1, maxLength: 3 },
+          ),
+          { minLength: 1, maxLength: 3 },
+        )
+        .map((rows) =>
+          mk(
+            'table',
+            undefined,
+            rows.map((cells) => mk('tableRow', undefined, cells)),
+          ),
+        ),
+    },
+  );
+}
+
+/**
+ * Realistyczne, poprawne dokumenty z całego podzbioru (głębokość kontenerów ≤ 3),
+ * już w postaci kanonicznej `normalizeDoc`.
+ */
+export const noteDocArb: fc.Arbitrary<NoteDoc> = fc
+  .array(blockArb(3), { minLength: 1, maxLength: 4 })
+  .map((content) => ({ type: 'doc', content }));
+
 export const noteArb: fc.Arbitrary<Note> = withMeta(
   ['title', 'doc', 'status', 'linkedNoteIds'],
   fc.record({
     title: fc.string(),
-    doc: fc.record(
-      {
-        type: fc.constant('doc'),
-        content: fc.array(fc.record({ type: fc.constant('paragraph'), text: fc.string() }), {
-          maxLength: 3,
-        }),
-      },
-      { requiredKeys: ['type'] },
-    ),
+    doc: noteDocArb,
     status: fc.constantFrom('seedling', 'shrub', 'tree'),
-    linkedNoteIds: fc.array(idArb, { maxLength: 4 }),
   }),
-);
+).map((n) => ({ ...n, doc: { ...n.doc }, linkedNoteIds: extractLinkedNoteIds(n.doc, n.id) }));
 
 export const plantArb: fc.Arbitrary<PlantStateRecord> = withMeta(
   ['growthPoints', 'health', 'strictMode'],
