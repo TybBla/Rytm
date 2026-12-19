@@ -25,12 +25,12 @@ Wybrany kierunek (etap 0): **wariant 2 „Ogród o świcie”**, czyli dopracowa
 ## Zasady z rund 3–8
 Rozmiary i kolory z rund 3–8 nadpisują wartości z sekcji „Zasady” powyżej tam, gdzie się różnią.
 - Tekst podstawowy 16 px, minimum 13 px (przy skali normalnej).
-- Bloki „Następne” leżą na tłach kategorii (`block-study/work/reading`) z kolumną godziny; tekst kategorii w kolorach `cat-*-text`.
+- Bloki „Następne” to białe karty (`surface`, linia `hairline`) z plakietką godziny w kolorze `cat-*-text`; tekst kategorii w kolorach `cat-*-text` (układ końcowy: sekcja „Ekran Dziś” niżej).
 - „Dodaj zadanie” to przerywany kafelek pod blokami.
 - Pływający pasek kart (tło `surface`, `rounded-nav`) z etykietami zawsze widocznymi.
 - Pierścień wzrostu rośliny z podpisem „Etap N z 5”.
 - Obok dużego „Start fokusu” mały link „Zmień czas”.
-- Przełącznik Dziś | Tydzień jako pigułka, po prawej; nagłówek wersja 2: roślina z pierścieniem listków po lewej, data jednym wierszem (Fraunces) pod spodem.
+- Przełącznik Dziś | Tydzień jako pigułka, po lewej; nagłówek wariant 1: roślina z pierścieniem pięciu pasków po prawej, data jednym wierszem (Fraunces) pod spodem.
 
 Canvas: https://claude.ai/artifact/Vqi6LYMH5LHszUkh28BCh7 (strona „Runda 8”).
 

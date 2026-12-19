@@ -21,6 +21,13 @@ export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockP
   const dur = task.estimateMin === undefined ? undefined : formatMinutes(task.estimateMin, t);
   const meta = [name, dur].filter((x): x is string => x !== undefined);
 
+  const noTime = (
+    <>
+      <span aria-hidden="true">·</span>
+      <span className="sr-only">{t('today.noTime')}</span>
+    </>
+  );
+
   const checkbox = (
     <Checkbox
       checked={task.done}
@@ -42,18 +49,11 @@ export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockP
       {view === 'blocks' ? (
         <span
           className={cn(
-            'text-time flex min-h-11 w-[70px] shrink-0 items-center justify-center rounded-[10px_10px_10px_4px] font-semibold tabular-nums',
-            task.done || task.plannedStart === undefined
-              ? 'bg-sunk text-muted'
-              : cn('text-on-field', style.badge),
+            'text-time flex min-h-11 min-w-[70px] shrink-0 items-center justify-center rounded-[10px_10px_10px_4px] px-2 font-semibold tabular-nums',
+            task.done || task.plannedStart === undefined ? 'bg-sunk text-muted' : style.badge,
           )}
         >
-          {task.plannedStart ?? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="sr-only">{t('today.noTime')}</span>
-            </>
-          )}
+          {task.plannedStart ?? noTime}
         </span>
       ) : (
         <span
@@ -62,12 +62,7 @@ export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockP
             task.done && 'text-muted',
           )}
         >
-          {task.plannedStart ?? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="sr-only">{t('today.noTime')}</span>
-            </>
-          )}
+          {task.plannedStart ?? noTime}
         </span>
       )}
       <span className="flex min-w-0 flex-col py-1">

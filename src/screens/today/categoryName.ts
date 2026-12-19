@@ -17,7 +17,6 @@ export function categoryName(c: Category | undefined, t: TFunction): string | un
 }
 
 export interface CategoryStyle {
-  block: string;
   text: string;
   dot: string;
   badge: string;
@@ -25,30 +24,26 @@ export interface CategoryStyle {
 
 const STYLES = {
   study: {
-    block: 'bg-block-study',
     text: 'text-cat-study-text',
     dot: 'bg-cat-study',
-    badge: 'bg-cat-study-text',
+    badge: 'bg-cat-study-text text-on-field',
   },
   work: {
-    block: 'bg-block-work',
     text: 'text-cat-work-text',
     dot: 'bg-cat-work',
-    badge: 'bg-cat-work-text',
+    badge: 'bg-cat-work-text text-on-field',
   },
   reading: {
-    block: 'bg-block-reading',
     text: 'text-cat-reading-text',
     dot: 'bg-cat-reading',
-    badge: 'bg-cat-reading-text',
+    badge: 'bg-cat-reading-text text-on-field',
   },
 } as const satisfies Record<string, CategoryStyle>;
 
 const NEUTRAL: CategoryStyle = {
-  block: 'bg-surface border border-hairline',
   text: 'text-muted',
   dot: 'bg-control',
-  badge: 'bg-ink',
+  badge: 'bg-sunk text-muted',
 };
 
 export function categoryStyle(c: Category | undefined): CategoryStyle {

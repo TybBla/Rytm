@@ -52,7 +52,7 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
         <div
           role="img"
           aria-label={`${t('today.growthLabel', { n: stage })}, ${streakText}`}
-          className="flex min-w-0 items-center gap-2"
+          className="ml-auto flex min-w-0 items-center gap-2"
         >
           <PlantRing stage={stage} size="header" />
           <div className="text-xs flex flex-col">

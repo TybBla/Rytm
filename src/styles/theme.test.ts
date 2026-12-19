@@ -27,9 +27,6 @@ describe('kontrast plakietek godziny (WCAG AA ≥ 4,5:1)', () => {
   it.each(['study', 'work', 'reading'])('on-field na cat-%s-text', (k) => {
     expect(contrast(token('on-field'), token(`cat-${k}-text`))).toBeGreaterThanOrEqual(4.5);
   });
-  it('on-field na ink (plakietka bez kategorii)', () => {
-    expect(contrast(token('on-field'), token('ink'))).toBeGreaterThanOrEqual(4.5);
-  });
   it('muted na sunk (plakietka bez godziny / zrobiona)', () => {
     expect(contrast(token('muted'), token('sunk'))).toBeGreaterThanOrEqual(4.5);
   });

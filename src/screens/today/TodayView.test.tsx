@@ -218,6 +218,13 @@ describe('TodayView: szczegóły karty', () => {
     expect(await screen.findByText(/Nauka/)).toHaveTextContent('Nauka · 50 min');
   });
 
+  it('zadanie bez godziny w blokach ma tekst dla czytników „bez godziny”', async () => {
+    await addTask({ title: 'Zadanie A', plannedStart: '09:30', estimateMin: 50 });
+    await addTask({ title: 'Bez godziny', estimateMin: 25 });
+    renderAt('/');
+    expect(await screen.findByText(pl.today.noTime)).toBeInTheDocument();
+  });
+
   it('z godziną i bez szacunku pokazuje samą godzinę', async () => {
     await addTask({ plannedStart: '09:30' });
     renderAt('/');

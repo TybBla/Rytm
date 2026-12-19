@@ -8,7 +8,12 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-18T08:00:00+01:00') });
 });
 
-async function addTask(page: Page, title: string, minutes: string, time?: string): Promise<void> {
+async function addTask(
+  page: Page,
+  title: string,
+  minutes: string,
+  time?: string,
+): Promise<void> {
   await page.getByRole('button', { name: 'Dodaj zadanie' }).first().click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Tytuł').fill(title);
