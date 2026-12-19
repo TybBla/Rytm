@@ -12,11 +12,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import type { Task } from '@/data/schemas';
+import { ACTION } from './styles';
 import type { TaskActions } from './useTaskActions';
 import type { DayKey } from '@/domain/day';
-
-const ACTION =
-  'text-xs flex min-h-11 items-center px-2 font-semibold text-field-deep underline underline-offset-[3px]';
 
 export interface OverdueRowProps {
   tasks: Task[];
@@ -55,7 +53,7 @@ export function OverdueRow({ tasks, today, tomorrow, actions }: OverdueRowProps)
                 type="button"
                 className={ACTION}
                 onClick={() => {
-                  void actions.moveTo(task, today);
+                  void actions.moveWithUndo(task, today);
                 }}
                 aria-label={`${t('today.toToday')}: ${task.title}`}
               >
@@ -65,7 +63,7 @@ export function OverdueRow({ tasks, today, tomorrow, actions }: OverdueRowProps)
                 type="button"
                 className={ACTION}
                 onClick={() => {
-                  void actions.moveTo(task, tomorrow);
+                  void actions.moveWithUndo(task, tomorrow);
                 }}
                 aria-label={`${t('today.toTomorrow')}: ${task.title}`}
               >

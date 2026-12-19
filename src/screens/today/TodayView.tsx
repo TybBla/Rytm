@@ -161,11 +161,12 @@ function NowSection({
   );
 
   if (teraz === null) {
+    const allDone = tasks.length > 0;
     return (
       <>
         <EmptyState
-          title={t('today.emptyTitle')}
-          body={t('today.emptyBody')}
+          title={allDone ? t('today.allDoneTitle') : t('today.emptyTitle')}
+          body={allDone ? t('today.allDoneBody') : t('today.emptyBody')}
           headingLevel={2}
           action={{ label: t('today.add'), onClick: openAdd }}
         />

@@ -194,7 +194,7 @@ describe('WeekView', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: /Przesuń na jutro: Zadanie A/ }),
     );
-    await screen.findByText('Przeniesiono na jutro');
+    await screen.findByText('Przeniesiono zadanie');
     await userEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
     await waitFor(async () => {
       expect((await createRepositories(db).tasks.get(task.id))?.plannedFor).toBe('2026-12-17');
@@ -244,7 +244,11 @@ describe('WeekView', () => {
     await waitFor(async () => {
       expect((await createRepositories(db).tasks.get(task.id))?.plannedFor).toBe('2026-12-20');
     });
+    const get = vi.spyOn(db.tasks, 'get');
     await userEvent.click(firstUndo);
+    await waitFor(() => {
+      expect(get).toHaveBeenCalledWith(task.id); // handler faktycznie się wykonał
+    });
     await new Promise((r) => setTimeout(r, 100));
     expect((await createRepositories(db).tasks.get(task.id))?.plannedFor).toBe('2026-12-20');
   });
@@ -257,7 +261,11 @@ describe('WeekView', () => {
     );
     const undo = await screen.findByRole('button', { name: 'Cofnij' });
     await createRepositories(db).tasks.remove(task.id, NOW);
+    const get = vi.spyOn(db.tasks, 'get');
     await userEvent.click(undo);
+    await waitFor(() => {
+      expect(get).toHaveBeenCalledWith(task.id); // handler faktycznie się wykonał
+    });
     await new Promise((r) => setTimeout(r, 100));
     expect((await db.tasks.get(task.id))?.deletedAt).toBeDefined();
     expect((await db.tasks.get(task.id))?.plannedFor).toBe('2026-12-18');

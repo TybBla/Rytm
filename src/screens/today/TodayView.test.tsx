@@ -69,7 +69,7 @@ function renderAt(url: string) {
     ],
     { initialEntries: [url] },
   );
-  render(
+  return render(
     <DataProvider db={db}>
       <RouterProvider router={router} />
     </DataProvider>,
@@ -275,7 +275,7 @@ describe('TodayView: Następne', () => {
     await addTask({ title: 'T4', plannedStart: '14:00', estimateMin: 45 });
   }
 
-  it('pokazuje 2 bloki, po „Pokaż wszystkie” 4 (także zrobione, przekreślone)', async () => {
+  it('pokazuje 2 bloki, po „Pokaż wszystkie” 4 bez „Teraz” (także zrobione, przekreślone)', async () => {
     const user = userEvent.setup();
     await four();
     const done = await addTask({ title: 'T0', plannedStart: '08:00', estimateMin: 10 });
@@ -284,7 +284,8 @@ describe('TodayView: Następne', () => {
     const list = await screen.findByRole('list', { name: /Następne/ });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: pl.today.showAll }));
-    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+    // zadanie z karty „Teraz” (T1) nie powtarza się na rozwiniętej liście
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
     expect(screen.getByRole('button', { name: pl.today.showLess })).toHaveAttribute(
       'aria-expanded',
       'true',
@@ -384,5 +385,84 @@ describe('TodayView: arkusz zadania', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Zadanie B/ }));
     const dialog = await screen.findByRole('dialog', { name: pl.taskSheet.titleEdit });
     expect(within(dialog).getByLabelText(pl.taskSheet.title)).toHaveValue('Zadanie B');
+  });
+});
+
+describe('TodayView: dzień w całości zrobiony', () => {
+  it('pokazuje „Wszystko zrobione” i pozwala dojść do zrobionych zadań', async () => {
+    const user = userEvent.setup();
+    const t1 = await addTask({ title: 'Zrobione 1', plannedStart: '08:00', estimateMin: 10 });
+    await createRepositories(db).tasks.update(t1.id, { done: true, doneAt: NOW - 1000 }, NOW);
+    renderAt('/');
+    expect(await screen.findByRole('heading', { name: pl.today.allDoneTitle })).toBeVisible();
+    expect(screen.queryByText(pl.today.emptyBody)).toBeNull();
+    await user.click(screen.getByRole('button', { name: pl.today.showAll }));
+    expect(await screen.findByText('Zrobione 1')).toBeVisible();
+    expect(screen.getByRole('button', { name: pl.today.showLess })).toBeVisible();
+  });
+});
+
+describe('TodayView: przesunięcie zaległego z cofnięciem', () => {
+  const YESTERDAY = DayKeySchema.parse('2026-12-17');
+
+  it('„Na jutro” pokazuje toast, a „Cofnij” przywraca poprzedni dzień (handler się wykonał)', async () => {
+    const user = userEvent.setup();
+    const old = await addTask({ title: 'Stare', plannedFor: YESTERDAY });
+    renderAt('/');
+    await user.click(await screen.findByRole('button', { name: /Do przeniesienia/ }));
+    await user.click(screen.getByRole('button', { name: /^Na jutro: Stare/ }));
+    await waitFor(async () => {
+      expect((await db.tasks.get(old.id))?.plannedFor).toBe('2026-12-19');
+    });
+    const get = vi.spyOn(db.tasks, 'get');
+    await user.click(await screen.findByRole('button', { name: pl.today.undo }));
+    await waitFor(() => {
+      expect(get).toHaveBeenCalledWith(old.id);
+    });
+    await waitFor(async () => {
+      expect((await db.tasks.get(old.id))?.plannedFor).toBe('2026-12-17');
+    });
+  });
+});
+
+describe('TodayView: błędy zapisu i odmontowanie', () => {
+  it('błąd zapisu przy odhaczaniu daje toast błędu zamiast nieobsłużonego odrzucenia', async () => {
+    const user = userEvent.setup();
+    await addTask({ plannedStart: '09:30', estimateMin: 50 });
+    renderAt('/');
+    const button = await screen.findByRole('button', { name: pl.today.done });
+    vi.spyOn(db, 'transaction').mockRejectedValue(new Error('quota'));
+    await user.click(button);
+    expect(await screen.findByText(pl.today.actionError)).toBeVisible();
+  });
+
+  it('błąd zapisu przy przenoszeniu daje toast błędu', async () => {
+    const user = userEvent.setup();
+    await addTask({ title: 'Stare', plannedFor: DayKeySchema.parse('2026-12-17') });
+    renderAt('/');
+    await user.click(await screen.findByRole('button', { name: /Do przeniesienia/ }));
+    vi.spyOn(db, 'transaction').mockRejectedValue(new Error('quota'));
+    await user.click(screen.getByRole('button', { name: /^Na dziś: Stare/ }));
+    expect(await screen.findByText(pl.today.actionError)).toBeVisible();
+  });
+
+  it('„Cofnij” działa także po odmontowaniu widoku (toast żyje dłużej)', async () => {
+    const user = userEvent.setup();
+    const a = await addTask({ plannedStart: '09:30', estimateMin: 50 });
+    // Toaster w osobnym drzewie, żeby przeżył odmontowanie ekranu
+    render(<Toaster />);
+    const view = renderAt('/');
+    await user.click(await screen.findByRole('button', { name: pl.today.done }));
+    await screen.findAllByRole('button', { name: pl.today.undo });
+    const get = vi.spyOn(db.tasks, 'get');
+    view.unmount();
+    const undo = await screen.findByRole('button', { name: pl.today.undo });
+    await user.click(undo);
+    await waitFor(() => {
+      expect(get).toHaveBeenCalledWith(a.id);
+    });
+    await waitFor(async () => {
+      expect((await db.tasks.get(a.id))?.done).toBe(false);
+    });
   });
 });

@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import {
   formatDayHeader,
@@ -19,12 +18,12 @@ import { cn } from '@/lib/utils';
 import { DeadlineSheet } from './DeadlineSheet';
 import { TaskBlock } from './TaskBlock';
 import { TaskSheet } from './TaskSheet';
-import { UNDO_MS, useTaskActions } from './useTaskActions';
+import { AddTaskTile } from './AddTaskTile';
+import { ACTION, taskListClass } from './styles';
+import { useTaskActions } from './useTaskActions';
 
 const NAV =
   'flex size-11 items-center justify-center rounded-pill outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
-const ACTION =
-  'text-xs flex min-h-11 items-center px-2 font-semibold text-field-deep underline underline-offset-[3px]';
 
 /** Tydzień ISO (pon–niedz): pasek dni, bloki wybranego dnia, Terminy tygodnia. */
 export function WeekView({ today }: { today: DayKey }) {
@@ -59,39 +58,13 @@ export function WeekView({ today }: { today: DayKey }) {
   if (live !== undefined && live !== kept) setKept(live);
   const data = live ?? kept;
   const moveTomorrow = (x: Task): void => {
-    const from = x.plannedFor ?? selected;
-    const to = addDays(from, 1);
-    actions
-      .moveTo(x, to)
-      .then(() => {
-        toast(t('week.moved'), {
-          duration: UNDO_MS,
-          action: {
-            label: t('today.undo'),
-            onClick: () => {
-              void (async () => {
-                // cofamy tylko, gdy zadanie nadal jest tam, dokąd je przesunęliśmy (nie edytowane/usunięte)
-                const cur = await repos.tasks.get(x.id);
-                if (cur === undefined || cur.deletedAt !== undefined || cur.plannedFor !== to)
-                  return;
-                await actions.moveTo(cur, from);
-              })().catch(() => {
-                toast.error(t('week.moveError'));
-              });
-            },
-          },
-        });
-      })
-      .catch(() => {
-        toast.error(t('week.moveError'));
-      });
+    void actions.moveWithUndo(x, addDays(x.plannedFor ?? selected, 1));
   };
 
   if (data === undefined || settings === undefined) return null;
   const dayTasks = data.tasks.filter((x) => x.plannedFor === selected);
-  const deadlines = [...data.deadlines].sort((a, b) =>
-    a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1,
-  );
+  // `deadlines.between` zwraca już terminy w kolejności indeksu (data, id)
+  const deadlines = data.deadlines;
   const view = settings.listView;
 
   return (
@@ -174,14 +147,7 @@ export function WeekView({ today }: { today: DayKey }) {
         {dayTasks.length === 0 ? (
           <p className="mt-2 px-1 text-base text-muted">{t('week.emptyDay')}</p>
         ) : (
-          <ul
-            data-view={view}
-            className={
-              view === 'timeline'
-                ? 'border-axis relative mt-2 ml-3 flex flex-col gap-1 border-l-2 border-dotted'
-                : 'mt-2 flex flex-col gap-2'
-            }
-          >
+          <ul data-view={view} className={taskListClass(view)}>
             {dayTasks.map((task) => (
               <TaskRow
                 key={task.id}
@@ -198,21 +164,11 @@ export function WeekView({ today }: { today: DayKey }) {
             ))}
           </ul>
         )}
-        <button
-          type="button"
-          onClick={() => {
+        <AddTaskTile
+          onAdd={() => {
             setTaskSheet({ open: true });
           }}
-          className="rounded-button mt-2 flex min-h-16 w-full items-center gap-3 border-2 border-dashed border-control px-4 font-semibold text-field-deep"
-        >
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-pill bg-field-tint"
-          >
-            <Plus className="size-5" />
-          </span>
-          {t('today.addTask')}
-        </button>
+        />
       </section>
 
       <section className="mt-6" aria-labelledby="week-deadlines">

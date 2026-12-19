@@ -9,8 +9,10 @@ export const UNDO_MS = 5000;
 
 export interface TaskActions {
   toggleDone(task: Task): Promise<void>;
-  moveTo(task: Task, day: DayKey): Promise<void>;
-  remove(task: Task): Promise<void>;
+  /** Przenosi zadanie na dzień `to`; toast z „Cofnij” (5 s) przywraca poprzedni dzień. */
+  moveWithUndo(task: Task, to: DayKey): Promise<void>;
+  /** Usuwa zadanie; zwraca `true`, gdy się udało (błąd → toast, bez wyjątku). */
+  remove(task: Task): Promise<boolean>;
 }
 
 // Toast żyje dłużej niż komponent (odmontowanie nie może zgubić cofnięcia), więc id toastów
@@ -52,27 +54,58 @@ export function useTaskActions(): TaskActions {
               onClick: () => {
                 toastIds.delete(task.id);
                 void (async () => {
-                  const now = await repos.tasks.get(task.id).catch(() => undefined);
+                  const now = await repos.tasks.get(task.id);
                   if (now === undefined || !now.done || now.doneAt !== doneAt) return;
-                  await repos.tasks
-                    .update(task.id, { done: false, doneAt: undefined }, Date.now())
-                    .catch(() => undefined);
-                })();
+                  await repos.tasks.update(task.id, { done: false, doneAt: undefined }, Date.now());
+                })().catch(() => {
+                  toast.error(t('today.actionError'));
+                });
               },
             },
             onDismiss: () => toastIds.delete(task.id),
             onAutoClose: () => toastIds.delete(task.id),
           });
           toastIds.set(task.id, id);
+        } catch {
+          toast.error(t('today.actionError'));
         } finally {
           inflight.current.delete(task.id);
         }
       },
-      async moveTo(task, day) {
-        await repos.tasks.update(task.id, { plannedFor: day }, Date.now());
+      async moveWithUndo(task, to) {
+        const from = task.plannedFor;
+        try {
+          await repos.tasks.update(task.id, { plannedFor: to }, Date.now());
+        } catch {
+          toast.error(t('today.actionError'));
+          return;
+        }
+        toast(t('today.moved'), {
+          duration: UNDO_MS,
+          action: {
+            label: t('today.undo'),
+            onClick: () => {
+              void (async () => {
+                // cofamy tylko, gdy zadanie nadal jest tam, dokąd je przesunęliśmy (nie edytowane/usunięte)
+                const cur = await repos.tasks.get(task.id);
+                if (cur === undefined || cur.deletedAt !== undefined || cur.plannedFor !== to)
+                  return;
+                await repos.tasks.update(task.id, { plannedFor: from }, Date.now());
+              })().catch(() => {
+                toast.error(t('today.actionError'));
+              });
+            },
+          },
+        });
       },
       async remove(task) {
-        await repos.tasks.remove(task.id, Date.now());
+        try {
+          await repos.tasks.remove(task.id, Date.now());
+          return true;
+        } catch {
+          toast.error(t('today.actionError'));
+          return false;
+        }
       },
     }),
     [repos, t],

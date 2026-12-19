@@ -1,10 +1,11 @@
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMinutes, pluralKey } from '@/app/format';
 import type { Category, Task } from '@/data/schemas';
 import { orderNext, sumEstimates } from '@/domain/today';
 import type { Lang } from '@/i18n';
+import { AddTaskTile } from './AddTaskTile';
+import { taskListClass } from './styles';
 import { TaskBlock } from './TaskBlock';
 
 const VISIBLE = 2;
@@ -37,8 +38,11 @@ export function NextList({
   const lang: Lang = i18n.language === 'en' ? 'en' : 'pl';
   const [expanded, setExpanded] = useState(false);
   const next = orderNext(tasks, teraz, nowMin);
-  const shown = expanded ? tasks : next.slice(0, VISIBLE);
-  const canExpand = tasks.length > VISIBLE || (!expanded && next.length > shown.length);
+  // Rozwinięta lista zawiera też zrobione zadania, ale nie powtarza zadania z karty „Teraz”.
+  const all = tasks.filter((x) => x.id !== teraz?.id);
+  const collapsed = next.slice(0, VISIBLE);
+  const shown = expanded ? all : collapsed;
+  const canExpand = all.length > collapsed.length;
   const title = t('today.nextTitle');
 
   return (
@@ -56,11 +60,7 @@ export function NextList({
         <ul
           aria-label={title}
           data-view={view}
-          className={
-            view === 'timeline'
-              ? 'border-axis relative mt-2 ml-3 flex flex-col gap-1 border-l-2 border-dotted'
-              : 'mt-2 flex flex-col gap-2'
-          }
+          className={taskListClass(view)}
         >
           {shown.map((task) => (
             <TaskBlock
@@ -86,19 +86,7 @@ export function NextList({
           {expanded ? t('today.showLess') : t('today.showAll')}
         </button>
       )}
-      <button
-        type="button"
-        onClick={onAdd}
-        className="rounded-button mt-2 flex min-h-16 w-full items-center gap-3 border-2 border-dashed border-control px-4 font-semibold text-field-deep"
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-8 items-center justify-center rounded-pill bg-field-tint"
-        >
-          <Plus className="size-5" />
-        </span>
-        {t('today.addTask')}
-      </button>
+      <AddTaskTile onAdd={onAdd} />
     </section>
   );
 }
