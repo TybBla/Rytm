@@ -454,7 +454,7 @@ export class FocusEngine implements FocusActions {
       this.setRole('deciding');
       return;
     }
-    if (r.state.status === 'running' && !(await this.save(cur.id, r.state, now, gen))) return;
+    if (r.state.status === 'running' && !(await this.save(cur, r.state, now, gen))) return;
     this.guard = GUARD_IDLE;
     this.setRole('owner');
   }
@@ -501,15 +501,23 @@ export class FocusEngine implements FocusActions {
 
   // ---------- zapis ----------
 
-  /** Zapis stanu w toku; `false`, gdy karta straciła własność albo rekord był już zakończony. */
-  private async save(id: string, next: SessionState, now: number, gen: number): Promise<boolean> {
-    const saved = await this.repos.sessions.saveState(id, next, now);
+  /**
+   * Zapis stanu w toku z compare-and-set względem `base` (rekord, na którym oparto `next`).
+   * `false`, gdy karta straciła własność albo zapis był w konflikcie (inna karta zapisała).
+   */
+  private async save(
+    base: FocusSession,
+    next: SessionState,
+    now: number,
+    gen: number,
+  ): Promise<boolean> {
+    const res = await this.repos.sessions.saveState(base.id, next, now, base);
     if (this.lost(gen)) return false;
-    if (isTerminal(saved)) {
-      // zakończona gdzie indziej (saveState nie wskrzesza) → tylko sprzątanie
-      await this.concludeEnded(saved, false);
+    if (res.conflict) {
+      await this.onConflict(res.current);
       return false;
     }
+    const saved = res.session;
     this.record = saved;
     this.mark =
       saved.status === 'running' && next.lastResumeEpoch !== null && next.lastResumePerf !== null
@@ -521,9 +529,28 @@ export class FocusEngine implements FocusActions {
   private async finishSession(state: SessionState, kind: EndKind, gen: number): Promise<void> {
     const rec = this.record;
     if (rec === null) return;
-    const res = await this.repos.sessions.end(rec.id, state, Date.now());
+    const res = await this.repos.sessions.end(rec.id, state, Date.now(), rec);
     if (this.lost(gen)) return;
+    if (res.conflict) {
+      await this.onConflict(res.current);
+      return;
+    }
     await this.concludeEnded(res.session, !res.alreadyEnded && kind === 'timeout');
+  }
+
+  /**
+   * Zapis odrzucony (compare-and-set): inna karta zapisała sesję po naszym odczycie — np. ta
+   * karta była zamrożona, a blokadę ukradziono, zanim dotarło `onLost`, albo tryb bez Web Locks.
+   * Traktujemy to jak utratę własności: zakończona → sprzątanie bez efektów, w toku → obserwator.
+   */
+  private async onConflict(current: FocusSession): Promise<void> {
+    if (isTerminal(current)) {
+      await this.concludeEnded(current, false);
+      return;
+    }
+    this.record = current;
+    this.c.release();
+    this.handleLost();
   }
 
   /** Koniec sesji: nieobecność w toku przycięta do `endedAt`, efekty, zwolnienie blokady. */
@@ -571,7 +598,7 @@ export class FocusEngine implements FocusActions {
       await this.finishSession(next, 'timeout', gen);
       return;
     }
-    if (needsPersist(base, next) && !(await this.save(rec.id, next, now, gen))) return;
+    if (needsPersist(base, next) && !(await this.save(rec, next, now, gen))) return;
     if (this.roleNow() === 'owner') this.maybeAnnounceMinute(next, now);
     this.updateTitle(now);
   }
@@ -747,7 +774,7 @@ export class FocusEngine implements FocusActions {
         await this.finishSession(next, kind, gen);
         return;
       }
-      if (!(await this.save(rec.id, next, now, gen))) return;
+      if (!(await this.save(rec, next, now, gen))) return;
       this.guard = GUARD_IDLE;
       if (type === 'pause') this.announce('paused');
       if (type === 'resume') this.announce('resumed');
@@ -803,7 +830,7 @@ export class FocusEngine implements FocusActions {
         r.state.status === 'paused'
           ? applyCommand(r.state, { type: 'resume', now, perf })
           : r.state;
-      if (!(await this.save(cur.id, next, now, gen))) return;
+      if (!(await this.save(cur, next, now, gen))) return;
       this.guard = GUARD_IDLE;
       this.setRole('owner');
       this.announce('resumed');

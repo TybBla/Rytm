@@ -75,8 +75,33 @@ const isLive = (r: RecordMeta): boolean => r.deletedAt === undefined;
 const isTerminal = (s: Pick<SessionState, 'status'>): boolean =>
   s.status === 'completed' || s.status === 'abandoned';
 
-/** Wynik `sessions.end`. */
+/**
+ * Compare-and-set zapisu sesji: pola zapisanego rekordu, na których wołający oparł nowy stan.
+ * Każda komenda i każdy zapis tyknięcia zmienia co najmniej jedno z nich (`status`,
+ * `plannedMs`, `lastResumeEpoch`, `accumulatedActiveMs`), więc zapis innej karty w
+ * międzyczasie zawsze daje konflikt. Wybrane pola zamiast `updatedAt`, bo `updatedAt`
+ * pochodzi z zegara ściennego (może się cofnąć i zderzyć w tej samej ms).
+ */
+export type SessionExpected = Pick<
+  SessionState,
+  'status' | 'plannedMs' | 'lastResumeEpoch' | 'accumulatedActiveMs'
+>;
+
+/** Zapisany rekord różni się od oczekiwanego — nic nie zapisano (także outbox). */
+export interface SessionConflict {
+  conflict: true;
+  current: FocusSession;
+}
+
+const matchesExpected = (cur: FocusSession, e: SessionExpected): boolean =>
+  cur.status === e.status &&
+  cur.plannedMs === e.plannedMs &&
+  cur.lastResumeEpoch === e.lastResumeEpoch &&
+  cur.accumulatedActiveMs === e.accumulatedActiveMs;
+
+/** Wynik `sessions.end` (bez konfliktu). */
 export interface SessionEndResult {
+  conflict: false;
   session: FocusSession;
   /** Rekord był już zakończony (inna karta, podwójne kliknięcie) — nic nie zapisano. */
   alreadyEnded: boolean;
@@ -337,61 +362,100 @@ export function createRepositories(db: RytmDB) {
         });
       },
       /**
-       * Zapis stanu sesji w toku (pauza, wznowienie, +5, `clockSuspect`). Zakończonej nie
-       * wskrzesza: zwraca zapisany rekord bez zapisu.
+       * Zapis stanu sesji w toku (pauza, wznowienie, +5, skok zegara) z compare-and-set:
+       * zapisany rekord ≠ `expected` (inna karta zapisała, sesja już zakończona) → nic nie
+       * zapisuje i zwraca `{ conflict: true, current }`. Zakończonej nigdy nie wskrzesza.
        * @throws TypeError dla stanu terminalnego — koniec tylko przez `end` (actualMin, roślina).
+       * @throws NotFoundError gdy brak sesji.
        */
-      async saveState(id: string, state: SessionState, now: number): Promise<FocusSession> {
+      async saveState(
+        id: string,
+        state: SessionState,
+        now: number,
+        expected: SessionExpected,
+      ): Promise<{ conflict: false; session: FocusSession } | SessionConflict> {
         if (isTerminal(state)) throw new TypeError('Stan terminalny zapisuje sessions.end');
         return rw(c.sessions, async () => {
           const cur = await db.sessions.get(id);
-          if (cur !== undefined && isLive(cur) && isTerminal(cur)) return cur;
-          return updateIn(c.sessions, id, pickState(state), now);
+          if (cur === undefined || !isLive(cur)) throw new NotFoundError('sessions', id);
+          if (isTerminal(cur) || !matchesExpected(cur, expected)) {
+            return { conflict: true, current: cur };
+          }
+          return {
+            conflict: false,
+            session: await updateIn(c.sessions, id, pickState(state), now),
+          };
         });
       },
       /**
        * Koniec sesji (Ruling 9, 10) w jednej transakcji z zadaniem, rośliną i outboxem.
-       * Idempotentny: zapisany rekord już terminalny → `alreadyEnded`, nic nie zapisuje.
+       * Idempotentny: zapisany rekord już terminalny → `alreadyEnded`, nic nie zapisuje
+       * (niezależnie od `expected`). W toku, ale ≠ `expected` (np. inna karta dała +5 albo
+       * pauzę) → `{ conflict: true, current }`, nic nie zapisane.
        * Sesja ≥ 1 min: `task.actualMin += min` (żywe zadanie, 0,1 min) i `onSessionEnded`.
        * @throws TypeError gdy `state` nie jest `completed|abandoned`; NotFoundError gdy brak sesji.
        */
-      async end(id: string, state: SessionState, now: number): Promise<SessionEndResult> {
+      async end(
+        id: string,
+        state: SessionState,
+        now: number,
+        expected: SessionExpected,
+      ): Promise<SessionEndResult | SessionConflict> {
         const status = state.status;
         if (status !== 'completed' && status !== 'abandoned') {
           throw new TypeError(`sessions.end wymaga stanu terminalnego, jest: ${status}`);
         }
-        return db.transaction('rw', [db.sessions, db.tasks, db.plant, db.outbox], async () => {
-          const cur = await db.sessions.get(id);
-          if (cur === undefined || !isLive(cur)) throw new NotFoundError('sessions', id);
-          if (isTerminal(cur)) {
-            return { session: cur, alreadyEnded: true, counted: false, plantGrew: false };
-          }
-          const session = await updateIn(c.sessions, id, pickState(state), now);
-          const min = countedActiveMin(state.accumulatedActiveMs);
-          if (min <= 0) return { session, alreadyEnded: false, counted: false, plantGrew: false };
-
-          if (session.taskId !== undefined) {
-            const task = await db.tasks.get(session.taskId);
-            if (task !== undefined && isLive(task)) {
-              const actualMin = Math.round((task.actualMin + min) * 10) / 10;
-              await updateIn(c.tasks, task.id, { actualMin }, now);
+        return db.transaction(
+          'rw',
+          [db.sessions, db.tasks, db.plant, db.outbox],
+          async (): Promise<SessionEndResult | SessionConflict> => {
+            const cur = await db.sessions.get(id);
+            if (cur === undefined || !isLive(cur)) throw new NotFoundError('sessions', id);
+            if (isTerminal(cur)) {
+              return {
+                conflict: false,
+                session: cur,
+                alreadyEnded: true,
+                counted: false,
+                plantGrew: false,
+              };
             }
-          }
-          let plantGrew = false;
-          const plant = await db.plant.get(PLANT_ID);
-          if (plant !== undefined && isLive(plant)) {
-            const next = onSessionEnded(plant, { status, activeMs: state.accumulatedActiveMs });
-            plantGrew = next.growthPoints > plant.growthPoints;
-            // updateIn bez zmian nie zapisuje (i nie dopisuje outboxu)
-            await updateIn(
-              c.plant,
-              PLANT_ID,
-              { growthPoints: next.growthPoints, health: next.health },
-              now,
-            );
-          }
-          return { session, alreadyEnded: false, counted: true, plantGrew };
-        });
+            if (!matchesExpected(cur, expected)) return { conflict: true, current: cur };
+            const session = await updateIn(c.sessions, id, pickState(state), now);
+            const min = countedActiveMin(state.accumulatedActiveMs);
+            if (min <= 0) {
+              return {
+                conflict: false,
+                session,
+                alreadyEnded: false,
+                counted: false,
+                plantGrew: false,
+              };
+            }
+
+            if (session.taskId !== undefined) {
+              const task = await db.tasks.get(session.taskId);
+              if (task !== undefined && isLive(task)) {
+                const actualMin = Math.round((task.actualMin + min) * 10) / 10;
+                await updateIn(c.tasks, task.id, { actualMin }, now);
+              }
+            }
+            let plantGrew = false;
+            const plant = await db.plant.get(PLANT_ID);
+            if (plant !== undefined && isLive(plant)) {
+              const next = onSessionEnded(plant, { status, activeMs: state.accumulatedActiveMs });
+              plantGrew = next.growthPoints > plant.growthPoints;
+              // updateIn bez zmian nie zapisuje (i nie dopisuje outboxu)
+              await updateIn(
+                c.plant,
+                PLANT_ID,
+                { growthPoints: next.growthPoints, health: next.health },
+                now,
+              );
+            }
+            return { conflict: false, session, alreadyEnded: false, counted: true, plantGrew };
+          },
+        );
       },
       /** Dopisuje rozproszenie (także do zakończonej sesji — nieobecność przycięta do końca). */
       addDistraction(

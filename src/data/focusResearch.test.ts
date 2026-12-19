@@ -59,7 +59,7 @@ it('sesja z rozproszeniem → jedno zdarzenie session w eksporcie, bez tytułu z
   if (stored === undefined) throw new Error('brak sesji');
   const done = applyCommand(stored, { type: 'tick', now: T0 + 25 * MIN, perf: 25 * MIN });
   expect(done.status).toBe('completed');
-  await repo.sessions.end(session.id, done, T0 + 25 * MIN);
+  await repo.sessions.end(session.id, done, T0 + 25 * MIN, stored);
 
   const t1 = T0 + 30 * MIN;
   const short = await repo.sessions.start({ plannedMs: 25 * MIN, deviceId: 'dev-1' }, t1, 0);
@@ -67,6 +67,7 @@ it('sesja z rozproszeniem → jedno zdarzenie session w eksporcie, bez tytułu z
     short.session.id,
     applyCommand(short.session, { type: 'finish', now: t1 + 40_000, perf: 40_000 }),
     t1 + 40_000,
+    short.session,
   );
 
   const research = await repo.research.get();

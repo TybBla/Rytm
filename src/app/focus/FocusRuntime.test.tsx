@@ -6,13 +6,18 @@ import { DataProvider } from '@/app/DataProvider';
 import { createDb, type RytmDB } from '@/data/db';
 import { createRepositories, seedDefaults, type Repositories } from '@/data/repositories';
 import { SETTINGS_ID, type FocusSession } from '@/data/schemas';
-import { pickState } from '@/domain/focus';
+import { pickState, withLocalPerf } from '@/domain/focus';
 import { applyCommand, remainingMs } from '@/domain/session';
 import { initI18n, pl } from '@/i18n';
 import { ChannelBus, FakeLockCore } from '@/test/fakeTabApis';
 import { FocusRuntime, type Chime, type FocusRuntimeDeps, type Notifier } from './FocusRuntime';
 import { resetFocusStore, useFocusActions, useFocusStore, type FocusActions } from './store';
-import { LOCK_NAME, createTabCoordinator, type TabCoordinator } from './tabCoordinator';
+import {
+  LOCK_NAME,
+  TAKEOVER_TIMEOUT_MS,
+  createTabCoordinator,
+  type TabCoordinator,
+} from './tabCoordinator';
 
 const MIN = 60_000;
 // 2026-12-19 10:00 w Warszawie
@@ -299,7 +304,7 @@ describe('FocusRuntime: przeładowanie i przejęcie', () => {
   it('rekord paused → deciding; resume → zostaje tyle, ile w chwili pauzy', async () => {
     const s = await seedSession(T0 - 10 * MIN);
     const paused = applyCommand(pickState(s), { type: 'pause', now: T0 - 6 * MIN, perf: 0 });
-    await repos.sessions.saveState(s.id, paused, T0 - 6 * MIN);
+    await repos.sessions.saveState(s.id, paused, T0 - 6 * MIN, s);
     const { actions } = await mount();
     await until(() => store().role === 'deciding', 'deciding');
     await act(() => actions.resolveRecovery('resume'));
@@ -383,7 +388,7 @@ describe('FocusRuntime: przeładowanie i przejęcie', () => {
     await until(() => store().role === 'observer', 'observer');
     const done = applyCommand(pickState(s), { type: 'finish', now: T0, perf: 0 });
     await act(async () => {
-      await repos.sessions.end(s.id, done, T0);
+      await repos.sessions.end(s.id, done, T0, s);
       other.release();
     });
     await until(() => store().role === 'none', 'rola none');
@@ -400,6 +405,83 @@ describe('FocusRuntime: przeładowanie i przejęcie', () => {
     await mount({ coordinator: tab('ME', 'none') });
     await until(() => store().role === 'owner', 'owner bez pytania');
     expect(oldLost).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FocusRuntime: nieaktualny zapis starego właściciela (kradzież blokady)', () => {
+  /**
+   * Karta „zamrożona”: bez BroadcastChannel (nie słyszy `takeover`), a jej `onLost` jeszcze nie
+   * dotarło (słuchacze nie są wołani) — po wybudzeniu pisze na podstawie starego rekordu.
+   */
+  function frozenTab(): TabCoordinator {
+    const real = createTabCoordinator({
+      locks: core.client(),
+      openChannel: undefined,
+      tabId: 'FROZEN',
+      setTimeout,
+    });
+    coordinators.push(real);
+    return { ...real, onLost: () => () => undefined };
+  }
+
+  /** Nowa karta kradnie blokadę od razu (czas `TAKEOVER_TIMEOUT_MS` skrócony do 0). */
+  async function stealer(): Promise<TabCoordinator> {
+    const fast = (cb: () => void, ms?: number) => {
+      expect(ms).toBe(TAKEOVER_TIMEOUT_MS);
+      return setTimeout(cb, 0);
+    };
+    const c = createTabCoordinator({
+      locks: core.client(),
+      openChannel: bus.open,
+      tabId: 'NEW',
+      // cast: testowy timer o tej samej sygnaturze wywołania co setTimeout (bez __promisify__)
+      setTimeout: fast as typeof setTimeout,
+    });
+    coordinators.push(c);
+    let result = '';
+    await act(async () => {
+      result = await c.takeOver();
+    });
+    expect(result).toBe('stolen');
+    return c;
+  }
+
+  it('nowy właściciel wstrzymał; stara karta daje +5 → konflikt, nic nie zapisane, observer', async () => {
+    const { actions } = await mount({ coordinator: frozenTab() });
+    const id = await startOwned(actions);
+    await stealer();
+    expect(store().role).toBe('owner'); // stara karta nic nie wie
+    vi.setSystemTime(T0 + MIN);
+    const cur = await rec(id);
+    const paused = applyCommand(withLocalPerf(cur, null), {
+      type: 'pause',
+      now: T0 + MIN,
+      perf: 0,
+    });
+    await repos.sessions.saveState(id, paused, T0 + MIN, cur);
+    const stored = await rec(id);
+
+    await act(() => actions.extend());
+    expect(await rec(id)).toEqual(stored);
+    expect(store().role).toBe('observer');
+  });
+
+  it('nowy właściciel dał +5; stary koniec czasu (plan 25 min) → konflikt, sesja trwa', async () => {
+    const { actions, chime } = await mount({ coordinator: frozenTab() });
+    const id = await startOwned(actions);
+    await stealer();
+    const cur = await rec(id);
+    await repos.sessions.saveState(id, applyCommand(cur, { type: 'extend', ms: 5 * MIN }), T0, cur);
+
+    act(() => {
+      vi.advanceTimersByTime(25 * MIN);
+    });
+    await until(() => store().role === 'observer', 'observer po konflikcie');
+    const r = await rec(id);
+    expect(r.status).toBe('running');
+    expect(r.plannedMs).toBe(30 * MIN);
+    expect(chime.play).not.toHaveBeenCalled();
+    expect(store().lastEndedId).toBeNull();
   });
 });
 

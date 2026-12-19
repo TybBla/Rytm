@@ -11,6 +11,8 @@ import {
   seedDefaults,
   type CreateInput,
   type Repositories,
+  type SessionConflict,
+  type SessionEndResult,
 } from './repositories';
 import {
   DEFAULT_CATEGORY_ID,
@@ -455,6 +457,10 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
   const cmd = (s: SessionState, type: 'finish' | 'abandon' | 'tick' | 'pause', now: number) =>
     applyCommand(s, { type, now, perf: perfAt(now) });
   const outboxSince = async (at: number) => (await db.outbox.toArray()).filter((e) => e.at >= at);
+  const ok = (r: SessionEndResult | SessionConflict): SessionEndResult => {
+    if (r.conflict) throw new Error('nieoczekiwany konflikt');
+    return r;
+  };
 
   beforeEach(async () => {
     await seedDefaults(db, T0 - 1, 'Europe/Warsaw');
@@ -475,7 +481,7 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
 
   it('start po end poprzedniej → nowa sesja', async () => {
     const s1 = await startAt(T0, 25);
-    await repo.sessions.end(s1.id, cmd(s1, 'finish', T0 + 5 * MIN), T0 + 5 * MIN);
+    await repo.sessions.end(s1.id, cmd(s1, 'finish', T0 + 5 * MIN), T0 + 5 * MIN, s1);
     const r = await repo.sessions.start(
       { plannedMs: 25 * MIN, deviceId: 'dev-1' },
       T0 + 6 * MIN,
@@ -493,7 +499,7 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     const endAt = T0 + 33 * MIN;
     const done = cmd(s, 'tick', endAt);
     expect(done.status).toBe('completed');
-    const r = await repo.sessions.end(s.id, done, endAt);
+    const r = ok(await repo.sessions.end(s.id, done, endAt, s));
     expect(r).toMatchObject({ alreadyEnded: false, counted: true, plantGrew: true });
     expect(r.session).toMatchObject({ status: 'completed', accumulatedActiveMs: 33 * MIN });
     expect((await repo.tasks.get(task.id))?.actualMin).toBe(43);
@@ -506,11 +512,11 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
     const s = await startAt(T0, 33, task.id);
     const done = cmd(s, 'tick', T0 + 33 * MIN);
-    const [a, b] = await Promise.all([
-      repo.sessions.end(s.id, done, T0 + 33 * MIN),
-      repo.sessions.end(s.id, done, T0 + 33 * MIN),
+    const results = await Promise.all([
+      repo.sessions.end(s.id, done, T0 + 33 * MIN, s),
+      repo.sessions.end(s.id, done, T0 + 33 * MIN, s),
     ]);
-    expect([a.alreadyEnded, b.alreadyEnded].filter(Boolean)).toHaveLength(1);
+    expect(results.map((r) => ok(r).alreadyEnded).filter(Boolean)).toHaveLength(1);
     expect((await repo.tasks.get(task.id))?.actualMin).toBe(43);
     expect((await repo.plant.get())?.growthPoints).toBe(1);
   });
@@ -520,7 +526,7 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
     const s = await startAt(T0, 25, task.id);
     const outboxBefore = await db.outbox.count();
-    const r = await repo.sessions.end(s.id, cmd(s, 'abandon', T0 + 30_000), T0 + 30_000);
+    const r = ok(await repo.sessions.end(s.id, cmd(s, 'abandon', T0 + 30_000), T0 + 30_000, s));
     expect(r).toMatchObject({ counted: false, plantGrew: false, alreadyEnded: false });
     expect((await repo.plant.get())?.health).toBe(3);
     expect((await repo.tasks.get(task.id))?.actualMin).toBe(10);
@@ -531,7 +537,7 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     await repo.plant.update({ strictMode: true }, T0);
     const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
     const s = await startAt(T0, 25, task.id);
-    const r = await repo.sessions.end(s.id, cmd(s, 'abandon', T0 + 20 * MIN), T0 + 20 * MIN);
+    const r = ok(await repo.sessions.end(s.id, cmd(s, 'abandon', T0 + 20 * MIN), T0 + 20 * MIN, s));
     expect(r).toMatchObject({ counted: true, plantGrew: false });
     expect((await repo.tasks.get(task.id))?.actualMin).toBe(30);
     expect((await repo.plant.get())?.health).toBe(2);
@@ -540,7 +546,7 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
   it('actualMin zaokrąglone do 0,1 po dodaniu', async () => {
     const task = await repo.tasks.create(taskInput({ actualMin: 0.25 }), T0);
     const s = await startAt(T0, 25, task.id);
-    await repo.sessions.end(s.id, cmd(s, 'finish', T0 + 90_000), T0 + 90_000);
+    await repo.sessions.end(s.id, cmd(s, 'finish', T0 + 90_000), T0 + 90_000, s);
     expect((await repo.tasks.get(task.id))?.actualMin).toBe(1.8);
   });
 
@@ -548,7 +554,7 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
     const s = await startAt(T0, 25, task.id);
     await repo.tasks.remove(task.id, T0 + 1);
-    const r = await repo.sessions.end(s.id, cmd(s, 'finish', T0 + 20 * MIN), T0 + 20 * MIN);
+    const r = ok(await repo.sessions.end(s.id, cmd(s, 'finish', T0 + 20 * MIN), T0 + 20 * MIN, s));
     expect(r.session.status).toBe('completed');
     expect((await db.tasks.get(task.id))?.actualMin).toBe(10);
   });
@@ -556,33 +562,80 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
   it('end ze stanem nieterminalnym → TypeError, nic nie zapisane', async () => {
     const s = await startAt(T0, 25);
     const before = await db.outbox.count();
-    await expect(repo.sessions.end(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN)).rejects.toThrow(
+    await expect(repo.sessions.end(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN, s)).rejects.toThrow(
       TypeError,
     );
     expect(await db.outbox.count()).toBe(before);
   });
 
-  it('saveState zapisuje stan; na zakończonej → bez zmian i bez outbox', async () => {
+  it('saveState zapisuje stan; na zakończonej → konflikt, bez zmian i bez outbox', async () => {
     const s = await startAt(T0, 25);
-    const paused = await repo.sessions.saveState(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN);
+    const saved = await repo.sessions.saveState(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN, s);
+    if (saved.conflict) throw new Error('nieoczekiwany konflikt');
+    const paused = saved.session;
     expect(paused).toMatchObject({ status: 'paused', accumulatedActiveMs: MIN });
-    await repo.sessions.end(s.id, cmd(paused, 'finish', T0 + 2 * MIN), T0 + 2 * MIN);
+    await repo.sessions.end(s.id, cmd(paused, 'finish', T0 + 2 * MIN), T0 + 2 * MIN, paused);
     const ended = await db.sessions.get(s.id);
     const before = await db.outbox.count();
     const r = await repo.sessions.saveState(
       s.id,
       applyCommand(paused, { type: 'resume', now: T0 + 3 * MIN, perf: 0 }),
       T0 + 3 * MIN,
+      paused,
     );
-    expect(r).toEqual(ended);
+    expect(r).toEqual({ conflict: true, current: ended });
     expect(await db.sessions.get(s.id)).toEqual(ended);
     expect(await db.outbox.count()).toBe(before);
+  });
+
+  it('saveState: stan bazowy nieaktualny (inna karta zapisała) → konflikt, nic nie zapisane', async () => {
+    const s = await startAt(T0, 25);
+    // nowy właściciel: pauza
+    await repo.sessions.saveState(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN, s);
+    const stored = await db.sessions.get(s.id);
+    const before = await db.outbox.count();
+    // stara karta (oparta na `s`, running): +5 min
+    const stale = applyCommand(s, { type: 'extend', ms: 5 * MIN });
+    const r = await repo.sessions.saveState(s.id, stale, T0 + 2 * MIN, s);
+    expect(r).toEqual({ conflict: true, current: stored });
+    expect(await db.sessions.get(s.id)).toEqual(stored);
+    expect(await db.outbox.count()).toBe(before);
+  });
+
+  it('end: stan bazowy nieaktualny (+5 w innej karcie) → konflikt, actualMin bez zmian', async () => {
+    const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
+    const s = await startAt(T0, 25, task.id);
+    const extended = applyCommand(s, { type: 'extend', ms: 5 * MIN });
+    await repo.sessions.saveState(s.id, extended, T0 + MIN, s);
+    const stored = await db.sessions.get(s.id);
+    const before = await db.outbox.count();
+    // stara karta z planem 25 min uważa, że czas minął
+    const r = await repo.sessions.end(s.id, cmd(s, 'tick', T0 + 25 * MIN), T0 + 25 * MIN, s);
+    expect(r).toEqual({ conflict: true, current: stored });
+    expect((await db.sessions.get(s.id))?.status).toBe('running');
+    expect((await repo.tasks.get(task.id))?.actualMin).toBe(10);
+    expect(await db.outbox.count()).toBe(before);
+  });
+
+  it('end na zakończonej z nieaktualnym expected → nadal idempotentne alreadyEnded', async () => {
+    const s = await startAt(T0, 25);
+    const done = cmd(s, 'finish', T0 + 5 * MIN);
+    await repo.sessions.end(s.id, done, T0 + 5 * MIN, s);
+    const r = ok(await repo.sessions.end(s.id, done, T0 + 6 * MIN, { ...s, plannedMs: 1 }));
+    expect(r.alreadyEnded).toBe(true);
+  });
+
+  it('saveState/end nieistniejącej sesji → NotFoundError', async () => {
+    const s = await startAt(T0, 25);
+    await expect(
+      repo.sessions.saveState('brak', cmd(s, 'pause', T0 + MIN), T0 + MIN, s),
+    ).rejects.toThrow(NotFoundError);
   });
 
   it('saveState ze stanem terminalnym → TypeError (koniec tylko przez end)', async () => {
     const s = await startAt(T0, 25);
     await expect(
-      repo.sessions.saveState(s.id, cmd(s, 'finish', T0 + MIN), T0 + MIN),
+      repo.sessions.saveState(s.id, cmd(s, 'finish', T0 + MIN), T0 + MIN, s),
     ).rejects.toThrow(TypeError);
     expect((await db.sessions.get(s.id))?.status).toBe('running');
   });
@@ -606,7 +659,12 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     for (let i = 0; i < 12; i++) {
       const at = T0 + i * 10 * MIN;
       const s = await startAt(at, 25);
-      await repo.sessions.end(s.id, cmd(s, i % 2 === 0 ? 'finish' : 'abandon', at + MIN), at + MIN);
+      await repo.sessions.end(
+        s.id,
+        cmd(s, i % 2 === 0 ? 'finish' : 'abandon', at + MIN),
+        at + MIN,
+        s,
+      );
       ids.push(s.id);
     }
     await startAt(T0 + 200 * MIN, 25);
