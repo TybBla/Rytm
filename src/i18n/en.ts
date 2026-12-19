@@ -120,6 +120,23 @@ export const en: Translation = {
   },
   focus: {
     titleDone: 'Session finished · Rytm',
+    setup: {
+      title: 'Focus',
+      task: 'Task',
+      noTask: 'No task',
+      firstStep: 'First step: {{step}}',
+      length: 'Length',
+      lengthDefault: '{{n}} min',
+      lengthMini: 'Mini · {{n}} min',
+      lengthEstimate: 'Estimate · {{n}} min',
+      lengthCustom: 'Custom',
+      customRange: 'From 1 to 180 minutes',
+      suggestLength: 'Recent sessions often ended early. Try {{n}} min?',
+      useLength: 'Use {{n}} min',
+      notNow: 'Not now',
+      start: 'Start',
+      startError: 'Could not start the session. Please try again.',
+    },
     announce: {
       paused: 'Paused',
       resumed: 'Resumed',

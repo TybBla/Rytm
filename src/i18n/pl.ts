@@ -117,6 +117,23 @@ export const pl = {
   },
   focus: {
     titleDone: 'Sesja zakończona · Rytm',
+    setup: {
+      title: 'Fokus',
+      task: 'Zadanie',
+      noTask: 'Bez zadania',
+      firstStep: 'Pierwszy krok: {{step}}',
+      length: 'Długość',
+      lengthDefault: '{{n}} min',
+      lengthMini: 'Mini · {{n}} min',
+      lengthEstimate: 'Szacunek · {{n}} min',
+      lengthCustom: 'Własna',
+      customRange: 'Od 1 do 180 minut',
+      suggestLength: 'Ostatnio sesje często kończyły się wcześniej. Spróbować {{n}} min?',
+      useLength: 'Użyj {{n}} min',
+      notNow: 'Nie teraz',
+      start: 'Start',
+      startError: 'Nie udało się rozpocząć sesji. Spróbuj ponownie.',
+    },
     announce: {
       paused: 'Wstrzymano',
       resumed: 'Wznowiono',

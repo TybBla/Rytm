@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FocusSearchSchema, focusHref, parseSearch, TodaySearchSchema } from './routes';
+import {
+  FocusSearchSchema,
+  focusHref,
+  focusSummaryHref,
+  parseSearch,
+  TodaySearchSchema,
+} from './routes';
 
 describe('parseSearch', () => {
   it('TodaySearchSchema: nieznana wartość → dzis, tydzien przechodzi', () => {
@@ -14,6 +20,11 @@ describe('parseSearch', () => {
     expect(parseSearch(TodaySearchSchema, new URLSearchParams('a=1&widok=tydzien&b')).widok).toBe(
       'tydzien',
     );
+  });
+
+  it('FocusSearchSchema: sesja', () => {
+    expect(parseSearch(FocusSearchSchema, new URLSearchParams('sesja=abc')).sesja).toBe('abc');
+    expect(parseSearch(FocusSearchSchema, new URLSearchParams('sesja='))).toEqual({});
   });
 
   it('FocusSearchSchema: puste/niepoprawne wartości odrzucone bez wyjątku', () => {
@@ -32,5 +43,11 @@ describe('focusHref', () => {
   });
   it('koduje id', () => {
     expect(focusHref('a b&c')).toBe('/fokus?zadanie=a%20b%26c');
+  });
+});
+
+describe('focusSummaryHref', () => {
+  it('buduje adres podsumowania z zakodowanym id', () => {
+    expect(focusSummaryHref('a b')).toBe('/fokus?sesja=a%20b');
   });
 });
