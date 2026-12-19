@@ -3,7 +3,7 @@ import { ErrorScreen } from '@/screens/ErrorScreen';
 import { FocusScreen } from '@/screens/FocusScreen';
 import { NotesScreen } from '@/screens/NotesScreen';
 import { NotFoundScreen } from '@/screens/NotFoundScreen';
-import { SettingsPlaceholder } from '@/screens/SettingsPlaceholder';
+import { SettingsScreen } from '@/screens/SettingsScreen';
 import { StatsScreen } from '@/screens/StatsScreen';
 import { TodayScreen } from '@/screens/TodayScreen';
 import { AppLayout } from './AppLayout';
@@ -20,7 +20,7 @@ export const routes: RouteObject[] = [
       { path: ROUTES.focus, element: <FocusScreen /> },
       { path: ROUTES.notes, element: <NotesScreen /> },
       { path: ROUTES.stats, element: <StatsScreen /> },
-      { path: ROUTES.settings, element: <SettingsPlaceholder /> },
+      { path: ROUTES.settings, element: <SettingsScreen /> },
       { path: '*', element: <NotFoundScreen /> },
     ],
   },

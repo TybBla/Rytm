@@ -1,11 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Środowisko testu wybiera rozszerzenie pliku: *.test.ts → node (domena, dane),
 // *.test.tsx → jsdom (komponenty React).
+// cast: kształt package.json znany, potrzebna tylko wersja
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+const define = { __APP_VERSION__: JSON.stringify(pkg.version) };
 const alias = { '@': fileURLToPath(new URL('./src', import.meta.url)) };
 
 export default defineConfig({
+  define,
   resolve: { alias },
   test: {
     coverage: {
@@ -16,6 +23,7 @@ export default defineConfig({
     },
     projects: [
       {
+        define,
         resolve: { alias },
         test: {
           name: 'node',
@@ -25,6 +33,7 @@ export default defineConfig({
         },
       },
       {
+        define,
         resolve: { alias },
         test: {
           name: 'dom',

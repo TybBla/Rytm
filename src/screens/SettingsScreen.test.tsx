@@ -1,0 +1,110 @@
+import 'fake-indexeddb/auto';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DataProvider } from '@/app/DataProvider';
+import { Toaster } from '@/components/ui/sonner';
+import { createDb, type RytmDB } from '@/data/db';
+import { seedDefaults } from '@/data/repositories';
+import { SETTINGS_ID } from '@/data/schemas';
+import { pl } from '@/i18n';
+import { SettingsScreen } from './SettingsScreen';
+
+let db: RytmDB;
+let n = 0;
+
+beforeEach(async () => {
+  db = createDb(`settings-test-${String(n++)}`);
+  // język systemowy w jsdom to angielski; testy sprawdzają polskie teksty
+  await seedDefaults(db, Date.now(), 'Europe/Warsaw');
+  await db.settings.update(SETTINGS_ID, { language: 'pl' });
+});
+afterEach(async () => {
+  db.close();
+  await db.delete();
+});
+
+function renderScreen() {
+  render(
+    <DataProvider db={db}>
+      <SettingsScreen />
+      <Toaster />
+    </DataProvider>,
+  );
+}
+
+const settingsRow = () => db.settings.get(SETTINGS_ID);
+
+function jsonFile(content: unknown): File {
+  return new File([JSON.stringify(content)], 'kopia.json', { type: 'application/json' });
+}
+
+describe('SettingsScreen', () => {
+  it('wybór „Duży” zapisuje textScale w bazie', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await user.click(
+      await screen.findByRole('radio', { name: new RegExp(pl.settings.appearance.textScaleLarge) }),
+    );
+    await waitFor(async () => {
+      expect((await settingsRow())?.textScale).toBe('large');
+    });
+  });
+
+  it('stepper sesji przy 180 min zostaje na 180 po kliknięciu „+”', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    const inc = await screen.findByRole('button', { name: /Zwiększ: Długość sesji/ });
+    await db.settings.update(SETTINGS_ID, { sessionMin: 180 });
+    await waitFor(() => {
+      expect(inc).toBeDisabled();
+    });
+    await user.click(inc);
+    expect((await settingsRow())?.sessionMin).toBe(180);
+  });
+
+  it('stepper zwiększa o krok 5 i zapisuje', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await user.click(await screen.findByRole('button', { name: /Zwiększ: Długość sesji/ }));
+    await waitFor(async () => {
+      expect((await settingsRow())?.sessionMin).toBe(30);
+    });
+  });
+
+  it('import pliku obcej aplikacji pokazuje komunikat not-rytm i nie zmienia ustawień', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    const before = await screen.findByLabelText(pl.settings.data.import, { selector: 'input' });
+    const settingsBefore = await settingsRow();
+    await user.upload(before, jsonFile({ app: 'inna' }));
+    await user.click(await screen.findByRole('button', { name: pl.settings.data.importConfirm }));
+    expect(await screen.findByText(pl.settings.data.importNotRytm)).toBeInTheDocument();
+    expect(await settingsRow()).toEqual(settingsBefore);
+  });
+
+  it('import uszkodzonego JSON-a pokazuje komunikat invalid-format', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    const input = await screen.findByLabelText(pl.settings.data.import, { selector: 'input' });
+    await user.upload(input, new File(['{nie json'], 'x.json', { type: 'application/json' }));
+    await user.click(await screen.findByRole('button', { name: pl.settings.data.importConfirm }));
+    expect(await screen.findByText(pl.settings.data.importInvalid)).toBeInTheDocument();
+  });
+
+  it('usunięcie danych wymaga potwierdzenia i przywraca ustawienia domyślne', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await user.click(await screen.findByRole('button', { name: /Zwiększ: Długość sesji/ }));
+    await waitFor(async () => {
+      expect((await settingsRow())?.sessionMin).toBe(30);
+    });
+    await user.click(screen.getByRole('button', { name: pl.settings.data.delete }));
+    expect((await settingsRow())?.sessionMin).toBe(30); // jeszcze nic nie skasowano
+    await user.click(await screen.findByRole('button', { name: pl.settings.data.deleteConfirm }));
+    await waitFor(async () => {
+      expect((await settingsRow())?.sessionMin).toBe(25);
+    });
+    expect(await db.categories.count()).toBe(3);
+  });
+});

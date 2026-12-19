@@ -1,10 +1,12 @@
 import { Outlet } from 'react-router';
+import { Toaster } from '@/components/ui/sonner';
 import { NavBar } from './NavBar';
 
 export function AppLayout() {
   return (
     <div className="relative z-[1] min-h-dvh">
       <NavBar />
+      <Toaster position="top-center" />
       <main
         className={
           'mx-auto w-full max-w-3xl px-4 pt-6 ' +
