@@ -1,0 +1,124 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+const NAV_PL = ['Dziś', 'Fokus', 'Notatki', 'Statystyki', 'Ustawienia'] as const;
+const NAV_EN = ['Today', 'Focus', 'Notes', 'Stats', 'Settings'] as const;
+const ROUTES = ['/', '/fokus', '/notatki', '/statystyki', '/ustawienia'] as const;
+const H1_PL = [
+  'Spokojny dzień',
+  'Tu zacznie się sesja',
+  'Na razie bez notatek',
+  'Jeszcze nic do pokazania',
+  'Ustawienia',
+] as const;
+
+const nav = (page: Page) =>
+  page.getByRole('navigation', { name: /Główna nawigacja|Main navigation/ });
+
+async function pickXlarge(page: Page): Promise<void> {
+  await page.goto('/ustawienia');
+  await page.getByRole('radio', { name: /Bardzo duży/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'xlarge');
+}
+
+test.describe('PL', () => {
+  test.use({ locale: 'pl-PL' });
+
+  test('smoke: tytuł, lang i nawigacja kartami', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(H1_PL[0]);
+    for (const [i, label] of NAV_PL.entries()) {
+      await nav(page).getByRole('link', { name: label }).click();
+      await expect(page).toHaveURL(new RegExp(`${ROUTES[i] === '/' ? '/$' : (ROUTES[i] ?? '')}$`));
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(H1_PL[i] ?? '');
+      await expect(nav(page).getByRole('link', { name: label })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    }
+  });
+
+  test('ustawienia są trwałe po przeładowaniu', async ({ page }) => {
+    await pickXlarge(page);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'xlarge');
+    await expect(page.getByRole('radio', { name: /Bardzo duży/ })).toBeChecked();
+  });
+
+  test('360 px, bardzo duży: bez poziomego przewijania, etykiety nieucięte', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await pickXlarge(page);
+    for (const route of [...ROUTES, '/nie-ma-takiej']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, route).toBeLessThanOrEqual(360);
+      const clipped = await nav(page)
+        .locator('a span')
+        .evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).length);
+      expect(clipped, route).toBe(0);
+    }
+  });
+
+  test('import nowszej wersji nie zmienia danych; usunięcie wraca do stanu startowego', async ({
+    page,
+  }) => {
+    await pickXlarge(page);
+    const file = {
+      name: 'kopia.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({ app: 'rytm', schemaVersion: 999, exportedAt: 1, tables: {} }),
+      ),
+    };
+    await page.getByLabel('Importuj kopię').setInputFiles(file);
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Importuj' }).click();
+    await expect(page.getByText(/nowszej wersji aplikacji/)).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'xlarge');
+
+    await page.getByRole('button', { name: 'Usuń wszystkie dane' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Usuń wszystko' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'normal');
+    await expect(page.getByRole('radio', { name: /Normalny/ })).toBeChecked();
+  });
+
+  test('axe: 0 naruszeń WCAG A/AA na 5 ekranach i 404', async ({ page }) => {
+    for (const route of [...ROUTES, '/nie-ma-takiej']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+      expect(results.violations, route).toEqual([]);
+    }
+  });
+});
+
+test.describe('EN', () => {
+  test.use({ locale: 'en-US' });
+
+  test('smoke: etykiety po angielsku, lang=en', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    for (const label of NAV_EN) {
+      await expect(nav(page).getByRole('link', { name: label })).toBeVisible();
+    }
+  });
+});
+
+test('offline: po aktywacji SW /ustawienia działa bez sieci', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'tylko chromium');
+  test.skip(test.info().project.name !== 'chromium', 'tylko desktop chromium');
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  if (!(await page.evaluate(() => navigator.serviceWorker.controller !== null))) {
+    await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  }
+  await context.setOffline(true);
+  await page.goto('/ustawienia');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
