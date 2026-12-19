@@ -71,6 +71,7 @@ export const en: Translation = {
       title: 'Data',
       status: 'Saved locally on this device.',
       export: 'Export backup',
+      exportFailed: 'The backup could not be saved to the device. Please try again.',
       exportDone: 'Backup saved.',
       import: 'Import backup',
       importTitle: 'Import will replace all data',

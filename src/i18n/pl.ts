@@ -70,6 +70,7 @@ export const pl = {
       title: 'Dane',
       status: 'Zapisano lokalnie na tym urządzeniu.',
       export: 'Eksportuj kopię',
+      exportFailed: 'Nie udało się zapisać kopii na urządzeniu. Spróbuj ponownie.',
       exportDone: 'Kopia zapisana.',
       import: 'Importuj kopię',
       importTitle: 'Import zastąpi wszystkie dane',

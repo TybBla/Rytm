@@ -83,6 +83,26 @@ describe('SettingsScreen', () => {
     expect(await settingsRow()).toEqual(settingsBefore);
   });
 
+  it('import kopii z nowszej wersji pokazuje komunikat newer-schema', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    const input = await screen.findByLabelText(pl.settings.data.import, { selector: 'input' });
+    await user.upload(input, jsonFile({ app: 'rytm', schemaVersion: 99 }));
+    await user.click(await screen.findByRole('button', { name: pl.settings.data.importConfirm }));
+    expect(await screen.findByText(pl.settings.data.importNewer)).toBeInTheDocument();
+  });
+
+  it('dwa szybkie kliknięcia „+” dają 25 → 35', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderScreen();
+    const inc = await screen.findByRole('button', { name: /Zwiększ: Długość sesji/ });
+    await user.click(inc);
+    await user.click(inc);
+    await waitFor(async () => {
+      expect((await settingsRow())?.sessionMin).toBe(35);
+    });
+  });
+
   it('import uszkodzonego JSON-a pokazuje komunikat invalid-format', async () => {
     const user = userEvent.setup();
     renderScreen();

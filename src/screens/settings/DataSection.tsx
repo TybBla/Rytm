@@ -38,6 +38,16 @@ export function DataSection({ settings }: { settings: Settings }) {
   const db = useDb();
   const [pending, setPending] = useState<File | undefined>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  /** Jedna operacja na danych naraz. */
+  const guarded = async (op: () => Promise<void>): Promise<void> => {
+    setBusy(true);
+    try {
+      await op();
+    } finally {
+      setBusy(false);
+    }
+  };
   const inputRef = useRef<HTMLInputElement>(null);
 
   const errorText: Record<ImportError, string> = {
@@ -47,10 +57,14 @@ export function DataSection({ settings }: { settings: Settings }) {
   };
 
   const onExport = async (): Promise<void> => {
-    const now = Date.now();
-    const backup = await exportBackup(db, now);
-    downloadJson(`rytm-kopia-${toDayKey(now, settings.timeZone)}.json`, backup);
-    toast.success(t('settings.data.exportDone'));
+    try {
+      const now = Date.now();
+      const backup = await exportBackup(db, now);
+      downloadJson(`rytm-kopia-${toDayKey(now, settings.timeZone)}.json`, backup);
+      toast.success(t('settings.data.exportDone'));
+    } catch {
+      toast.error(t('settings.data.exportFailed'));
+    }
   };
 
   const onPick = (e: ChangeEvent<HTMLInputElement>): void => {
@@ -79,10 +93,11 @@ export function DataSection({ settings }: { settings: Settings }) {
 
   const runDelete = async (): Promise<void> => {
     try {
+      // Czyszczenie i seed w jednej transakcji: zamknięta karta nie zostawi pustej bazy.
       await db.transaction('rw', db.tables, async () => {
         for (const table of db.tables) await table.clear();
+        await seedDefaults(db, Date.now(), settings.timeZone);
       });
-      await seedDefaults(db, Date.now(), settings.timeZone);
       toast.success(t('settings.data.deleteDone'));
     } catch {
       toast.error(t('settings.data.deleteFailed'));
@@ -96,8 +111,9 @@ export function DataSection({ settings }: { settings: Settings }) {
         <Button
           type="button"
           variant="outline"
+          disabled={busy}
           onClick={() => {
-            void onExport();
+            void guarded(onExport);
           }}
         >
           {t('settings.data.export')}
@@ -106,6 +122,7 @@ export function DataSection({ settings }: { settings: Settings }) {
           className={cn(
             buttonVariants({ variant: 'outline' }),
             'focus-within:ring-ring/50 cursor-pointer focus-within:ring-[3px]',
+            busy && 'pointer-events-none opacity-50',
           )}
         >
           <input
@@ -114,6 +131,7 @@ export function DataSection({ settings }: { settings: Settings }) {
             accept="application/json,.json"
             className="sr-only"
             aria-label={t('settings.data.import')}
+            disabled={busy}
             onChange={onPick}
           />
           <span aria-hidden>{t('settings.data.import')}</span>
@@ -121,6 +139,7 @@ export function DataSection({ settings }: { settings: Settings }) {
         <Button
           type="button"
           variant="destructive"
+          disabled={busy}
           onClick={() => {
             setConfirmDelete(true);
           }}
@@ -144,7 +163,7 @@ export function DataSection({ settings }: { settings: Settings }) {
             <AlertDialogCancel>{t('settings.data.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (pending !== undefined) void runImport(pending);
+                if (pending !== undefined) void guarded(() => runImport(pending));
               }}
             >
               {t('settings.data.importConfirm')}
@@ -163,7 +182,7 @@ export function DataSection({ settings }: { settings: Settings }) {
             <AlertDialogCancel>{t('settings.data.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                void runDelete();
+                void guarded(runDelete);
               }}
             >
               {t('settings.data.deleteConfirm')}

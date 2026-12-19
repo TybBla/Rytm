@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useRepos } from '@/app/hooks';
+import { useDb, useRepos } from '@/app/hooks';
 import type { Settings } from '@/data/schemas';
 import { Section } from './Section';
 import { Stepper } from './Stepper';
@@ -8,8 +8,24 @@ import { SwitchRow } from './SwitchRow';
 export function FocusSection({ settings }: { settings: Settings }) {
   const { t } = useTranslation();
   const repos = useRepos();
+  const db = useDb();
   const save = (changes: Parameters<typeof repos.settings.update>[0]): void => {
     void repos.settings.update(changes, Date.now());
+  };
+  /** Odczyt, przycięcie i zapis w jednej transakcji — szybkie kliknięcia nie gubią kroków. */
+  const step = (
+    key: 'sessionMin' | 'breakMin' | 'graceSeconds',
+    lo: number,
+    hi: number,
+    by: number,
+    dir: 1 | -1,
+  ): void => {
+    void db.transaction('rw', db.settings, db.outbox, async () => {
+      const cur = await repos.settings.get();
+      if (cur === undefined) return;
+      const next = Math.min(hi, Math.max(lo, cur[key] + dir * by));
+      if (next !== cur[key]) await repos.settings.update({ [key]: next }, Date.now());
+    });
   };
   const min = (v: number): string => t('settings.focus.unitMin', { count: v });
   const sec = (v: number): string => t('settings.focus.unitSec', { count: v });
@@ -20,10 +36,9 @@ export function FocusSection({ settings }: { settings: Settings }) {
         value={settings.sessionMin}
         min={5}
         max={180}
-        step={5}
         format={min}
-        onChange={(sessionMin) => {
-          save({ sessionMin });
+        onStep={(dir) => {
+          step('sessionMin', 5, 180, 5, dir);
         }}
       />
       <Stepper
@@ -31,10 +46,9 @@ export function FocusSection({ settings }: { settings: Settings }) {
         value={settings.breakMin}
         min={1}
         max={60}
-        step={1}
         format={min}
-        onChange={(breakMin) => {
-          save({ breakMin });
+        onStep={(dir) => {
+          step('breakMin', 1, 60, 1, dir);
         }}
       />
       <Stepper
@@ -42,10 +56,9 @@ export function FocusSection({ settings }: { settings: Settings }) {
         value={settings.graceSeconds}
         min={0}
         max={60}
-        step={5}
         format={sec}
-        onChange={(graceSeconds) => {
-          save({ graceSeconds });
+        onStep={(dir) => {
+          step('graceSeconds', 0, 60, 5, dir);
         }}
       />
       <SwitchRow

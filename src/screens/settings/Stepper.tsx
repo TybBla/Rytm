@@ -8,21 +8,15 @@ export interface StepperProps {
   value: number;
   min: number;
   max: number;
-  step: number;
   /** Tekst wartości, np. „25 min”. */
   format: (value: number) => string;
-  onChange: (value: number) => void;
+  /** Kierunek kroku; wartość docelową wylicza wywołujący z najświeższego stanu. */
+  onStep: (direction: 1 | -1) => void;
 }
 
-const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
-
-export function Stepper({ label, value, min, max, step, format, onChange }: StepperProps) {
+export function Stepper({ label, value, min, max, format, onStep }: StepperProps) {
   const { t } = useTranslation();
   const labelId = useId();
-  const set = (next: number): void => {
-    const clamped = clamp(next, min, max);
-    if (clamped !== value) onChange(clamped);
-  };
   return (
     <div className="flex min-h-11 items-center justify-between gap-3">
       <span id={labelId} className="text-base text-ink">
@@ -36,7 +30,7 @@ export function Stepper({ label, value, min, max, step, format, onChange }: Step
           aria-label={t('settings.focus.decrease', { label })}
           disabled={value <= min}
           onClick={() => {
-            set(value - step);
+            onStep(-1);
           }}
         >
           <Minus aria-hidden />
@@ -55,7 +49,7 @@ export function Stepper({ label, value, min, max, step, format, onChange }: Step
           aria-label={t('settings.focus.increase', { label })}
           disabled={value >= max}
           onClick={() => {
-            set(value + step);
+            onStep(1);
           }}
         >
           <Plus aria-hidden />
