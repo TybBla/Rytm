@@ -73,7 +73,7 @@ Kary i zawstydzanie domyślnie, dark patterns, reklamy/subskrypcje/IAP, utrata p
 2. **Fokus** — wybór zadania / „bez zadania”, długość (25 / 10 Mini / własna), start. Sama sesja = pełny ekran bez nawigacji.
 3. **Notatki** — lista, wyszukiwarka, filtr statusu (Nasiono/Krzew/Drzewo), edytor TipTap, backlinki.
 4. **Statystyki** — tydzień: minuty skupienia/dzień, ukończone/porzucone sesje, trafność szacunków w czasie, współczynniki per kategoria, roślina, podsumowanie tygodnia.
-5. **Ustawienia** — konto (opcjonalne), język, motyw, długości sesji/przerw, karencja, tryb ścisły, kategorie, dźwięk, powiadomienia, eksport/import/druk, tryb badawczy, AI (wł./wył.), usuń dane, prywatność.
+5. **Ustawienia** — konto (opcjonalne), język, motyw, **widok listy** (Bloki — domyślnie / Oś czasu), **rozmiar tekstu** (Normalny / Duży / Bardzo duży), długości sesji/przerw, karencja, tryb ścisły, kategorie, dźwięk, powiadomienia, eksport/import/druk, tryb badawczy, AI (wł./wył.), usuń dane, prywatność.
 
 Zasady UX (z Notion „Jak ma wyglądać”, bez zmian): start w ≤ 2 dotknięciach, bez konta i onboardingu (≤ 1 ekran), puste stany z jednym przyciskiem, łagodny ton, stan nigdy tylko kolorem, cele dotykowe ≥ 44 px, `prefers-reduced-motion` + „Spokojny widok”, cofnięcie odhaczenia przez 5 s, kopia zapasowa widoczna.
 
@@ -232,3 +232,11 @@ Struktura katalogów, nazwy plików, dokładne progi etapów rośliny, teksty ko
 - **`MIN_SAMPLES = 3`** (decyzja autora; zastępuje 5 z notatki Notion/CLAUDE.md).
 - **Faza A:** `suggestEstimate(…, { hidden: true })` zwraca `{ kind: 'none', reason: 'research-phase-a', hidden }`, gdzie `hidden` to wyliczona sugestia (lub `null` przy braku danych) — do logowania w tle (`suggested_min`).
 - **Minimalna sesja (1 min, `MIN_COUNTED_MS`):** zakończone sesje krótsze są pomijane w eksporcie badawczym i w sugestii długości sesji; trwające (`running`/`paused`) eksport zachowuje.
+
+## 18. Uwagi z etapu 0 (design)
+
+- Wybrany design: wariant 2 „Ogród o świcie”, finał rundy 5 (wariacja 7). Zasady, tokeny i makiety: `docs/design/`, `docs/mockups/wybrany/`.
+- Z testów z osobami: czytelność ważniejsza od ozdobników. Duży tekst (podstawowy 16–17 px, minimum 13 px), większa interlinia w zielonej karcie, każda karta paska nawigacji zawsze z nazwą (bez samych ikon), bez fali, informacje „Teraz” zawsze wewnątrz jednej zielonej karty.
+- Nowe ustawienia do `SettingsSchema` w etapie 1b: `listView: 'blocks' | 'timeline'` (domyślnie `blocks` — osobne bloki są czytelniejsze m.in. dla osób z ADHD), `textScale: 'normal' | 'large' | 'xlarge'` (skaluje tokeny `--text-*`).
+- Etap rośliny podpisany „Etap 3 z 5” (nie „3/5”), z pierścieniem postępu wokół rośliny.
+- Ciemny motyw: później, wyprowadzony z jasnych tokenów.
