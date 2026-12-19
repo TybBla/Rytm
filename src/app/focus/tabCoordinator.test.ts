@@ -268,6 +268,184 @@ describe('createTabCoordinator', () => {
     await expect(b.coordinator.takeOver()).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  describe('waitForOwnership', () => {
+    it('właściciel pada → obserwator zostaje właścicielem (zwykłe trzymanie)', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      let result: boolean | null = null;
+      void b.coordinator.waitForOwnership(new AbortController().signal).then((r) => (result = r));
+      await flush();
+      expect(result).toBeNull();
+      if (a.locks === undefined) throw new Error('locks');
+      core.crash(a.locks);
+      await flush();
+      expect(result).toBe(true);
+      expect(core.holder(LOCK_NAME)).toBe(b.locks);
+      expect(await b.coordinator.tryAcquire()).toBe(true);
+      // zwykłe trzymanie: przejęcie przez C → onLost w B
+      const c = tab('C');
+      expect(await c.coordinator.takeOver()).toBe('handoff');
+      expect(b.lost).toHaveBeenCalledTimes(1);
+    });
+
+    it('właściciel zamyka kartę → obserwator dostaje blokadę', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      const p = b.coordinator.waitForOwnership(new AbortController().signal);
+      a.coordinator.close();
+      expect(await p).toBe(true);
+      expect(core.holder(LOCK_NAME)).toBe(b.locks);
+    });
+
+    it('abort → false, bez trzymania i bez wpisu w kolejce', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      const ctrl = new AbortController();
+      const p = b.coordinator.waitForOwnership(ctrl.signal);
+      await flush();
+      expect(core.queueLength(LOCK_NAME)).toBe(1);
+      ctrl.abort();
+      expect(await p).toBe(false);
+      expect(core.queueLength(LOCK_NAME)).toBe(0);
+      a.coordinator.release();
+      await flush();
+      expect(core.holder(LOCK_NAME)).toBeNull();
+      expect(await b.coordinator.waitForOwnership(ctrl.signal)).toBe(false); // już przerwany
+    });
+
+    it('close → false, bez trzymania', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      const p = b.coordinator.waitForOwnership(new AbortController().signal);
+      await flush();
+      b.coordinator.close();
+      expect(await p).toBe(false);
+      a.coordinator.release();
+      await flush();
+      expect(core.holder(LOCK_NAME)).toBeNull();
+      expect(await b.coordinator.waitForOwnership(new AbortController().signal)).toBe(false);
+    });
+
+    it('właściciel → od razu true', async () => {
+      const a = tab('A');
+      await a.coordinator.tryAcquire();
+      expect(await a.coordinator.waitForOwnership(new AbortController().signal)).toBe(true);
+    });
+
+    it('brak locks → od razu true', async () => {
+      const a = tab('A', { locks: undefined });
+      expect(await a.coordinator.waitForOwnership(new AbortController().signal)).toBe(true);
+    });
+
+    it('czekanie + takeOver w tej samej karcie → jedno trzymanie, waiter wycofany, bez kradzieży', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      const wait = b.coordinator.waitForOwnership(new AbortController().signal);
+      expect(await b.coordinator.takeOver()).toBe('handoff');
+      expect(await wait).toBe(true);
+      expect(core.queueLength(LOCK_NAME)).toBe(0);
+      b.coordinator.release();
+      await vi.advanceTimersByTimeAsync(TAKEOVER_TIMEOUT_MS);
+      expect(core.holder(LOCK_NAME)).toBeNull(); // waiter nie przejął po dobrowolnym release
+    });
+
+    it('waiter dostaje blokadę w trakcie takeOver → takeOver handoff, bez kradzieży od siebie', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      for (const ch of a.channels) ch.close(); // A nie odpowie na takeover
+      const wait = b.coordinator.waitForOwnership(new AbortController().signal);
+      await flush();
+      const take = b.coordinator.takeOver();
+      await flush();
+      a.coordinator.release(); // A oddaje sama → pierwszy w kolejce (waiter B)
+      expect(await wait).toBe(true);
+      expect(await take).toBe('handoff');
+      await vi.advanceTimersByTimeAsync(TAKEOVER_TIMEOUT_MS);
+      expect(b.lost).not.toHaveBeenCalled();
+      expect(core.holder(LOCK_NAME)).toBe(b.locks);
+      expect(core.queueLength(LOCK_NAME)).toBe(0);
+    });
+  });
+
+  it('takeOver czeka na trwające tryAcquire → nigdy nie kradnie od siebie', async () => {
+    const a = tab('A');
+    const heard = vi.fn();
+    const spy = bus.open(CHANNEL_NAME);
+    spy.addEventListener('message', heard);
+    const acquire = a.coordinator.tryAcquire();
+    let result: string | null = null;
+    void a.coordinator.takeOver().then((r) => (result = r));
+    expect(await acquire).toBe(true);
+    await flush();
+    expect(result).toBe('handoff'); // od razu, bez kolejkowania za sobą i czekania 3 s
+    expect(core.queueLength(LOCK_NAME)).toBe(0);
+    expect(heard).not.toHaveBeenCalled(); // bez zbędnego `takeover` do innych kart
+    spy.close();
+    await vi.advanceTimersByTimeAsync(TAKEOVER_TIMEOUT_MS);
+    expect(a.lost).not.toHaveBeenCalled();
+    expect(core.holder(LOCK_NAME)).toBe(a.locks);
+    expect(core.queueLength(LOCK_NAME)).toBe(0);
+  });
+
+  it('close() w trakcie kradzieży → przyznana blokada od razu zwolniona, AbortError', async () => {
+    const a = tab('A');
+    const b = tab('B');
+    await a.coordinator.tryAcquire();
+    for (const ch of a.channels) ch.close();
+    const p = b.coordinator.takeOver();
+    await vi.advanceTimersByTimeAsync(TAKEOVER_TIMEOUT_MS - 1);
+    // timeout odpala abort → steal; close przed przyznaniem steal (callback asynchroniczny)
+    vi.advanceTimersByTime(1);
+    b.coordinator.close();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    await flush();
+    expect(core.holder(LOCK_NAME)).not.toBe(b.locks);
+  });
+
+  it('rzucający słuchacz onLost nie blokuje zwolnienia ani released; błąd do onError', async () => {
+    const errors: unknown[] = [];
+    const a = createTabCoordinator({
+      locks: undefined,
+      openChannel: bus.open,
+      tabId: 'A',
+      setTimeout,
+      onError: (e) => errors.push(e),
+    });
+    made.push(a);
+    const b = tab('B', { locks: undefined });
+    const after = vi.fn();
+    a.onLost(() => {
+      throw new Error('słuchacz');
+    });
+    a.onLost(after);
+    await a.tryAcquire();
+    expect(await b.coordinator.takeOver()).toBe('handoff'); // released dotarło mimo wyjątku
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(errors).toEqual([new Error('słuchacz')]);
+
+    const c = createTabCoordinator({
+      locks: core.client(),
+      openChannel: bus.open,
+      tabId: 'C',
+      setTimeout,
+      onError: (e) => errors.push(e),
+    });
+    made.push(c);
+    c.onLost(() => {
+      throw new Error('c');
+    });
+    await c.tryAcquire();
+    const d = tab('D');
+    expect(await d.coordinator.takeOver()).toBe('handoff'); // blokada zwolniona mimo wyjątku
+    expect(errors).toHaveLength(2);
+  });
+
   describe('degradacja (Ruling 5)', () => {
     it('locks: undefined → tryAcquire true w obu kartach', async () => {
       const a = tab('A', { locks: undefined });
@@ -283,6 +461,30 @@ describe('createTabCoordinator', () => {
       expect(await b.coordinator.takeOver()).toBe('handoff');
       expect(a.lost).toHaveBeenCalledTimes(1);
       expect(await b.coordinator.takeOver()).toBe('handoff'); // już właściciel
+    });
+
+    it('locks: undefined, wszystkie karty właścicielami → najnowsza takeOver wygrywa, reszta onLost', async () => {
+      const a = tab('A', { locks: undefined });
+      const b = tab('B', { locks: undefined });
+      expect(await a.coordinator.tryAcquire()).toBe(true);
+      expect(await b.coordinator.tryAcquire()).toBe(true);
+      const c = tab('C', { locks: undefined });
+      const toC = vi.fn();
+      const spy = bus.open(CHANNEL_NAME);
+      spy.addEventListener('message', (ev: MessageEvent) => {
+        toC(ev.data);
+      });
+      expect(await c.coordinator.takeOver()).toBe('handoff');
+      await flush();
+      expect(a.lost).toHaveBeenCalledTimes(1);
+      expect(b.lost).toHaveBeenCalledTimes(1);
+      expect(toC).toHaveBeenCalledWith({ type: 'released', to: 'C' });
+      spy.close();
+      // A i B są teraz obserwatorami: kolejne takeover ich nie dotyczy
+      const d = tab('D', { locks: undefined });
+      expect(await d.coordinator.takeOver()).toBe('handoff');
+      expect(a.lost).toHaveBeenCalledTimes(1);
+      expect(c.lost).toHaveBeenCalledTimes(1);
     });
 
     it('locks: undefined, brak odpowiedzi → stolen po 3 s', async () => {

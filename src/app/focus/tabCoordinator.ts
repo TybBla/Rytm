@@ -38,14 +38,40 @@ export interface TabCoordinator {
   /**
    * Bierze blokadę, jeśli wolna (`ifAvailable`); `true` = ta karta jest właścicielem.
    * Właściciel dostaje `true` bez ponownego żądania. Błąd API → `false`. Po `close()` → `false`.
+   *
+   * **Bez Web Locks** (Ruling 5) zawsze `true`: każda karta jest „właścicielem”. Dlatego Task 5
+   * przy montowaniu z istniejącą sesją `running|paused` woła `takeOver()` (nie tylko
+   * `tryAcquire`): najnowsza karta wygrywa, a starsze dostają `onLost` przez `takeover` →
+   * `released`.
    */
   tryAcquire(): Promise<boolean>;
   /**
    * Przejmuje sesję od innej karty: `'handoff'` = żywy właściciel oddał (albo blokada była
    * wolna, albo ta karta już nią była), `'stolen'` = brak oddania w 3 s, blokada skradziona.
    * Równoległe wywołania zwracają tę samą obietnicę. Odrzuca `AbortError` po `close()`.
+   * Najpierw czeka na trwające `tryAcquire`, a przed kradzieżą sprawdza, czy karta nie zdobyła
+   * już blokady inną drogą (`waitForOwnership`) — karta nigdy nie kradnie sama od siebie.
+   * `close()` w trakcie kradzieży: przyznana blokada jest od razu zwalniana, wynik `AbortError`.
+   *
+   * **Bez Web Locks** każda karta, która wywoła `tryAcquire`, jest właścicielem; `takeOver`
+   * ogłasza przejęcie, wszyscy dotychczasowi „właściciele” wołają `onLost` i odpowiadają
+   * `released` (→ `'handoff'`), a bez odpowiedzi w 3 s wynik to `'stolen'`. Task 5 woła
+   * `takeOver()` przy montowaniu, gdy sesja istnieje (patrz `tryAcquire`).
    */
   takeOver(): Promise<TakeOverResult>;
+  /**
+   * Obserwator czeka w kolejce blokady (bez `ifAvailable`), aż właściciel ją zwolni, zamknie
+   * kartę albo przeglądarka ją zabije. `true` = ta karta trzyma blokadę (zwykłe trzymanie:
+   * kradzież przez inną kartę → `onLost`, `release()` oddaje). Także `true`, gdy karta zdobyła
+   * własność inną drogą (`takeOver`/`tryAcquire`) w czasie czekania — wtedy kolejkowane żądanie
+   * jest wycofywane. `false` bez trzymania po `signal.abort()` albo `close()`.
+   * Bez Web Locks → od razu `true` (karta staje się właścicielem, Ruling 5).
+   *
+   * Task 5 woła to dla obserwatora, dopóki istnieje sesja `running|paused`; po `true` czyta
+   * sesję z Dexie przez `recoverSession` i pokazuje pytanie UC 3d (blokada była wolna = karta
+   * zamknięta/awaria, Ruling 3). Gdy sesja się skończy, przerywa czekanie `signal`.
+   */
+  waitForOwnership(signal: AbortSignal): Promise<boolean>;
   /** Dobrowolne oddanie blokady (koniec sesji); bez `onLost`. Bez blokady — nic. */
   release(): void;
   /**
@@ -66,6 +92,11 @@ export interface TabCoordinatorDeps {
   openChannel: ((name: string) => BroadcastChannel) | undefined;
   tabId: string;
   setTimeout: typeof setTimeout;
+  /**
+   * Błąd rzucony przez słuchacza `onLost` (izolowany: nie blokuje zwolnienia ani `released`).
+   * Domyślnie rzucany ponownie w `queueMicrotask` (trafia do `window.onerror`).
+   */
+  onError?: (err: unknown) => void;
 }
 
 interface PendingTakeover {
@@ -82,6 +113,17 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   const { locks, tabId } = deps;
   const schedule = deps.setTimeout;
   const lostListeners = new Set<() => void>();
+  const reportError =
+    deps.onError ??
+    ((err: unknown) => {
+      queueMicrotask(() => {
+        throw err;
+      });
+    });
+  /** Wołane, gdy karta zdobyła blokadę dowolną drogą — kończy inne oczekujące żądania. */
+  const gainedListeners = new Set<() => void>();
+  /** Kontrolery oczekujących `waitForOwnership` — przerywane w `close()`. */
+  const waiters = new Set<AbortController>();
 
   let closed = false;
   /** Zwalnia trzymaną blokadę (rozstrzyga obietnicę z callbacku `request`). */
@@ -100,6 +142,8 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
     }
   }
 
+  /** Funkcja, nie zmienna: TS zawęża `closed` w funkcjach async mimo zmian po `await`. */
+  const isClosed = (): boolean => closed;
   const isOwner = (): boolean => (locks === undefined ? virtualOwner : hold !== null);
 
   const post = (msg: FocusMessage): void => {
@@ -111,7 +155,17 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   };
 
   const notifyLost = (): void => {
-    for (const cb of [...lostListeners]) cb();
+    for (const cb of [...lostListeners]) {
+      try {
+        cb();
+      } catch (err) {
+        reportError(err);
+      }
+    }
+  };
+
+  const notifyGained = (): void => {
+    for (const cb of [...gainedListeners]) cb();
   };
 
   /**
@@ -133,6 +187,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
             token = { release };
             hold = token;
             resolve(true);
+            notifyGained();
           });
         });
       } catch (err) {
@@ -194,7 +249,16 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
 
   const takeOverWithLocks = (lockManager: LockManager): PendingTakeover => {
     const controller = new AbortController();
+    // własność zdobyta inną drogą (waitForOwnership) → wycofaj kolejkowane żądanie
+    const onGained = (): void => {
+      controller.abort();
+    };
     const promise = (async (): Promise<TakeOverResult> => {
+      // trwające tryAcquire mogło już dać blokadę — nie kolejkuj się za samym sobą
+      if (acquiring !== null) await acquiring;
+      if (closed) throw abortError();
+      if (isOwner()) return 'handoff';
+      gainedListeners.add(onGained);
       post({ type: 'takeover', from: tabId });
       schedule(() => {
         controller.abort();
@@ -204,9 +268,15 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
         if (await requestHold(lockManager, { signal: controller.signal })) return 'handoff';
       } catch (err) {
         // przerwane przez close() albo inny błąd API → bez kradzieży
-        if (closed || !controller.signal.aborted) throw closed ? abortError() : toError(err);
+        if (isClosed() || !controller.signal.aborted) {
+          throw isClosed() ? abortError() : toError(err);
+        }
+      } finally {
+        gainedListeners.delete(onGained);
       }
-      if (closed) throw abortError();
+      if (isClosed()) throw abortError();
+      if (isOwner()) return 'handoff'; // zdobyta przez waitForOwnership — nie kradnij od siebie
+      // close() w trakcie kradzieży: callback widzi `closed`, oddaje blokadę od razu → false
       if (await requestHold(lockManager, { steal: true })) return 'stolen';
       throw abortError();
     })();
@@ -217,6 +287,36 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
       },
       onReleased: () => undefined,
     };
+  };
+
+  const waitForOwnership = async (signal: AbortSignal): Promise<boolean> => {
+    if (closed || signal.aborted) return false;
+    if (isOwner()) return true;
+    if (locks === undefined) {
+      virtualOwner = true;
+      return true;
+    }
+    const controller = new AbortController();
+    const onAbort = (): void => {
+      controller.abort();
+    };
+    const state = { gained: false };
+    const onGained = (): void => {
+      state.gained = true;
+      controller.abort();
+    };
+    signal.addEventListener('abort', onAbort);
+    waiters.add(controller);
+    gainedListeners.add(onGained);
+    try {
+      return await requestHold(locks, { signal: controller.signal });
+    } catch {
+      return state.gained && !isClosed() && isOwner();
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+      waiters.delete(controller);
+      gainedListeners.delete(onGained);
+    }
   };
 
   const takeOverWithoutLocks = (): PendingTakeover => {
@@ -274,6 +374,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
     canTakeOver: channel !== null,
     tryAcquire,
     takeOver,
+    waitForOwnership,
     release,
     onLost(cb) {
       lostListeners.add(cb);
@@ -285,6 +386,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
       if (closed) return;
       closed = true;
       pending?.abort();
+      for (const w of [...waiters]) w.abort();
       release();
       lostListeners.clear();
       channel?.removeEventListener('message', onMessage);
