@@ -13,7 +13,6 @@ export const pl = {
       title: 'Dziś',
       emptyTitle: 'Spokojny dzień',
       emptyBody: 'Na dziś nic nie zaplanowano. Dodawanie zadań pojawi się wkrótce.',
-      emptyAction: 'Zobacz ustawienia',
     },
     focus: {
       title: 'Fokus',

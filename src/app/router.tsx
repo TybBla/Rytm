@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, type RouteObject } from 'react-router';
 import { ErrorScreen } from '@/screens/ErrorScreen';
 import { FocusScreen } from '@/screens/FocusScreen';
 import { NotesScreen } from '@/screens/NotesScreen';
@@ -11,7 +11,7 @@ import { ROUTES } from './routes';
 
 export { ROUTES };
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
     errorElement: <ErrorScreen kind="route" />,
@@ -24,4 +24,6 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFoundScreen /> },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes);

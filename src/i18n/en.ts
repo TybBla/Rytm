@@ -14,7 +14,6 @@ export const en: Translation = {
       title: 'Today',
       emptyTitle: 'A calm day',
       emptyBody: 'Nothing is planned for today. Adding tasks is coming soon.',
-      emptyAction: 'Open settings',
     },
     focus: {
       title: 'Focus',
