@@ -104,6 +104,15 @@ export const en: Translation = {
     updateAction: 'Refresh',
     offlineReady: 'The app is ready to work offline.',
   },
+  focus: {
+    titleDone: 'Session finished · Rytm',
+    announce: {
+      paused: 'Paused',
+      resumed: 'Resumed',
+      oneMinute: '1 minute left',
+      ended: 'Session finished',
+    },
+  },
   today: {
     teraz: 'Now',
     firstStep: 'First step',

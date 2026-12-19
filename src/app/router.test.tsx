@@ -1,24 +1,61 @@
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n, pl } from '@/i18n';
 import { routes } from './router';
 
-// UpdatePrompt wymaga DataProvider i rejestracji SW — tu niepotrzebne
+const state = vi.hoisted(() => ({ session: null as { status: string } | null | undefined }));
+
+// UpdatePrompt wymaga DataProvider i rejestracji SW, FocusRuntime — bazy; tu niepotrzebne
 vi.mock('./UpdatePrompt', () => ({ UpdatePrompt: () => null }));
+vi.mock('./focus/FocusRuntime', () => ({ FocusRuntime: () => null }));
+vi.mock('./hooks', () => ({ useActiveSession: () => state.session }));
+// ekrany z danymi nie są tu testowane
+vi.mock('@/screens/FocusScreen', () => ({ FocusScreen: () => <p>fokus</p> }));
+vi.mock('@/screens/TodayScreen', () => ({ TodayScreen: () => <p>dziś</p> }));
 
 beforeAll(async () => {
   await initI18n('pl');
 });
 
+beforeEach(() => {
+  state.session = null;
+});
+
+function renderAt(url: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [url] });
+  render(<RouterProvider router={router} />);
+}
+
 describe('router', () => {
   it('nieznana ścieżka pokazuje 404 z linkiem do „/”', () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/nie-ma-tego'] });
-    render(<RouterProvider router={router} />);
+    renderAt('/nie-ma-tego');
     expect(screen.getByRole('heading', { name: pl.screens.notFound.emptyTitle })).toBeVisible();
     expect(screen.getByRole('link', { name: pl.screens.notFound.emptyAction })).toHaveAttribute(
       'href',
       '/',
     );
+  });
+});
+
+describe('AppLayout: pełny ekran sesji (Ruling 24)', () => {
+  const nav = () => screen.queryByRole('navigation', { name: pl.nav.label });
+
+  it('/fokus bez sesji → nawigacja widoczna', () => {
+    renderAt('/fokus');
+    expect(nav()).not.toBeNull();
+  });
+
+  it('/fokus z sesją running lub paused → bez nawigacji', () => {
+    state.session = { status: 'paused' };
+    renderAt('/fokus');
+    expect(screen.getByText('fokus')).toBeVisible();
+    expect(nav()).toBeNull();
+  });
+
+  it('inny ekran w trakcie sesji → nawigacja widoczna', () => {
+    state.session = { status: 'running' };
+    renderAt('/');
+    expect(nav()).not.toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DayKey } from '@/domain/day';
 import { i18n, initI18n } from '@/i18n';
 import {
+  formatClock,
   formatDayHeader,
   formatMinutes,
   formatRelativeDay,
@@ -65,5 +66,20 @@ describe('formatMinutes', () => {
     expect(formatMinutes(60, t())).toBe('1 h');
     expect(formatMinutes(100, t())).toBe('1 h 40 min');
     expect(formatMinutes(0, t())).toBe('0 min');
+  });
+});
+
+describe('formatClock', () => {
+  it('mm:ss z sekundami zaokrąglanymi w górę, od godziny h:mm:ss', () => {
+    expect(formatClock(0)).toBe('00:00');
+    expect(formatClock(1_500_000)).toBe('25:00');
+    expect(formatClock(59_001)).toBe('01:00');
+    expect(formatClock(3_900_000)).toBe('1:05:00');
+  });
+  it('ujemne i niepoprawne → 00:00; tuż pod godziną zostaje mm:ss', () => {
+    expect(formatClock(-5000)).toBe('00:00');
+    expect(formatClock(Number.NaN)).toBe('00:00');
+    expect(formatClock(3_599_000)).toBe('59:59');
+    expect(formatClock(3_600_000)).toBe('1:00:00');
   });
 });

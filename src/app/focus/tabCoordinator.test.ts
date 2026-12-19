@@ -74,6 +74,8 @@ describe('createTabCoordinator', () => {
     expect(core.holder(LOCK_NAME)).toBe(a.locks);
     expect(a.coordinator.tabId).toBe('A');
     expect(a.coordinator.canTakeOver).toBe(true);
+    expect(a.coordinator.usesLocks).toBe(true);
+    expect(tab('C', { locks: undefined }).coordinator.usesLocks).toBe(false);
   });
 
   it('tryAcquire u właściciela jest idempotentne, równoległe wywołania dają true', async () => {

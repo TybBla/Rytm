@@ -81,6 +81,11 @@ export interface TabCoordinator {
   onLost(cb: () => void): () => void;
   /** `false`, gdy brak BroadcastChannel — UI ukrywa „Przejmij tutaj” (Ruling 5). */
   readonly canTakeOver: boolean;
+  /**
+   * `true`, gdy własność gwarantuje Web Locks; `false` = degradacja z Ruling 5 (`tryAcquire`
+   * zawsze `true`), więc przy montowaniu z istniejącą sesją trzeba wołać `takeOver()`.
+   */
+  readonly usesLocks: boolean;
   /** Odmontowanie: zwalnia blokadę, zamyka kanał, przerywa trwające `takeOver`. Idempotentne. */
   close(): void;
 }
@@ -372,6 +377,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   return {
     tabId,
     canTakeOver: channel !== null,
+    usesLocks: locks !== undefined,
     tryAcquire,
     takeOver,
     waitForOwnership,

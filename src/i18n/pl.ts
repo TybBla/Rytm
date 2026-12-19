@@ -101,6 +101,15 @@ export const pl = {
     updateAction: 'Odśwież',
     offlineReady: 'Aplikacja jest gotowa do pracy bez internetu.',
   },
+  focus: {
+    titleDone: 'Sesja zakończona · Rytm',
+    announce: {
+      paused: 'Wstrzymano',
+      resumed: 'Wznowiono',
+      oneMinute: 'Została 1 minuta',
+      ended: 'Sesja zakończona',
+    },
+  },
   today: {
     teraz: 'Teraz',
     firstStep: 'Pierwszy krok',

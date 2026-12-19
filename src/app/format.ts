@@ -61,3 +61,17 @@ export function formatDayMonth(day: DayKey, lang: Lang): string {
     utcDate(day),
   );
 }
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * Zegar sesji (Ruling 27): `mm:ss`, od godziny `h:mm:ss`; sekundy zaokrąglane w górę
+ * (59,001 s → „01:00”), więc „00:00” pojawia się dopiero na końcu. Ujemne/NaN → „00:00”.
+ */
+export function formatClock(ms: number): string {
+  const total = Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 1000) : 0;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${String(h)}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+}
