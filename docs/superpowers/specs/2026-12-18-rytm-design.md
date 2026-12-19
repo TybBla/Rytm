@@ -247,3 +247,13 @@ Struktura katalogów, nazwy plików, dokładne progi etapów rośliny, teksty ko
 - **`useActiveSession`:** `undefined` = ładowanie, `null` = brak aktywnej sesji.
 - **Obsługa `versionchange` bazy Dexie** (zamknięcie połączenia przy aktualizacji z innej karty) odłożona do etapu 1d.
 - **React Router 7** — trzymamy się linii 7.x (zakres `^7.18.8`); aktualizacja major tylko świadomie.
+
+## 20. Uwagi z etapu 1d
+- **Stan sesji** żyje wyłącznie w rekordzie Dexie, zapisywanym przy zmianie stanu; `lastResumePerf` ważny tylko w karcie, która go zapisała. Przy bardzo długich sesjach dryf zegara może fałszywie zapalić `clockSuspect`.
+- **Przejęcie sesji:** przekazanie między żywymi kartami wznawia bez pytania; pytanie „Wznów / Zakończ” tylko po zamknięciu karty, przeładowaniu lub sesji wstrzymanej. Każde przejęcie idzie przez `recoverSession`.
+- **`actualMin`** zasilają sesje ukończone i porzucone ≥ 1 min; roślina rośnie tylko po sesjach ≥ 1 min.
+- **Plan vs fakt** porównuje `estimateMin` z łącznym `actualMin` zadania; w fazie A widać same liczby, bez zdania o współczynniku i sugestii.
+- **Rozproszenie** liczy się tylko po wyjściu z aplikacji (nie z ekranu), po karencji; pytanie „To było do nauki?” nie blokuje.
+- **Powiadomienia:** prośba o zgodę raz, po pierwszej ukończonej sesji, własnym ekranem; później tylko w Ustawieniach.
+- **iOS:** bez Web Push (etap 6) powiadomienie przyjdzie dopiero po powrocie do aplikacji; sesja kończy się wtedy z właściwym `endedAt`.
+- **Przerwa** nie jest `FocusSession` (`localStorage`), nie wchodzi do statystyk ani eksportu.

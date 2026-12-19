@@ -48,7 +48,9 @@ async function dbSessions(page: Page): Promise<{ status: string; accumulatedActi
     () =>
       new Promise((resolve, reject) => {
         const open = indexedDB.open('rytm');
-        open.onerror = () => reject(open.error);
+        open.onerror = () => {
+          reject(new Error(String(open.error)));
+        };
         open.onsuccess = () => {
           const db = open.result;
           const req = db.transaction('sessions').objectStore('sessions').getAll();
@@ -56,7 +58,9 @@ async function dbSessions(page: Page): Promise<{ status: string; accumulatedActi
             db.close();
             resolve(req.result);
           };
-          req.onerror = () => reject(req.error);
+          req.onerror = () => {
+            reject(new Error(String(req.error)));
+          };
         };
       }),
   );
@@ -174,7 +178,9 @@ test('versionchange: druga karta podnosi wersję bazy, pierwsza prosi o odświe�
     () =>
       new Promise((resolve, reject) => {
         const q = indexedDB.open('rytm', 999);
-        q.onerror = () => reject(q.error);
+        q.onerror = () => {
+          reject(new Error(String(q.error)));
+        };
         q.onsuccess = () => {
           q.result.close();
           resolve(null);
