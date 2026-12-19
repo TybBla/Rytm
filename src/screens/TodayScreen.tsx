@@ -1,7 +1,8 @@
-import { useTranslation } from 'react-i18next';
-import { EmptyState } from './EmptyState';
+import { useSettings } from '@/app/hooks';
+import { TodayView } from './today/TodayView';
 
 export function TodayScreen() {
-  const { t } = useTranslation();
-  return <EmptyState title={t('screens.today.emptyTitle')} body={t('screens.today.emptyBody')} />;
+  const settings = useSettings();
+  if (settings === undefined) return null;
+  return <TodayView settings={settings} />;
 }
