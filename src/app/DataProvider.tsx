@@ -94,7 +94,12 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
         kind="storage"
         onRetry={() => {
           setPhase('loading');
-          if (injected === undefined) setOwned(createDb());
+          if (injected === undefined) {
+            // run() już się zakończył; zamykamy poprzednią instancję tu, bo timer z cleanupu
+            // zostałby anulowany przez start nowego efektu.
+            owned?.close();
+            setOwned(createDb());
+          }
           setAttempt((n) => n + 1);
         }}
       />

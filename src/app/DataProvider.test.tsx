@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDb } from '@/data/db';
+import { createDb, RytmDB } from '@/data/db';
 import * as repositories from '@/data/repositories';
 import { pl } from '@/i18n';
 import { DataProvider } from './DataProvider';
@@ -108,5 +108,22 @@ describe('DataProvider', () => {
       </StrictMode>,
     );
     expect(await screen.findByText('brak sesji')).toBeInTheDocument();
+  });
+
+  it('własna baza: ponowienie zamyka poprzednią instancję i renderuje', async () => {
+    vi.spyOn(repositories, 'seedDefaults').mockRejectedValueOnce(new Error('seed'));
+    const close = vi.spyOn(RytmDB.prototype, 'close');
+    render(
+      <DataProvider>
+        <Probe />
+      </DataProvider>,
+    );
+    expect(await screen.findByText(pl.errors.storageTitle)).toBeInTheDocument();
+    const firstCalls = close.mock.contexts.length;
+    await userEvent.click(screen.getByRole('button', { name: pl.errors.retry }));
+    expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
+    expect(close.mock.contexts.length).toBeGreaterThan(firstCalls);
+    // pierwsza instancja (ta, która dostała błąd seed) została zamknięta
+    expect(close.mock.contexts[firstCalls]).toBeInstanceOf(RytmDB);
   });
 });
