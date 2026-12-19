@@ -18,11 +18,6 @@ export const en: Translation = {
     focus: {
       title: 'Focus',
     },
-    notes: {
-      title: 'Notes',
-      emptyTitle: 'No notes yet',
-      emptyBody: 'This is where you will keep thoughts you want to hold on to for later.',
-    },
     stats: {
       title: 'Stats',
       emptyTitle: 'Nothing to show yet',
@@ -106,6 +101,38 @@ export const en: Translation = {
     },
   },
   notes: {
+    title: 'Notes',
+    new: 'New note',
+    search: 'Search notes',
+    filterLabel: 'Status filter',
+    filterAll: 'All',
+    filter: { seedling: 'Seeds', shrub: 'Shrubs', tree: 'Trees' },
+    status: { seedling: 'Seed', shrub: 'Shrub', tree: 'Tree' },
+    untitled: 'Untitled',
+    links: {
+      one: '{{n}} link',
+      few: '{{n}} links',
+      many: '{{n}} links',
+      other: '{{n}} links',
+    },
+    backlinks: {
+      one: '{{n}} backlink',
+      few: '{{n}} backlinks',
+      many: '{{n}} backlinks',
+      other: '{{n}} backlinks',
+    },
+    results: {
+      one: '{{n}} note',
+      few: '{{n}} notes',
+      many: '{{n}} notes',
+      other: '{{n}} notes',
+    },
+    noResults: 'Nothing found',
+    noResultsBody: 'Try other words or another filter.',
+    clearSearch: 'Clear search',
+    emptyTitle: 'No notes yet',
+    emptyBody: 'This is where you will keep thoughts you want to hold on to.',
+    loading: 'Loading…',
     editor: {
       conflictCopyTitle: '{{title}} (version from another tab, {{date}})',
       draftCopyTitle: '{{title}} (unsaved version, {{date}})',

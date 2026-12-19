@@ -17,11 +17,6 @@ export const pl = {
     focus: {
       title: 'Fokus',
     },
-    notes: {
-      title: 'Notatki',
-      emptyTitle: 'Na razie bez notatek',
-      emptyBody: 'Tu będziesz zapisywać myśli, które chcesz zatrzymać na później.',
-    },
     stats: {
       title: 'Statystyki',
       emptyTitle: 'Jeszcze nic do pokazania',
@@ -103,6 +98,38 @@ export const pl = {
     },
   },
   notes: {
+    title: 'Notatki',
+    new: 'Nowa notatka',
+    search: 'Szukaj w notatkach',
+    filterLabel: 'Filtr statusu',
+    filterAll: 'Wszystkie',
+    filter: { seedling: 'Nasiona', shrub: 'Krzewy', tree: 'Drzewa' },
+    status: { seedling: 'Nasiono', shrub: 'Krzew', tree: 'Drzewo' },
+    untitled: 'Bez tytułu',
+    links: {
+      one: '{{n}} link',
+      few: '{{n}} linki',
+      many: '{{n}} linków',
+      other: '{{n}} linku',
+    },
+    backlinks: {
+      one: '{{n}} link zwrotny',
+      few: '{{n}} linki zwrotne',
+      many: '{{n}} linków zwrotnych',
+      other: '{{n}} linku zwrotnego',
+    },
+    results: {
+      one: '{{n}} notatka',
+      few: '{{n}} notatki',
+      many: '{{n}} notatek',
+      other: '{{n}} notatki',
+    },
+    noResults: 'Nic nie znaleziono',
+    noResultsBody: 'Spróbuj innych słów albo innego filtra.',
+    clearSearch: 'Wyczyść wyszukiwanie',
+    emptyTitle: 'Na razie bez notatek',
+    emptyBody: 'Tu będziesz zapisywać myśli, które chcesz zatrzymać na później.',
+    loading: 'Wczytywanie…',
     editor: {
       conflictCopyTitle: '{{title}} (wersja z innej karty, {{date}})',
       draftCopyTitle: '{{title}} (niezapisana wersja, {{date}})',

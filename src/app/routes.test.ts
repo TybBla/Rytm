@@ -3,7 +3,14 @@ import {
   FocusSearchSchema,
   focusHref,
   focusSummaryHref,
+  newNoteHref,
+  noteHref,
+  NoteParamsSchema,
+  NoteSearchSchema,
+  notePrintHref,
+  NotesSearchSchema,
   parseSearch,
+  statusFromParam,
   TodaySearchSchema,
 } from './routes';
 
@@ -49,5 +56,39 @@ describe('focusHref', () => {
 describe('focusSummaryHref', () => {
   it('buduje adres podsumowania z zakodowanym id', () => {
     expect(focusSummaryHref('a b')).toBe('/fokus?sesja=a%20b');
+  });
+});
+
+describe('trasy notatek', () => {
+  it('noteHref koduje id, warianty nowej notatki i druku', () => {
+    expect(noteHref('a b')).toBe('/notatki/a%20b');
+    expect(noteHref('a/b')).toBe('/notatki/a%2Fb');
+    expect(newNoteHref('x')).toBe('/notatki/x?nowa=1');
+    expect(notePrintHref('a b')).toBe('/notatki/a%20b/druk');
+  });
+
+  it('NotesSearchSchema: błędny status → undefined, poprawne wartości przechodzą', () => {
+    const parse = (q: string) => parseSearch(NotesSearchSchema, new URLSearchParams(q));
+    expect(parse('status=xyz').status).toBeUndefined();
+    expect(parse('status=krzew&q=lodz')).toEqual({ status: 'krzew', q: 'lodz' });
+    expect(parse('q=' + 'a'.repeat(201)).q).toBeUndefined();
+  });
+
+  it('NoteSearchSchema: tylko nowa=1', () => {
+    expect(parseSearch(NoteSearchSchema, new URLSearchParams('nowa=1')).nowa).toBe('1');
+    expect(parseSearch(NoteSearchSchema, new URLSearchParams('nowa=2')).nowa).toBeUndefined();
+  });
+
+  it('NoteParamsSchema: odrzuca puste i zbyt długie id', () => {
+    expect(NoteParamsSchema.safeParse({ id: 'abc' }).success).toBe(true);
+    expect(NoteParamsSchema.safeParse({ id: '' }).success).toBe(false);
+    expect(NoteParamsSchema.safeParse({ id: 'a'.repeat(65) }).success).toBe(false);
+  });
+
+  it('statusFromParam mapuje parametr na status', () => {
+    expect(statusFromParam('krzew')).toBe('shrub');
+    expect(statusFromParam('nasiono')).toBe('seedling');
+    expect(statusFromParam('drzewo')).toBe('tree');
+    expect(statusFromParam(undefined)).toBeNull();
   });
 });

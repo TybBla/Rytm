@@ -1,4 +1,4 @@
-import { Outlet, useLocation } from 'react-router';
+import { matchPath, Outlet, useLocation } from 'react-router';
 import { Toaster } from '@/components/ui/sonner';
 import { ActiveSessionBanner } from '@/screens/focus/ActiveSessionBanner';
 import { defaultChime, defaultNotifier } from './focus/defaults';
@@ -19,11 +19,13 @@ export function AppLayout() {
   const announcement = useFocusStore((s) => s.announcement);
   useServiceWorkerNavigate();
   // Ruling 24: sesja (także wstrzymana) na /fokus jest pełnoekranowa — bez nawigacji
+  // Ruling 27: druk notatki bez nawigacji i banera sesji (FocusRuntime dalej działa)
+  const printing = matchPath(ROUTES.notePrint, pathname) !== null;
   const immersive = pathname === ROUTES.focus && session !== null && session !== undefined;
   return (
     <div className="relative z-[1] min-h-dvh">
       <FocusRuntime deps={RUNTIME_DEPS} />
-      {!immersive && <NavBar />}
+      {!immersive && !printing && <NavBar />}
       <Toaster position="top-center" />
       <UpdatePrompt />
       <main
@@ -31,11 +33,13 @@ export function AppLayout() {
           immersive
             ? // widok sesji sam rysuje pełnoekranowe pole i odstępy 26/24/22 (design)
               undefined
-            : 'mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] ' +
-              'min-[840px]:pr-6 min-[840px]:pb-6 min-[840px]:pl-32'
+            : printing
+              ? 'mx-auto w-full max-w-3xl px-4 pt-6 pb-6'
+              : 'mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] ' +
+                'min-[840px]:pr-6 min-[840px]:pb-6 min-[840px]:pl-32'
         }
       >
-        {pathname !== ROUTES.focus && <ActiveSessionBanner session={session} />}
+        {pathname !== ROUTES.focus && !printing && <ActiveSessionBanner session={session} />}
         <Outlet />
       </main>
       {/* Ruling 27: zawsze zamontowany, więc „Sesja zakończona” nie ginie z widokiem sesji */}

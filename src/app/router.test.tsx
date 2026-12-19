@@ -18,6 +18,12 @@ vi.mock('./hooks', async (importOriginal) => ({
 }));
 // ekrany z danymi nie są tu testowane
 vi.mock('@/screens/FocusScreen', () => ({ FocusScreen: () => <p>fokus</p> }));
+vi.mock('@/screens/notes/NoteEditorScreen', () => ({
+  NoteEditorScreen: () => <p>edytor-zaślepka</p>,
+}));
+vi.mock('@/screens/notes/NotePrintScreen', () => ({
+  NotePrintScreen: () => <p>druk-zaślepka</p>,
+}));
 vi.mock('@/screens/TodayScreen', () => ({ TodayScreen: () => <p>dziś</p> }));
 
 beforeAll(async () => {
@@ -63,5 +69,29 @@ describe('AppLayout: pełny ekran sesji (Ruling 24)', () => {
     state.session = { status: 'running' };
     renderAt('/');
     expect(nav()).not.toBeNull();
+  });
+});
+
+describe('trasy notatek', () => {
+  const nav = () => screen.queryByRole('navigation', { name: pl.nav.label });
+
+  it('/notatki/abc ładuje leniwy edytor, zakładka Notatki jest aktywna', async () => {
+    renderAt('/notatki/abc');
+    expect(await screen.findByText('edytor-zaślepka')).toBeVisible();
+    expect(screen.getByRole('link', { name: pl.nav.notes })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('/notatki/abc/druk ładuje druk bez nawigacji', async () => {
+    renderAt('/notatki/abc/druk');
+    expect(await screen.findByText('druk-zaślepka')).toBeVisible();
+    expect(nav()).toBeNull();
+  });
+
+  it('/notatki/abc/x → 404', () => {
+    renderAt('/notatki/abc/x');
+    expect(screen.getByRole('heading', { name: pl.screens.notFound.emptyTitle })).toBeVisible();
   });
 });
