@@ -49,10 +49,20 @@ test('odhaczenie z cofnięciem', async ({ page }) => {
   await expect(teraz(page).getByRole('heading', { name: 'Zadanie A' })).toBeVisible();
 });
 
-test('północ przy otwartej aplikacji: „Do przeniesienia” i „Na dziś”', async ({ page }) => {
+test('północ: sam timer przenosi ekran na nowy dzień (bez zdarzeń wybudzenia)', async ({
+  page,
+}) => {
   await seedTwo(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Piątek, 18 grudnia');
   await page.clock.runFor('16:00:00');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sobota, 19 grudnia');
+  await expect(page.getByRole('button', { name: /Do przeniesienia \(2\)/ })).toBeVisible();
+});
+
+test('północ: skok zegara i wybudzenie karty, potem „Na dziś”', async ({ page }) => {
+  await seedTwo(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Piątek, 18 grudnia');
+  await page.clock.setSystemTime(new Date('2026-12-19T00:30:00+01:00'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sobota, 19 grudnia');
   const overdue = page.getByRole('button', { name: /Do przeniesienia \(2\)/ });
@@ -107,15 +117,27 @@ test('axe: Dziś (z zadaniami i „Do przeniesienia”), Tydzień, arkusz', asyn
   expect(await axe(), 'arkusz').toEqual([]);
 });
 
-test('360 px, bardzo duży tekst: Dziś i arkusz bez poziomego przewijania', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
+test('360 px, bardzo duży tekst: Dziś, Tydzień i arkusz z zadaniami bez poziomego przewijania', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/ustawienia');
   await page.getByRole('radio', { name: /Bardzo duży/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'xlarge');
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await addTask(page, 'Zadanie A', '25 min', '13:00');
+  await addTask(page, 'Zadanie B', '45 min');
+  await page.clock.runFor(10_000);
   const width = (): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await width()).toBeLessThanOrEqual(360);
+  await expect(teraz(page)).toBeVisible();
+
+  await page.getByRole('radio', { name: 'Tydzień' }).click();
+  await expect(page.getByRole('group', { name: 'Dni tygodnia' })).toBeVisible();
+  expect(await width()).toBeLessThanOrEqual(360);
+
+  await page.getByRole('radio', { name: 'Dziś' }).click();
   await page.getByRole('button', { name: 'Dodaj zadanie' }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await width()).toBeLessThanOrEqual(360);
