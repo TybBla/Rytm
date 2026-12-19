@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { noteDocArb } from '../test/arbitraries';
+import { deepMessyDocArb, messyDocArb, noteDocArb } from '../test/arbitraries';
 import { docPlainText, extractLinkedNoteIds, normalizeDoc, WIKI_LINK } from './noteDoc';
 
 describe('normalizeDoc — własności', () => {
@@ -19,6 +19,26 @@ describe('normalizeDoc — własności', () => {
         const once = normalizeDoc({ type: 'doc', content });
         expect(normalizeDoc(once)).toStrictEqual(once);
       }),
+    );
+  });
+
+  it('jest idempotentna dla „brudnych” dokumentów (złe miejsca, atrybuty, znaczniki)', async () => {
+    await fc.assert(
+      fc.property(messyDocArb, (x) => {
+        const once = normalizeDoc(x);
+        expect(normalizeDoc(once)).toStrictEqual(once);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it('jest idempotentna dla „brudnych” dokumentów przy granicy głębokości', async () => {
+    await fc.assert(
+      fc.property(deepMessyDocArb, (x) => {
+        const once = normalizeDoc(x);
+        expect(normalizeDoc(once)).toStrictEqual(once);
+      }),
+      { numRuns: 300 },
     );
   });
 

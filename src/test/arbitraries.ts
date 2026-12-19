@@ -456,6 +456,180 @@ export const noteDocArb: fc.Arbitrary<NoteDoc> = fc
   .array(blockArb(3), { minLength: 1, maxLength: 4 })
   .map((content) => ({ type: 'doc', content }));
 
+// ---------- „Brudne” dokumenty (dla idempotencji normalizeDoc) ----------
+
+/** Typy z białej listy `normalizeDoc` + kilka nieznanych. */
+const MESSY_TYPES = [
+  'doc',
+  'paragraph',
+  'heading',
+  'text',
+  'hardBreak',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'taskList',
+  'taskItem',
+  'blockquote',
+  'horizontalRule',
+  'codeBlock',
+  'callout',
+  'table',
+  'tableRow',
+  'tableHeader',
+  'tableCell',
+  WIKI_LINK,
+  'image',
+  'mention',
+  'columns',
+  'constructor',
+] as const;
+
+const junkArb: fc.Arbitrary<unknown> = fc.oneof(
+  fc.constant(null),
+  fc.boolean(),
+  fc.integer({ min: -3, max: 300 }),
+  fc.double({ noNaN: false }),
+  fc.string({ maxLength: 6 }),
+  fc.array(fc.integer({ min: -1, max: 500 }), { maxLength: 3 }),
+);
+
+const messyAttrValue: Record<string, fc.Arbitrary<unknown>> = {
+  level: fc.integer({ min: 0, max: 6 }),
+  textAlign: fc.constantFrom(...TEXT_ALIGNS, 'diagonal'),
+  start: fc.integer({ min: -1, max: 5 }),
+  type: fc.constantFrom(...ORDERED_LIST_TYPES, 'x'),
+  checked: fc.oneof(fc.boolean(), fc.constant('yes')),
+  language: fc.oneof(fc.constantFrom('ts', '', 'x'.repeat(40)), fc.constant(null)),
+  emoji: fc.constantFrom(...CALLOUT_EMOJI, '🔥'),
+  color: fc.constantFrom(...CALLOUT_COLORS, ...NOTE_TEXT_COLORS, ...NOTE_HIGHLIGHTS, '#f00'),
+  colspan: fc.integer({ min: 0, max: 3 }),
+  rowspan: fc.integer({ min: 0, max: 3 }),
+  colwidth: fc.oneof(
+    fc.array(fc.integer({ min: 0, max: 300 }), { maxLength: 3 }),
+    fc.constant(null),
+  ),
+  noteId: fc.constantFrom('a', 'b', 'self', '', '  ', 'x'.repeat(70)),
+  label: fc.string({ unit: fc.constantFrom(...NOTE_CHARS), maxLength: 8 }),
+  href: fc.constantFrom(
+    'https://example.org',
+    'mailto:a@example.org',
+    'javascript:alert(1)',
+    'nie url',
+    '',
+  ),
+};
+
+const messyAttrsArb: fc.Arbitrary<Record<string, unknown>> = fc
+  .uniqueArray(fc.constantFrom(...Object.keys(messyAttrValue)), { maxLength: 4 })
+  .chain((keys) =>
+    fc.tuple(
+      ...keys.map((k) =>
+        fc
+          .oneof(
+            { weight: 4, arbitrary: messyAttrValue[k] ?? junkArb },
+            { weight: 1, arbitrary: junkArb },
+          )
+          .map((v): [string, unknown] => [k, v]),
+      ),
+    ),
+  )
+  .map((entries) => Object.fromEntries(entries));
+
+const messyMarkArb: fc.Arbitrary<unknown> = fc.oneof(
+  fc
+    .tuple(
+      fc.constantFrom(
+        'bold',
+        'italic',
+        'underline',
+        'strike',
+        'code',
+        'link',
+        'noteColor',
+        'noteHighlight',
+        'fontFamily',
+      ),
+      fc.option(messyAttrsArb, { nil: undefined }),
+    )
+    .map(([type, attrs]) => (attrs === undefined ? { type } : { type, attrs })),
+  junkArb,
+);
+
+const messyTextArb = fc.string({
+  unit: fc.constantFrom(...NOTE_CHARS),
+  minLength: 1,
+  maxLength: 6,
+});
+
+/** Węzeł z losowym typem, atrybutami, znacznikami, tekstem i dziećmi w złych miejscach. */
+const messyNodeArb: fc.Arbitrary<unknown> = fc.letrec<{ node: unknown }>((tie) => ({
+  node: fc.oneof(
+    { depthSize: 'small', withCrossShrink: true },
+    { weight: 1, arbitrary: junkArb },
+    {
+      weight: 3,
+      arbitrary: fc
+        .tuple(messyTextArb, fc.array(messyMarkArb, { maxLength: 3 }))
+        .map(([text, marks]) => ({ type: 'text', text, marks })),
+    },
+    {
+      weight: 6,
+      arbitrary: fc
+        .record(
+          {
+            type: fc.constantFrom(...MESSY_TYPES),
+            attrs: messyAttrsArb,
+            marks: fc.array(messyMarkArb, { maxLength: 3 }),
+            text: fc.oneof(
+              { weight: 3, arbitrary: messyTextArb },
+              { weight: 1, arbitrary: junkArb },
+            ),
+            content: fc.array(tie('node'), { minLength: 1, maxLength: 4 }),
+          },
+          { requiredKeys: ['type'] },
+        )
+        .map((n) => ({ ...n })),
+    },
+  ),
+})).node;
+
+export const messyDocArb: fc.Arbitrary<unknown> = fc
+  .array(messyNodeArb, { minLength: 1, maxLength: 5 })
+  .map((content) => ({ type: 'doc', content }));
+
+const WRAPPERS = [
+  'blockquote',
+  'callout',
+  'bulletList',
+  'listItem',
+  'table',
+  'tableRow',
+  'tableCell',
+  'columns',
+  'paragraph',
+] as const;
+
+/** Brudny węzeł owinięty w ~60–70 losowych kontenerów (wokół `MAX_DOC_DEPTH`). */
+export const deepMessyDocArb: fc.Arbitrary<unknown> = fc
+  .tuple(
+    fc.array(fc.constantFrom(...WRAPPERS), { minLength: 50, maxLength: 75 }),
+    fc.array(
+      fc.oneof(
+        messyNodeArb,
+        fc.constant({ type: 'text', text: 'x', marks: [{ type: 'bold' }] }),
+        fc.constant({ type: WIKI_LINK, attrs: { noteId: 'a', label: 'A' } }),
+        fc.constant({ type: 'hardBreak' }),
+      ),
+      { minLength: 1, maxLength: 4 },
+    ),
+  )
+  .map(([wrappers, inner]) => {
+    let content: unknown[] = inner;
+    for (const type of wrappers) content = [{ type, content }];
+    return { type: 'doc', content };
+  });
+
 export const noteArb: fc.Arbitrary<Note> = withMeta(
   ['title', 'doc', 'status', 'linkedNoteIds'],
   fc.record({

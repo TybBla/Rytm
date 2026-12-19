@@ -7,6 +7,7 @@ import {
   extractLinkedNoteIds,
   isDocEmpty,
   LINK_PROTOCOLS,
+  MAX_DOC_DEPTH,
   MAX_LABEL_CHARS,
   normalizeDoc,
   NOTE_HIGHLIGHTS,
@@ -101,6 +102,26 @@ describe('normalizeDoc — korzeń', () => {
     loop.content.push(t('o'), loop);
     const out = normalizeDoc(raw([loop]));
     expect(docPlainText(out)).toContain('o');
+  });
+
+  it('współdzielony obiekt (ta sama referencja dwa razy) nie ginie', () => {
+    const shared = { type: 'hardBreak' };
+    const para = p(t('a'));
+    expect(
+      normalizeDoc(raw([{ type: 'paragraph', content: [shared, t('b'), shared] }, para, para])),
+    ).toEqual(doc(p({ type: 'hardBreak' }, t('b'), { type: 'hardBreak' }), p(t('a')), p(t('a'))));
+  });
+
+  it('wykładniczo współdzielone poddrzewo kończy się w budżecie pracy', () => {
+    let node: unknown = p(t('x'));
+    for (let i = 0; i < 40; i++) node = { type: 'blockquote', content: [node, node] };
+    const started = performance.now();
+    const out = normalizeDoc(raw([node]));
+    expect(out.type).toBe('doc');
+    expect(performance.now() - started).toBeLessThan(10_000);
+    let inline: unknown = t('y');
+    for (let i = 0; i < 40; i++) inline = { type: 'span', content: [inline, inline] };
+    expect(normalizeDoc(raw([{ type: 'paragraph', content: [inline] }])).type).toBe('doc');
   });
 
   it('nie myli typów z polami prototypu', () => {
@@ -674,5 +695,66 @@ describe('walkDoc', () => {
     const seen: string[] = [];
     walkDoc(doc(p(t('a')), { type: 'blockquote', content: [p()] }), (n) => seen.push(n.type));
     expect(seen).toEqual(['doc', 'paragraph', 'text', 'blockquote', 'paragraph']);
+  });
+});
+
+describe('normalizeDoc — granica głębokości', () => {
+  /** `n` zagnieżdżonych cytatów wokół `inner`. */
+  const nest = (n: number, inner: unknown[]): unknown => {
+    let content = inner;
+    for (let i = 0; i < n; i++) content = [{ type: 'blockquote', content }];
+    return { type: 'doc', content };
+  };
+  const depths = Array.from({ length: 10 }, (_, i) => MAX_DOC_DEPTH - 6 + i);
+
+  const shapes: Record<string, unknown[]> = {
+    'inline bezpośrednio w bloku': [t('x'), link('a')],
+    'nie-pozycja w liście': [{ type: 'bulletList', content: [p(t('x'), link('a'))] }],
+    'nie-wiersz w tabeli': [{ type: 'table', content: [p(t('x'), link('a'))] }],
+    'nie-komórka w wierszu': [
+      { type: 'table', content: [{ type: 'tableRow', content: [p(t('x'), link('a'))] }] },
+    ],
+    'luźna komórka w tabeli': [
+      { type: 'table', content: [{ type: 'tableCell', content: [p(t('x'), link('a'))] }] },
+    ],
+    'przezroczysty nieznany węzeł': [{ type: 'columns', content: [p(t('x'), link('a'))] }],
+  };
+
+  for (const [name, inner] of Object.entries(shapes)) {
+    it.each(depths)(`${name}: idempotentna i bez utraty treści przy głębokości %i`, (n) => {
+      const once = normalizeDoc(nest(n, inner));
+      expect(normalizeDoc(once)).toStrictEqual(once);
+      expect(docPlainText(once)).toContain('x');
+      expect(extractLinkedNoteIds(once, 'self')).toEqual(['a']);
+    });
+  }
+
+  it.each(depths)('poprawny dokument: wikiLink przeżywa głębokie zagnieżdżenie (%i)', (n) => {
+    const leaf = p(t('Notatka A '), link('a'), { type: 'hardBreak' }, link('b'));
+    const inList = {
+      type: 'bulletList',
+      content: [{ type: 'listItem', content: [leaf] }],
+    };
+    const inTable = {
+      type: 'table',
+      content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [leaf] }] }],
+    };
+    for (const inner of [leaf, inList, inTable]) {
+      const once = normalizeDoc(nest(n, [inner]));
+      expect(extractLinkedNoteIds(once, 'self')).toEqual(['a', 'b']);
+      expect(normalizeDoc(once)).toStrictEqual(once);
+    }
+  });
+});
+
+describe('normalizeDoc — noteId z samych spacji', () => {
+  it('wikiLink z noteId z białych znaków → tekst etykiety', () => {
+    expect(
+      normalizeDoc(raw([p({ type: WIKI_LINK, attrs: { noteId: '  \t', label: 'X' } })])),
+    ).toEqual(doc(p(t('X'))));
+  });
+
+  it('extractLinkedNoteIds pomija noteId z białych znaków', () => {
+    expect(extractLinkedNoteIds(doc(p(link(' '), link('a'))), 'self')).toEqual(['a']);
   });
 });

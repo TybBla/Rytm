@@ -41,8 +41,9 @@ export const MAX_LABEL_CHARS = 200;
 export const MAX_NOTE_ID_CHARS = 64;
 export const MAX_CODE_LANGUAGE_CHARS = 32;
 /**
- * Limit zagnieżdżenia przy normalizacji (ochrona stosu). Poddrzewo głębsze zamienia się
- * w zwykły tekst. Prawdziwe dokumenty są dużo płytsze.
+ * Limit zagnieżdżenia bloków w wyniku normalizacji (ochrona stosu). Blok głębiej staje się
+ * akapitem ze swoimi liśćmi inline (tekst ze znacznikami, `hardBreak`, `wikiLink` — linki
+ * nie giną). Prawdziwe dokumenty są dużo płytsze.
  */
 export const MAX_DOC_DEPTH = 64;
 
@@ -196,53 +197,34 @@ function normMarks(o: Obj): NoteMark[] {
   return code === undefined ? out : [code];
 }
 
-// ---------- spłaszczanie zbyt głębokich poddrzew (iteracyjnie, bez rekurencji) ----------
-
-function flatText(root: unknown): string {
-  let out = '';
-  const seen = new Set<unknown>();
-  const stack: unknown[] = [root];
-  while (stack.length > 0) {
-    const cur = stack.pop();
-    if (!isObj(cur) || seen.has(cur)) continue;
-    seen.add(cur);
-    const text = own(cur, 'text');
-    if (typeof text === 'string') out += text;
-    else if (typeOf(cur) === WIKI_LINK) {
-      const label = own(attrsOf(cur), 'label');
-      if (typeof label === 'string') out += label;
-    }
-    const kids = childrenOf(cur);
-    for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
-  }
-  return out;
-}
-
 // ---------- węzły ----------
 
 const INLINE_TYPES: ReadonlySet<string> = new Set(['text', 'hardBreak', WIKI_LINK]);
 
-/** Węzły z białej listy (do odróżnienia „znanego bez treści” od „nieznanego z `text`”). */
-const KNOWN_TYPES: ReadonlySet<string> = new Set([
-  'doc',
+/** Bloki z białej listy (w kontekście blokowym obsługiwane przez `normBlock`). */
+const BLOCK_TYPES: ReadonlySet<string> = new Set([
   'paragraph',
   'heading',
-  'text',
-  'hardBreak',
   'bulletList',
   'orderedList',
-  'listItem',
   'taskList',
-  'taskItem',
   'blockquote',
   'horizontalRule',
   'codeBlock',
   'callout',
   'table',
+]);
+
+/** Węzły z białej listy (do odróżnienia „znanego bez treści” od „nieznanego z `text`”). */
+const KNOWN_TYPES: ReadonlySet<string> = new Set([
+  ...BLOCK_TYPES,
+  ...INLINE_TYPES,
+  'doc',
+  'listItem',
+  'taskItem',
   'tableRow',
   'tableHeader',
   'tableCell',
-  WIKI_LINK,
 ]);
 
 function unknownText(o: Obj, type: string): string | undefined {
@@ -257,58 +239,121 @@ function normWikiLink(o: Obj): NoteNode[] {
   const label = clip(typeof rawLabel === 'string' ? rawLabel : '', MAX_LABEL_CHARS);
   const noteId = own(a, 'noteId');
   const marks = normMarks(o);
-  if (typeof noteId === 'string' && noteId !== '' && noteId.length <= MAX_NOTE_ID_CHARS) {
-    return [node(WIKI_LINK, { noteId, label }, undefined, marks)];
-  }
+  if (isValidNoteId(noteId)) return [node(WIKI_LINK, { noteId, label }, undefined, marks)];
   return textNode(label, marks);
 }
 
-/** Dzieci w kontekście inline (akapit, nagłówek). */
-function inlineChildren(o: Obj, depth: number): NoteNode[] {
-  return childrenOf(o).flatMap((c) => normInline(c, depth + 1));
+function isValidNoteId(v: unknown): v is string {
+  return typeof v === 'string' && v.trim() !== '' && v.length <= MAX_NOTE_ID_CHARS;
 }
 
-function normInline(raw: unknown, depth: number): NoteNode[] {
-  const type = typeOf(raw);
-  if (type === undefined || !isObj(raw)) return [];
-  if (depth >= MAX_DOC_DEPTH) return textNode(flatText(raw));
+/**
+ * Liść inline (`text`, `hardBreak`, `wikiLink`, nieznany węzeł z `text`) znormalizowany,
+ * albo `undefined`, gdy węzeł nie jest liściem (wtedy liczą się jego dzieci).
+ */
+function inlineLeaf(o: Obj, type: string): NoteNode[] | undefined {
   switch (type) {
     case 'text': {
-      const text = own(raw, 'text');
-      return typeof text === 'string' ? textNode(text, normMarks(raw)) : [];
+      const text = own(o, 'text');
+      return typeof text === 'string' ? textNode(text, normMarks(o)) : [];
     }
     case 'hardBreak':
-      return [node('hardBreak', undefined, undefined, normMarks(raw))];
+      return [node('hardBreak', undefined, undefined, normMarks(o))];
     case WIKI_LINK:
-      return normWikiLink(raw);
+      return normWikiLink(o);
     default: {
-      const text = unknownText(raw, type);
-      if (text !== undefined) return textNode(text, normMarks(raw));
-      return inlineChildren(raw, depth);
+      const text = unknownText(o, type);
+      return text === undefined ? undefined : textNode(text, normMarks(o));
     }
   }
 }
 
-/** Dzieci bloku kodu: tylko tekst bez znaczników. */
-function normCode(raw: unknown, depth: number): NoteNode[] {
-  const type = typeOf(raw);
-  if (type === undefined || !isObj(raw)) return [];
-  if (depth >= MAX_DOC_DEPTH) return textNode(flatText(raw));
-  switch (type) {
-    case 'text': {
-      const text = own(raw, 'text');
-      return typeof text === 'string' ? textNode(text) : [];
+// ---------- przechodzenie iteracyjne (bez rekurencji, odporne na cykle) ----------
+
+/**
+ * Budżet pracy jednego wywołania `normalizeDoc` (odwiedzone węzły). Chroni przed
+ * wykładniczym rozrostem, gdy ten sam obiekt jest współdzielony wiele razy (struktura
+ * klonowana z IndexedDB może mieć współdzielone referencje i cykle). Prawdziwe notatki
+ * są o rzędy wielkości mniejsze.
+ */
+export const MAX_NORMALIZE_WORK = 1_000_000;
+let work = 0;
+
+function spend(): boolean {
+  work++;
+  return work <= MAX_NORMALIZE_WORK;
+}
+
+/**
+ * Przechodzi poddrzewa `roots` pre-order. `visit` zwraca `true`, gdy węzeł jest
+ * „wynikiem” (bez schodzenia niżej), `false` — gdy jest przezroczysty (liczą się dzieci).
+ * Cykl jest wykrywany po ścieżce (przodkowie), więc współdzielone poddrzewa nie giną.
+ */
+function traverse(roots: readonly unknown[], visit: (o: Obj, type: string) => boolean): void {
+  const onPath = new Set<unknown>();
+  type Frame = { enter: unknown } | { exit: Obj };
+  const stack: Frame[] = [...roots].reverse().map((enter) => ({ enter }));
+  while (stack.length > 0) {
+    const f = stack.pop();
+    if (f === undefined) break;
+    if ('exit' in f) {
+      onPath.delete(f.exit);
+      continue;
     }
-    case 'hardBreak':
-      return textNode('\n');
-    case WIKI_LINK:
-      return normWikiLink(raw).flatMap((n) => textNode(n.text ?? stringAttr(n, 'label')));
-    default: {
-      const text = unknownText(raw, type);
-      if (text !== undefined) return textNode(text);
-      return childrenOf(raw).flatMap((c) => normCode(c, depth + 1));
-    }
+    const cur = f.enter;
+    const type = typeOf(cur);
+    if (type === undefined || !isObj(cur) || onPath.has(cur) || !spend()) continue;
+    if (visit(cur, type)) continue;
+    onPath.add(cur);
+    stack.push({ exit: cur });
+    const kids = childrenOf(cur);
+    for (let i = kids.length - 1; i >= 0; i--) stack.push({ enter: kids[i] });
   }
+}
+
+/** Zbiera wynik `leaf` dla liści; węzły, dla których `leaf` daje `undefined`, są przezroczyste. */
+function collect(
+  roots: readonly unknown[],
+  leaf: (o: Obj, type: string) => NoteNode[] | undefined,
+): NoteNode[] {
+  const out: NoteNode[] = [];
+  traverse(roots, (o, type) => {
+    const got = leaf(o, type);
+    if (got === undefined) return false;
+    out.push(...got);
+    return true;
+  });
+  return out;
+}
+
+/** Treść inline (akapit, nagłówek): liście, wszystko inne spłaszczone. Inline się nie zagnieżdża. */
+function inlineContent(roots: readonly unknown[]): NoteNode[] {
+  return collect(roots, inlineLeaf);
+}
+
+/** Treść bloku kodu: tylko tekst bez znaczników. */
+function codeContent(roots: readonly unknown[]): NoteNode[] {
+  return collect(roots, (o, type) => {
+    if (type === 'hardBreak') return textNode('\n');
+    const got = inlineLeaf(o, type);
+    return got?.flatMap((n) => textNode(n.text ?? stringAttr(n, 'label')));
+  });
+}
+
+/**
+ * Węzły kontekstu blokowego po rozwinięciu przezroczystych (nieznanych bez `text`,
+ * pozycji/wierszy/komórek poza rodzicem, zagnieżdżonego `doc`) — iteracyjnie.
+ */
+function expandBlockLevel(roots: readonly unknown[]): Obj[] {
+  const out: Obj[] = [];
+  traverse(roots, (o, type) => {
+    if (BLOCK_TYPES.has(type) || INLINE_TYPES.has(type) || unknownText(o, type) !== undefined) {
+      out.push(o);
+      return true;
+    }
+    return false;
+  });
+  return out;
 }
 
 function stringAttr(n: NoteNode, key: string): string {
@@ -339,14 +384,18 @@ function group(nodes: readonly NoteNode[]): NoteNode[] {
   return out;
 }
 
-/** Bloki z dzieci `o` (inline owinięte w akapity). */
-function blocks(o: Obj, depth: number): NoteNode[] {
-  return group(childrenOf(o).flatMap((c) => normBlock(c, depth + 1)));
+/**
+ * Bloki z surowych węzłów `roots`; `depth` to głębokość, na której te bloki stoją
+ * w **wyniku** (korzeń `doc` = 0, jego dzieci = 1). Liczenie po pozycji w wyniku sprawia,
+ * że drugi przebieg widzi każdy węzeł na tej samej głębokości (idempotencja przy limicie).
+ */
+function blockSeq(roots: readonly unknown[], depth: number): NoteNode[] {
+  return group(expandBlockLevel(roots).flatMap((c) => normBlock(c, depth)));
 }
 
 /** Treść `block+`: pusta → jeden pusty akapit. */
-function blocksOrParagraph(o: Obj, depth: number): NoteNode[] {
-  const b = blocks(o, depth);
+function blocksOrParagraph(roots: readonly unknown[], depth: number): NoteNode[] {
+  const b = blockSeq(roots, depth);
   return b.length > 0 ? b : [emptyParagraph()];
 }
 
@@ -355,25 +404,28 @@ function textAlign(a: Obj): TextAlign | undefined {
 }
 
 /**
- * Węzeł w kontekście blokowym. Zwraca bloki albo węzły inline (te owija `group`).
+ * Węzeł kontekstu blokowego (już po `expandBlockLevel`) stojący w wyniku na głębokości
+ * `depth`. Zwraca bloki albo węzły inline (te owija `group` w akapit na tej samej głębokości).
  */
-function normBlock(raw: unknown, depth: number): NoteNode[] {
-  const type = typeOf(raw);
-  if (type === undefined || !isObj(raw)) return [];
-  if (depth >= MAX_DOC_DEPTH) {
-    const text = flatText(raw);
-    return text === '' ? [] : [node('paragraph', undefined, textNode(text))];
+function normBlock(raw: Obj, depth: number): NoteNode[] {
+  const type = typeOf(raw) ?? '';
+  // Liście inline przechodzą zawsze (nie giną przy limicie głębokości).
+  const leaf = inlineLeaf(raw, type);
+  if (leaf !== undefined) return leaf;
+  if (depth > MAX_DOC_DEPTH) {
+    // Zbyt głęboko: blok staje się akapitem z jego liśćmi inline (bez dalszej rekurencji).
+    const content = inlineContent([raw]);
+    return content.length === 0 ? [] : [node('paragraph', undefined, content)];
   }
   const a = attrsOf(raw);
+  const kids = childrenOf(raw);
   switch (type) {
     case 'paragraph':
-      return [node(type, attrs({ textAlign: textAlign(a) }), inlineChildren(raw, depth))];
+      return [node(type, attrs({ textAlign: textAlign(a) }), inlineContent(kids))];
     case 'heading': {
       const level = intAtLeast(own(a, 'level'), 1);
       const lvl = level !== undefined && level <= 3 ? level : undefined;
-      return [
-        node(type, attrs({ level: lvl, textAlign: textAlign(a) }), inlineChildren(raw, depth)),
-      ];
+      return [node(type, attrs({ level: lvl, textAlign: textAlign(a) }), inlineContent(kids))];
     }
     case 'codeBlock': {
       const lang = own(a, 'language');
@@ -381,18 +433,12 @@ function normBlock(raw: unknown, depth: number): NoteNode[] {
         typeof lang === 'string' && lang !== '' && lang.length <= MAX_CODE_LANGUAGE_CHARS
           ? lang
           : undefined;
-      return [
-        node(
-          type,
-          attrs({ language }),
-          childrenOf(raw).flatMap((c) => normCode(c, depth + 1)),
-        ),
-      ];
+      return [node(type, attrs({ language }), codeContent(kids))];
     }
     case 'horizontalRule':
       return [{ type }];
     case 'blockquote':
-      return [node(type, undefined, blocksOrParagraph(raw, depth))];
+      return [node(type, undefined, blocksOrParagraph(kids, depth + 1))];
     case 'callout':
       return [
         node(
@@ -401,13 +447,13 @@ function normBlock(raw: unknown, depth: number): NoteNode[] {
             emoji: oneOf(CALLOUT_EMOJI, own(a, 'emoji')) ?? '💡',
             color: oneOf(CALLOUT_COLORS, own(a, 'color')) ?? 'sage',
           },
-          blocksOrParagraph(raw, depth),
+          blocksOrParagraph(kids, depth + 1),
         ),
       ];
     case 'bulletList':
     case 'orderedList':
     case 'taskList': {
-      const items = listItems(raw, type === 'taskList' ? 'taskItem' : 'listItem', depth);
+      const items = listItems(kids, type === 'taskList' ? 'taskItem' : 'listItem', depth);
       if (items.length === 0) return [];
       const listAttrs =
         type === 'orderedList'
@@ -418,20 +464,10 @@ function normBlock(raw: unknown, depth: number): NoteNode[] {
           : undefined;
       return [node(type, listAttrs, items)];
     }
-    case 'table': {
-      const rows = tableRows(raw, depth);
-      return rows.length === 0 ? [] : [node(type, undefined, rows)];
-    }
-    case 'text':
-    case 'hardBreak':
-    case WIKI_LINK:
-      return normInline(raw, depth);
     default: {
-      // listItem/taskItem/tableRow/komórki poza swoim rodzicem, zagnieżdżony doc i nieznane
-      // węzły: przezroczyste (treść w miejscu); nieznany z `text` → tekst.
-      const text = unknownText(raw, type);
-      if (text !== undefined) return textNode(text, normMarks(raw));
-      return childrenOf(raw).flatMap((c) => normBlock(c, depth + 1));
+      // jedyny pozostały typ po `expandBlockLevel`: table
+      const rows = tableRows(kids, depth);
+      return rows.length === 0 ? [] : [node('table', undefined, rows)];
     }
   }
 }
@@ -454,21 +490,22 @@ function makeItem(itemType: ItemType, content: NoteNode[], checked?: boolean): N
   );
 }
 
-function listItems(list: Obj, itemType: ItemType, depth: number): NoteNode[] {
+/** Pozycje listy stojącej na `depth`: pozycje na `depth+1`, ich bloki na `depth+2`. */
+function listItems(kids: readonly unknown[], itemType: ItemType, depth: number): NoteNode[] {
   const out: NoteNode[] = [];
-  for (const c of childrenOf(list)) {
+  for (const c of kids) {
     const t = typeOf(c);
     if (isObj(c) && (t === 'listItem' || t === 'taskItem')) {
       const checked = t === 'taskItem' ? own(attrsOf(c), 'checked') : undefined;
       out.push(
         makeItem(
           itemType,
-          blocks(c, depth + 1),
+          blockSeq(childrenOf(c), depth + 2),
           typeof checked === 'boolean' ? checked : undefined,
         ),
       );
     } else {
-      for (const b of group(normBlock(c, depth + 1))) out.push(makeItem(itemType, [b]));
+      for (const b of blockSeq([c], depth + 2)) out.push(makeItem(itemType, [b]));
     }
   }
   return out;
@@ -489,7 +526,8 @@ function colwidth(v: unknown): number[] | undefined {
   return out;
 }
 
-function makeCell(c: Obj, type: string, depth: number): NoteNode {
+/** Komórka na `cellDepth`, jej bloki na `cellDepth+1`. */
+function makeCell(c: Obj, type: string, cellDepth: number): NoteNode {
   const a = attrsOf(c);
   return node(
     type,
@@ -498,43 +536,46 @@ function makeCell(c: Obj, type: string, depth: number): NoteNode {
       rowspan: intAtLeast(own(a, 'rowspan'), 1),
       colwidth: colwidth(own(a, 'colwidth')),
     }),
-    blocksOrParagraph(c, depth),
+    blocksOrParagraph(childrenOf(c), cellDepth + 1),
   );
 }
 
-function rowCells(row: Obj, depth: number): NoteNode[] {
-  const out: NoteNode[] = [];
-  for (const c of childrenOf(row)) {
-    const t = typeOf(c);
-    if (isObj(c) && t !== undefined && CELL_TYPES.has(t)) out.push(makeCell(c, t, depth + 1));
-    else {
-      const b = group(normBlock(c, depth + 1));
-      if (b.length > 0) out.push(node('tableCell', undefined, b));
-    }
-  }
-  return out;
+/** Węzeł niebędący komórką → komórka z jego blokami (albo nic). */
+function wrapCell(c: unknown, cellDepth: number): NoteNode[] {
+  const b = blockSeq([c], cellDepth + 1);
+  return b.length > 0 ? [node('tableCell', undefined, b)] : [];
 }
 
-function tableRows(table: Obj, depth: number): NoteNode[] {
+/** Wiersze tabeli stojącej na `depth`: wiersze `depth+1`, komórki `depth+2`, bloki `depth+3`. */
+function tableRows(kids: readonly unknown[], depth: number): NoteNode[] {
+  const cellDepth = depth + 2;
   const out: NoteNode[] = [];
   let loose: NoteNode[] = [];
+  const pushRow = (cells: NoteNode[]): void => {
+    if (cells.length > 0) out.push(node('tableRow', undefined, cells));
+  };
   const flush = (): void => {
-    if (loose.length > 0) out.push(node('tableRow', undefined, loose));
+    pushRow(loose);
     loose = [];
   };
-  for (const c of childrenOf(table)) {
+  for (const c of kids) {
     const t = typeOf(c);
     if (!isObj(c) || t === undefined) continue;
     if (t === 'tableRow') {
       flush();
-      const cells = rowCells(c, depth + 1);
-      if (cells.length > 0) out.push(node('tableRow', undefined, cells));
+      pushRow(
+        childrenOf(c).flatMap((cc) => {
+          const ct = typeOf(cc);
+          return isObj(cc) && ct !== undefined && CELL_TYPES.has(ct)
+            ? [makeCell(cc, ct, cellDepth)]
+            : wrapCell(cc, cellDepth);
+        }),
+      );
     } else if (CELL_TYPES.has(t)) {
-      loose.push(makeCell(c, t, depth + 2));
+      loose.push(makeCell(c, t, cellDepth));
     } else {
       flush();
-      const b = group(normBlock(c, depth + 2));
-      if (b.length > 0) out.push(node('tableRow', undefined, [node('tableCell', undefined, b)]));
+      pushRow(wrapCell(c, cellDepth));
     }
   }
   flush();
@@ -548,9 +589,10 @@ function tableRows(table: Obj, depth: number): NoteNode[] {
  * Idempotentna: `normalizeDoc(normalizeDoc(x))` = `normalizeDoc(x)`.
  */
 export function normalizeDoc(input: unknown): NoteDoc {
+  work = 0;
   try {
     if (typeOf(input) !== 'doc' || !isObj(input)) return emptyDoc();
-    const content = blocks(input, 0);
+    const content = blockSeq(childrenOf(input), 1);
     return content.length > 0 ? { type: 'doc', content } : emptyDoc();
   } catch {
     // np. getter rzucający wyjątek lub egzotyczny obiekt z kopii zapasowej
@@ -576,7 +618,7 @@ export function walkDoc(doc: NoteDoc, visit: (n: NoteNode) => void): void {
 function wikiLinkId(n: NoteNode): string | undefined {
   if (n.type !== WIKI_LINK) return undefined;
   const id = n.attrs?.noteId;
-  return typeof id === 'string' && id !== '' ? id : undefined;
+  return isValidNoteId(id) ? id : undefined;
 }
 
 /** Unikalne cele `wikiLink` w kolejności dokumentu, bez `selfId` (Ruling 6). */
