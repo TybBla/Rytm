@@ -138,7 +138,6 @@ export const pl = {
       crumb: 'Fokus',
       crumbLabel: 'Sesja',
       noTask: 'Sesja bez zadania',
-      remaining: 'Pozostały czas',
       of: 'z {{total}}',
       stage: 'Etap {{n}} z 5',
       growHint: 'Roślina rośnie, gdy kończysz sesje',

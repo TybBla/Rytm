@@ -141,7 +141,6 @@ export const en: Translation = {
       crumb: 'Focus',
       crumbLabel: 'Session',
       noTask: 'Session without a task',
-      remaining: 'Time left',
       of: 'of {{total}}',
       stage: 'Stage {{n}} of 5',
       growHint: 'The plant grows when you finish sessions',
