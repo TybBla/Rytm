@@ -2,6 +2,7 @@ import { Outlet, useLocation } from 'react-router';
 import { Toaster } from '@/components/ui/sonner';
 import { defaultChime, defaultNotifier } from './focus/defaults';
 import { FocusRuntime } from './focus/FocusRuntime';
+import { useServiceWorkerNavigate } from './focus/swMessages';
 import { useActiveSession } from './hooks';
 import { NavBar } from './NavBar';
 import { ROUTES } from './routes';
@@ -10,6 +11,7 @@ import { UpdatePrompt } from './UpdatePrompt';
 export function AppLayout() {
   const { pathname } = useLocation();
   const session = useActiveSession();
+  useServiceWorkerNavigate();
   // Ruling 24: sesja (także wstrzymana) na /fokus jest pełnoekranowa — bez nawigacji
   const immersive = pathname === ROUTES.focus && session !== null && session !== undefined;
   return (

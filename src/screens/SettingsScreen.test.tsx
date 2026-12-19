@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
@@ -155,6 +155,21 @@ describe('SettingsScreen', () => {
       expect(request).not.toHaveBeenCalled();
       await user.click(btn);
       expect(request).toHaveBeenCalledOnce();
+      expect(await screen.findByText(pl.settings.focus.notifyOn)).toBeInTheDocument();
+    });
+    it('przycisk „Włącz” jest powiązany z etykietą wiersza', async () => {
+      renderScreen(env('default').env);
+      const btn = await screen.findByRole('button', { name: pl.settings.focus.notifyEnable });
+      expect(btn).toHaveAccessibleDescription(pl.settings.focus.notify);
+    });
+    it('powrót do karty odświeża stan zgody', async () => {
+      let p: ReturnType<NotifyEnv['permission']> = 'default';
+      renderScreen({ permission: () => p, request: () => Promise.resolve(p), iosTab: () => false });
+      await screen.findByRole('button', { name: pl.settings.focus.notifyEnable });
+      p = 'granted';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
       expect(await screen.findByText(pl.settings.focus.notifyOn)).toBeInTheDocument();
     });
     it('denied → wskazówka o blokadzie, bez przycisku', async () => {

@@ -11,33 +11,53 @@ const GAIN = 0.15;
 
 export function createChime(AudioCtx: typeof AudioContext | undefined): Chime {
   let ctx: AudioContext | null = null;
+
+  function schedule(c: AudioContext): void {
+    const start = c.currentTime;
+    TONES_HZ.forEach((hz, i) => {
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.frequency.value = hz;
+      gain.gain.value = GAIN;
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(start + i * TONE_S);
+      osc.stop(start + (i + 1) * TONE_S);
+    });
+  }
+
   return {
     unlock() {
       if (AudioCtx === undefined) return;
       try {
         ctx ??= new AudioCtx();
         void ctx.resume().catch(() => undefined);
+        // sztuczka iOS: pusty bufor 1 próbki odblokowuje wyjście w geście
+        const src = ctx.createBufferSource();
+        src.buffer = ctx.createBuffer(1, 1, 22_050);
+        src.connect(ctx.destination);
+        src.start(0);
       } catch {
-        ctx = null;
+        // dźwięk jest dodatkiem
       }
     },
     play() {
-      if (ctx === null) return;
+      const c = ctx;
+      if (c === null) return;
       try {
-        const start = ctx.currentTime;
-        TONES_HZ.forEach((hz, i) => {
-          if (ctx === null) return;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.frequency.value = hz;
-          gain.gain.value = GAIN;
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(start + i * TONE_S);
-          osc.stop(start + (i + 1) * TONE_S);
-        });
+        // iOS po tle: 'suspended' / 'interrupted' — najpierw wznów, potem graj
+        if (c.state !== 'running') {
+          void c
+            .resume()
+            .then(() => {
+              schedule(c);
+            })
+            .catch(() => undefined);
+          return;
+        }
+        schedule(c);
       } catch {
-        // dźwięk jest dodatkiem — cisza zamiast błędu
+        // cisza zamiast błędu
       }
     },
   };

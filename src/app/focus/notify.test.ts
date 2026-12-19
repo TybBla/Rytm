@@ -28,7 +28,9 @@ function setup(permission: NotifyPermission, withReg = true) {
     permission: () => permission,
     // cast: atrapa rejestracji — używana tylko `showNotification`
     getRegistration: () =>
-      Promise.resolve(withReg ? ({ showNotification } as unknown as ServiceWorkerRegistration) : undefined),
+      Promise.resolve(
+        withReg ? ({ showNotification } as unknown as ServiceWorkerRegistration) : undefined,
+      ),
     // cast: atrapa konstruktora Notification
     NotificationCtor: Ctor as unknown as typeof Notification,
     lang: () => 'pl',
@@ -42,8 +44,29 @@ describe('createNotifier', () => {
     expect(await createNotifier(deps).sessionEnded(TEXT)).toBe(true);
     expect(showNotification).toHaveBeenCalledWith(
       TEXT.title,
-      expect.objectContaining({ tag: 'rytm-session-end', body: TEXT.body, lang: 'pl' }),
+      expect.objectContaining({
+        tag: 'rytm-session-end',
+        body: TEXT.body,
+        lang: 'pl',
+        icon: '/icons/pwa-192x192.png',
+      }),
     );
+  });
+  it('dwa wywołania → ten sam tag (przeglądarka zastępuje, nie dubluje)', async () => {
+    const { deps, showNotification } = setup('granted');
+    const n = createNotifier(deps);
+    await n.sessionEnded(TEXT);
+    await n.sessionEnded(TEXT);
+    const tags = showNotification.mock.calls
+      .map((c) => (c as unknown[])[1])
+      .map((o) => (o as { tag: string }).tag); // cast: odczyt argumentu atrapy
+    expect(tags).toEqual(['rytm-session-end', 'rytm-session-end']);
+  });
+  it('denied → getRegistration nie jest wołane', async () => {
+    const { deps } = setup('denied');
+    const getRegistration = vi.fn(deps.getRegistration);
+    await createNotifier({ ...deps, getRegistration }).sessionEnded(TEXT);
+    expect(getRegistration).not.toHaveBeenCalled();
   });
   it('tag przerwy', async () => {
     const { deps, showNotification } = setup('granted');
@@ -63,6 +86,10 @@ describe('createNotifier', () => {
     const { deps, Ctor } = setup('granted', false);
     expect(await createNotifier(deps).sessionEnded(TEXT)).toBe(true);
     expect(Ctor).toHaveBeenCalledOnce();
+    expect(Ctor).toHaveBeenCalledWith(
+      TEXT.title,
+      expect.objectContaining({ tag: 'rytm-session-end' }),
+    );
   });
   it('konstruktor rzuca → false bez wyjątku', async () => {
     const { deps, Ctor } = setup('granted', false);
@@ -97,7 +124,9 @@ describe('requestNotificationPermission', () => {
         requestPermission: () => Promise.resolve('granted' as const),
       },
     };
-    expect(await requestNotificationPermission(win, memStorage())).toBe('granted');
+    const storage = memStorage();
+    expect(await requestNotificationPermission(win, storage)).toBe('granted');
+    expect(notifyAsked(storage)).toBe(true);
   });
   it('brak Notification → unsupported, bez znacznika', async () => {
     const storage = memStorage();
@@ -124,10 +153,14 @@ describe('isIosBrowserTab', () => {
     return base as Navigator;
   };
   it('iPhone w karcie → true', () => {
-    expect(isIosBrowserTab(nav({ userAgent: 'Mozilla (iPhone; CPU)', standalone: false }))).toBe(true);
+    expect(isIosBrowserTab(nav({ userAgent: 'Mozilla (iPhone; CPU)', standalone: false }))).toBe(
+      true,
+    );
   });
   it('iPhone standalone → false', () => {
-    expect(isIosBrowserTab(nav({ userAgent: 'Mozilla (iPhone; CPU)', standalone: true }))).toBe(false);
+    expect(isIosBrowserTab(nav({ userAgent: 'Mozilla (iPhone; CPU)', standalone: true }))).toBe(
+      false,
+    );
   });
   it('iPadOS jako MacIntel z dotykiem → true', () => {
     expect(isIosBrowserTab(nav({ platform: 'MacIntel', maxTouchPoints: 5 }))).toBe(true);
@@ -145,27 +178,64 @@ describe('createChime', () => {
       c.play();
     }).not.toThrow();
   });
-  it('play przed unlock → nic; po unlock → 2 oscylatory', () => {
+  function fakeCtx(initialState: string) {
     const createOscillator = vi.fn(() => ({
       frequency: { value: 0 },
       connect: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
     }));
-    const resume = vi.fn(() => Promise.resolve());
+    const bufferStart = vi.fn();
+    const created: FakeCtx[] = [];
     class FakeCtx {
       currentTime = 0;
       destination = {};
+      state = initialState;
       createOscillator = createOscillator;
       createGain = () => ({ gain: { value: 0 }, connect: vi.fn() });
-      resume = resume;
+      createBuffer = vi.fn(() => ({}));
+      createBufferSource = () => ({ buffer: null, connect: vi.fn(), start: bufferStart });
+      resume = vi.fn(() => {
+        this.state = 'running';
+        return Promise.resolve();
+      });
+      constructor() {
+        created.push(this);
+      }
     }
-    const c = createChime(FakeCtx as unknown as typeof AudioContext); // cast: atrapa AudioContext
+    // cast: atrapa AudioContext
+    return {
+      Ctor: FakeCtx as unknown as typeof AudioContext,
+      createOscillator,
+      bufferStart,
+      created,
+    };
+  }
+
+  it('play przed unlock → nic; po unlock → 2 oscylatory i cichy bufor', () => {
+    const { Ctor, createOscillator, bufferStart, created } = fakeCtx('running');
+    const c = createChime(Ctor);
     c.play();
     expect(createOscillator).not.toHaveBeenCalled();
     c.unlock();
-    expect(resume).toHaveBeenCalled();
+    expect(created[0]?.resume).toHaveBeenCalled();
+    expect(bufferStart).toHaveBeenCalledOnce();
     c.play();
     expect(createOscillator).toHaveBeenCalledTimes(2);
+  });
+  it.each(['suspended', 'interrupted'])('stan %s → resume, potem granie', async (st) => {
+    const { Ctor, createOscillator, created } = fakeCtx('running');
+    const c = createChime(Ctor);
+    c.unlock();
+    const ctx = created[0];
+    if (ctx === undefined) throw new Error('brak ctx');
+    ctx.state = st;
+    ctx.resume.mockClear();
+    c.play();
+    expect(ctx.resume).toHaveBeenCalledOnce();
+    expect(createOscillator).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(createOscillator).toHaveBeenCalledTimes(2);
+    });
   });
 });

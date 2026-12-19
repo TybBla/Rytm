@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserNotifyEnv, type NotifyEnv } from '@/app/focus/notify';
 import { useDb, useRepos } from '@/app/hooks';
@@ -17,6 +17,19 @@ export function FocusSection({
 }) {
   const { t } = useTranslation();
   const [permission, setPermission] = useState(() => notifyEnv.permission());
+  const labelId = useId();
+  // zgoda mogła się zmienić w ustawieniach przeglądarki, gdy karta była w tle
+  useEffect(() => {
+    const refresh = (): void => {
+      setPermission(notifyEnv.permission());
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [notifyEnv]);
   const repos = useRepos();
   const db = useDb();
   const save = (changes: Parameters<typeof repos.settings.update>[0]): void => {
@@ -80,7 +93,9 @@ export function FocusSection({
       />
       <div className="flex flex-col gap-1 py-1">
         <div className="flex min-h-11 items-center justify-between gap-3">
-          <span className="text-base text-ink">{t('settings.focus.notify')}</span>
+          <span id={labelId} className="text-base text-ink">
+            {t('settings.focus.notify')}
+          </span>
           {permission === 'granted' && (
             <span className="text-sm text-muted">{t('settings.focus.notifyOn')}</span>
           )}
@@ -88,6 +103,7 @@ export function FocusSection({
             <Button
               type="button"
               variant="outline"
+              aria-describedby={labelId}
               className="min-h-11 min-w-11"
               onClick={() => {
                 // gest użytkownika: prośba o zgodę wyłącznie tutaj
