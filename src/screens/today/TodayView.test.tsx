@@ -369,3 +369,20 @@ describe('TodayView: Do przeniesienia i termin', () => {
     expect(screen.queryByText(/Daleko/)).toBeNull();
   });
 });
+
+describe('TodayView: arkusz zadania', () => {
+  it('„Dodaj zadanie” w pustym stanie otwiera arkusz dodawania', async () => {
+    renderAt('/');
+    await userEvent.click(await screen.findByRole('button', { name: pl.today.add }));
+    expect(await screen.findByRole('dialog', { name: pl.taskSheet.titleNew })).toBeVisible();
+  });
+
+  it('dotknięcie bloku zadania otwiera edycję z wypełnionym tytułem', async () => {
+    await addTask({ title: 'Zadanie A', plannedStart: '11:00', estimateMin: 30 });
+    await addTask({ title: 'Zadanie B', plannedStart: '12:00', estimateMin: 30 });
+    renderAt('/');
+    await userEvent.click(await screen.findByRole('button', { name: /Zadanie B/ }));
+    const dialog = await screen.findByRole('dialog', { name: pl.taskSheet.titleEdit });
+    expect(within(dialog).getByLabelText(pl.taskSheet.title)).toHaveValue('Zadanie B');
+  });
+});

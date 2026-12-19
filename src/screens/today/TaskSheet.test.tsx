@@ -1,0 +1,273 @@
+import 'fake-indexeddb/auto';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DataProvider } from '@/app/DataProvider';
+import { Toaster } from '@/components/ui/sonner';
+import { createDb, type RytmDB } from '@/data/db';
+import { createRepositories, seedDefaults } from '@/data/repositories';
+import { DayKeySchema, SETTINGS_ID, type Task } from '@/data/schemas';
+import { addDays } from '@/domain/day';
+import { pl } from '@/i18n';
+import { TaskSheet } from './TaskSheet';
+
+// 2026-12-18 10:00 w Warszawie (UTC+1)
+const NOW = Date.UTC(2026, 11, 18, 9, 0);
+const TODAY = DayKeySchema.parse('2026-12-18');
+let db: RytmDB;
+let n = 0;
+
+type TaskInput = Parameters<ReturnType<typeof createRepositories>['tasks']['create']>[0];
+
+async function seedHistory(count: number): Promise<void> {
+  const repos = createRepositories(db);
+  for (let i = 0; i < count; i++) {
+    await repos.tasks.create(
+      {
+        title: `Historia ${String(i)}`,
+        done: true,
+        doneAt: NOW - (i + 1) * 3_600_000,
+        estimateMin: 20,
+        actualMin: 28,
+        source: 'user',
+      } satisfies TaskInput,
+      NOW,
+    );
+  }
+}
+
+async function liveTasks(): Promise<Task[]> {
+  return (await db.tasks.toArray()).filter((t) => !t.title.startsWith('Historia'));
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  db = createDb(`task-sheet-test-${String(n++)}`);
+  await seedDefaults(db, NOW, 'Europe/Warsaw');
+  await db.settings.update(SETTINGS_ID, { language: 'pl', timeZone: 'Europe/Warsaw' });
+});
+afterEach(async () => {
+  toast.dismiss();
+  db.close();
+  await db.delete();
+  vi.useRealTimers();
+});
+
+function renderSheet(task?: Task) {
+  const onOpenChange = vi.fn();
+  render(
+    <DataProvider db={db}>
+      <TaskSheet open onOpenChange={onOpenChange} defaultDay={TODAY} {...(task ? { task } : {})} />
+      <Toaster />
+    </DataProvider>,
+  );
+  return onOpenChange;
+}
+
+const saveBtn = () => screen.getByRole('button', { name: pl.taskSheet.save });
+
+describe('TaskSheet: tworzenie', () => {
+  it('fokusuje tytuł; Zapisz wyłączony dla pustego tytułu i samych spacji', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    const title = await screen.findByLabelText(pl.taskSheet.title);
+    expect(title).toHaveFocus();
+    expect(saveBtn()).toBeDisabled();
+    await user.type(title, '   ');
+    expect(saveBtn()).toBeDisabled();
+  });
+
+  it('przyjęta sugestia: estimateMin 65, decyzja accepted', async () => {
+    await seedHistory(3);
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: '45 min' }));
+    await user.click(await screen.findByRole('button', { name: pl.taskSheet.accept }));
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    const [rec] = await liveTasks();
+    expect(rec).toMatchObject({
+      title: 'Zadanie A',
+      estimateInitialMin: 45,
+      estimateMin: 65,
+      suggestedMin: 65,
+      suggestionDecision: 'accepted',
+      plannedFor: TODAY,
+      done: false,
+      source: 'user',
+    });
+  });
+
+  it('bez „Przyjmij”: estimateMin 45, rejected, suggestedMin 65', async () => {
+    await seedHistory(3);
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: '45 min' }));
+    expect(await screen.findByText(/Zwykle potrzebujesz ×1,4 — proponuję 65 min/)).toBeVisible();
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    const [rec] = await liveTasks();
+    expect(rec).toMatchObject({
+      estimateMin: 45,
+      suggestedMin: 65,
+      suggestionDecision: 'rejected',
+    });
+  });
+
+  it('faza A badania: sugestia niewidoczna, ale zapisana jako none', async () => {
+    await seedHistory(3);
+    await createRepositories(db).research.create(
+      { uploadMode: 'auto', enrolledAt: NOW, consentAt: NOW },
+      NOW,
+    );
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: '45 min' }));
+    expect(screen.queryByText(/proponuję/)).toBeNull();
+    expect(screen.queryByRole('button', { name: pl.taskSheet.accept })).toBeNull();
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    const [rec] = await liveTasks();
+    expect(rec).toMatchObject({
+      estimateMin: 45,
+      suggestedMin: 65,
+      suggestionDecision: 'none',
+    });
+  });
+
+  it('za mało historii: brak sugestii, none bez suggestedMin', async () => {
+    await seedHistory(2);
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: '45 min' }));
+    expect(screen.queryByText(/proponuję/)).toBeNull();
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    const [rec] = await liveTasks();
+    expect(rec).toMatchObject({ estimateMin: 45, suggestionDecision: 'none' });
+    expect(rec && 'suggestedMin' in rec).toBe(false);
+  });
+
+  it('jutro + godzina 14:00', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: pl.taskSheet.tomorrow }));
+    fireEvent.change(screen.getByLabelText(pl.taskSheet.time), { target: { value: '14:00' } });
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    const [rec] = await liveTasks();
+    expect(rec).toMatchObject({ plannedFor: addDays(TODAY, 1), plannedStart: '14:00' });
+  });
+
+  it('własny czas poza zakresem: komunikat i brak zapisu', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: pl.taskSheet.custom }));
+    await user.type(screen.getByLabelText(pl.taskSheet.custom), '700');
+    expect(await screen.findByText(pl.taskSheet.customRange)).toBeVisible();
+    await user.click(saveBtn());
+    expect(await liveTasks()).toHaveLength(0);
+  });
+});
+
+describe('TaskSheet: edycja', () => {
+  async function seedTask(extra: Partial<TaskInput> = {}): Promise<Task> {
+    return createRepositories(db).tasks.create(
+      {
+        title: 'Zadanie B',
+        plannedFor: TODAY,
+        plannedStart: '09:30',
+        estimateMin: 25,
+        estimateInitialMin: 25,
+        suggestionDecision: 'none',
+        actualMin: 0,
+        done: false,
+        source: 'user',
+        ...extra,
+      },
+      NOW,
+    );
+  }
+
+  it('wypełnia pola; wyczyszczenie godziny usuwa klucz', async () => {
+    const task = await seedTask();
+    const user = userEvent.setup();
+    renderSheet(task);
+    expect(await screen.findByLabelText(pl.taskSheet.title)).toHaveValue('Zadanie B');
+    expect(screen.getByLabelText(pl.taskSheet.time)).toHaveValue('09:30');
+    expect(screen.getByRole('radio', { name: '25 min' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: pl.taskSheet.clearTime }));
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      const rec = await db.tasks.get(task.id);
+      expect(rec && 'plannedStart' in rec).toBe(false);
+    });
+    const rec = await db.tasks.get(task.id);
+    expect(rec).toMatchObject({ estimateInitialMin: 25, estimateMin: 25 });
+  });
+
+  it('edycja zachowuje estimateInitialMin, zmienia estimateMin', async () => {
+    const task = await seedTask();
+    const user = userEvent.setup();
+    renderSheet(task);
+    await screen.findByLabelText(pl.taskSheet.title);
+    await user.click(screen.getByRole('radio', { name: '60 min' }));
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect((await db.tasks.get(task.id))?.estimateMin).toBe(60);
+    });
+    expect((await db.tasks.get(task.id))?.estimateInitialMin).toBe(25);
+  });
+
+  it('zadanie bez szacunku dostaje go później: sugestia i decyzja jak przy tworzeniu', async () => {
+    await seedHistory(3);
+    const task = await createRepositories(db).tasks.create(
+      { title: 'Zadanie C', plannedFor: TODAY, actualMin: 0, done: false, source: 'user' },
+      NOW,
+    );
+    const user = userEvent.setup();
+    renderSheet(task);
+    await screen.findByLabelText(pl.taskSheet.title);
+    await user.click(screen.getByRole('radio', { name: '45 min' }));
+    expect(await screen.findByText(/proponuję 65 min/)).toBeVisible();
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect((await db.tasks.get(task.id))?.suggestionDecision).toBe('rejected');
+    });
+    expect(await db.tasks.get(task.id)).toMatchObject({
+      estimateInitialMin: 45,
+      estimateMin: 45,
+      suggestedMin: 65,
+    });
+  });
+
+  it('Usuń → potwierdzenie → tombstone', async () => {
+    const task = await seedTask();
+    const user = userEvent.setup();
+    const onOpenChange = renderSheet(task);
+    await user.click(await screen.findByRole('button', { name: pl.taskSheet.delete }));
+    await user.click(await screen.findByRole('button', { name: pl.today.delete }));
+    await waitFor(async () => {
+      expect((await db.tasks.get(task.id))?.deletedAt).toBeDefined();
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});

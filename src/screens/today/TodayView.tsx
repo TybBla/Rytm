@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useClock } from '@/app/useClock';
@@ -18,6 +19,7 @@ import { NextList } from './NextList';
 import { NowCard } from './NowCard';
 import { OverdueRow } from './OverdueRow';
 import { useTaskActions } from './useTaskActions';
+import { TaskSheet } from './TaskSheet';
 import { TodayHeader, type TodayMode } from './TodayHeader';
 
 const DEFAULT_ESTIMATE_MIN = 25;
@@ -65,6 +67,14 @@ export function TodayView({ settings }: { settings: Settings }) {
     );
   };
 
+  const [sheet, setSheet] = useState<{ open: boolean; task?: Task }>({ open: false });
+  const openAdd = (): void => {
+    setSheet({ open: true });
+  };
+  const openTask = (task: Task): void => {
+    setSheet({ open: true, task });
+  };
+
   const stage = data?.plant === undefined ? 1 : plantStage(data.plant);
   const streakDays =
     data === undefined ? 0 : streak(activeDays(data.sessions, settings.timeZone), today).length;
@@ -93,8 +103,18 @@ export function TodayView({ settings }: { settings: Settings }) {
           settings={settings}
           nowMs={nowMs}
           nowMin={nowMin}
+          onAdd={openAdd}
+          onOpen={openTask}
         />
       )}
+      <TaskSheet
+        open={sheet.open}
+        onOpenChange={(open) => {
+          setSheet((s) => ({ ...s, open }));
+        }}
+        defaultDay={today}
+        {...(sheet.task === undefined ? {} : { task: sheet.task })}
+      />
     </div>
   );
 }
@@ -111,6 +131,8 @@ interface NowSectionProps {
   settings: Settings;
   nowMs: number;
   nowMin: number;
+  onAdd: () => void;
+  onOpen: (task: Task) => void;
 }
 
 function NowSection({
@@ -125,16 +147,12 @@ function NowSection({
   settings,
   nowMs,
   nowMin,
+  onAdd: openAdd,
+  onOpen: openTask,
 }: NowSectionProps) {
   const { t } = useTranslation();
   const actions = useTaskActions();
   const teraz = selectTeraz(tasks, nowMin, DEFAULT_ESTIMATE_MIN);
-  const openAdd = (): void => {
-    // Arkusz dodawania — Task 7.
-  };
-  const openTask = (): void => {
-    // Edycja zadania — Task 7.
-  };
   const footer = (
     <>
       <OverdueRow tasks={overdue} today={today} tomorrow={addDays(today, 1)} actions={actions} />
