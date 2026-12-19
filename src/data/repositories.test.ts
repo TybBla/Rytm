@@ -960,6 +960,44 @@ describe('notes: create, saveContent (CAS + kopia), restore, removeIfEmpty, forS
     expect((await repo.notes.backlinks(b.id)).map((n) => n.id)).toEqual([a.id]);
   });
 
+  it('restore po cofnięciu zegara (remove w T0+10, restore w T0) → zegar deletedAt rośnie', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    await repo.notes.remove(a.id, T0 + 10);
+    const back = await repo.notes.restore(a.id, T0);
+    expect(back.deletedAt).toBeUndefined();
+    expect(back.fieldClock['deletedAt']).toBe(T0 + 11);
+    expect(back.updatedAt).toBe(T0 + 11);
+    const last = await db.outbox.orderBy('at').last();
+    expect(last).toMatchObject({ recordId: a.id, changedFields: ['deletedAt'], at: T0 + 11 });
+  });
+
+  it('rekord bez fieldClock.doc (stara/ręczna kopia) i baza null → zapis bez kopii', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A', doc: textDoc('stara') }, T0);
+    const clock = { ...a.fieldClock };
+    Reflect.deleteProperty(clock, 'doc');
+    await db.notes.put({ ...a, fieldClock: clock });
+    const r = await repo.notes.saveContent(
+      a.id,
+      { doc: textDoc('nowa') },
+      { docClock: null },
+      T0 + 1,
+      { createIfMissing: true, copyTitle },
+    );
+    expect(r.kind).toBe('saved');
+    expect(await repo.notes.all()).toHaveLength(1);
+    expect(docClock(saved(r))).toBe(T0 + 1);
+    // baza liczbowa przy braku zegara rekordu → konflikt (wersja w bazie nieznana wołającemu)
+    await db.notes.put({ ...saved(r), fieldClock: clock });
+    const r2 = await repo.notes.saveContent(
+      a.id,
+      { doc: textDoc('trzecia') },
+      { docClock: T0 },
+      T0 + 2,
+      opts,
+    );
+    expect(r2.kind).toBe('savedWithCopy');
+  });
+
   it('restore żywej → bez zmian i bez outbox; brakującej → NotFoundError', async () => {
     const a = await repo.notes.create({ title: 'Notatka A' }, T0);
     const outbox = await db.outbox.count();
@@ -1007,6 +1045,22 @@ describe('notes: create, saveContent (CAS + kopia), restore, removeIfEmpty, forS
     expect((await repo.sessions.get(session.id))?.noteId).toBe(third.note.id);
     const entries = (await db.outbox.toArray()).filter((e) => e.at === T0 + 4);
     expect(entries.map((e) => e.table).sort()).toEqual(['notes', 'sessions']);
+  });
+
+  it('dwa równoczesne forSession → jedna notatka, ten sam id, jedno created', async () => {
+    const { session } = await repo.sessions.start(
+      { plannedMs: 1_500_000, deviceId: 'dev-1' },
+      T0,
+      0,
+    );
+    const [x, y] = await Promise.all([
+      repo.notes.forSession(session.id, 'Zadanie A', T0 + 1),
+      repo.notes.forSession(session.id, 'Zadanie A', T0 + 1),
+    ]);
+    expect([x.created, y.created].filter(Boolean)).toHaveLength(1);
+    expect(x.note.id).toBe(y.note.id);
+    expect(await db.notes.count()).toBe(1);
+    expect((await repo.sessions.get(session.id))?.noteId).toBe(x.note.id);
   });
 
   it('forSession nieistniejącej sesji → NotFoundError, bez notatki', async () => {

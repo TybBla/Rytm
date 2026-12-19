@@ -1,7 +1,42 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { deepMessyDocArb, messyDocArb, noteDocArb } from '../test/arbitraries';
-import { docPlainText, extractLinkedNoteIds, normalizeDoc, WIKI_LINK } from './noteDoc';
+import {
+  docPlainText,
+  extractLinkedNoteIds,
+  normalizeDoc,
+  sameDocContent,
+  WIKI_LINK,
+  type NoteDoc,
+  type NoteNode,
+} from './noteDoc';
+
+/**
+ * Jak `getJSON` edytora: znaczniki w innej kolejności (rotacja o `seed`), teksty pocięte na
+ * sąsiednie kawałki z tymi samymi znacznikami. Treść się nie zmienia.
+ */
+function perturb(d: NoteDoc, seed: number): NoteDoc {
+  let i = seed;
+  const go = (n: NoteNode): NoteNode[] => {
+    i += 1;
+    const out: NoteNode = { ...n };
+    if (n.marks !== undefined && n.marks.length > 1) {
+      const k = i % n.marks.length;
+      out.marks = [...n.marks.slice(k), ...n.marks.slice(0, k)].reverse();
+    }
+    if (n.content !== undefined) out.content = n.content.flatMap(go);
+    const text = n.text;
+    if (n.type === 'text' && text !== undefined && text.length >= 2) {
+      const at = 1 + (i % (text.length - 1));
+      return [
+        { ...out, text: text.slice(0, at) },
+        { ...out, text: text.slice(at) },
+      ];
+    }
+    return [out];
+  };
+  return { type: 'doc', content: d.content.flatMap(go) };
+}
 
 describe('normalizeDoc — własności', () => {
   it('jest idempotentna dla dowolnego JSON-a', async () => {
@@ -89,6 +124,31 @@ describe('extractLinkedNoteIds — własności', () => {
           expect(json).toContain(`"noteId":${JSON.stringify(id)}`);
         }
         if (!json.includes(WIKI_LINK)) expect(ids).toEqual([]);
+      }),
+    );
+  });
+});
+
+describe('sameDocContent — własności', () => {
+  it('dokument równy sobie po przestawieniu znaczników i pocięciu tekstów', async () => {
+    await fc.assert(
+      fc.property(noteDocArb, fc.nat(), (d, seed) => {
+        const messy = perturb(d, seed);
+        expect(sameDocContent(normalizeDoc(d), messy)).toBe(true);
+        expect(sameDocContent(normalizeDoc(d), normalizeDoc(messy))).toBe(true);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it('dopisany tekst zawsze daje różnicę', async () => {
+    await fc.assert(
+      fc.property(noteDocArb, fc.nat(), (d, seed) => {
+        const more: NoteDoc = {
+          type: 'doc',
+          content: [...d.content, { type: 'paragraph', content: [{ type: 'text', text: 'x' }] }],
+        };
+        expect(sameDocContent(d, perturb(more, seed))).toBe(false);
       }),
     );
   });

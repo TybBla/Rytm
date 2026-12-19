@@ -675,3 +675,56 @@ export function isDocEmpty(doc: NoteDoc): boolean {
   });
   return !hasContent;
 }
+
+// ---------- porównanie treści ----------
+
+/** Porównanie po jednostkach kodu (nie `localeCompare` — kolacja zależy od lokalizacji). */
+const cmpCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Klucz porównania niezależny od kolejności kluczy obiektu. */
+function stableKey(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableKey).join(',')}]`;
+  if (typeof v === 'object' && v !== null) {
+    const entries = Object.entries(v).sort(([a], [b]) => cmpCode(a, b));
+    return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${stableKey(x)}`).join(',')}}`;
+  }
+  return v === undefined ? 'undefined' : JSON.stringify(v);
+}
+
+/**
+ * Postać kanoniczna do porównań treści: znaczniki posortowane, sąsiednie teksty o tych samych
+ * znacznikach sklejone. `normalizeDoc` zachowuje kolejność wejścia, a ProseMirror (`getJSON`)
+ * sortuje znaczniki po randze schematu i może zwrócić niescalone teksty — bez tego każda
+ * taka różnica dawałaby zbędny zapis, a przy nieaktualnej bazie zbędną kopię.
+ */
+export function canonicalNode(n: NoteNode): NoteNode {
+  const out: NoteNode = { ...n };
+  if (n.marks !== undefined) {
+    out.marks = [...n.marks].sort((a, b) => cmpCode(stableKey(a), stableKey(b)));
+  }
+  if (n.content !== undefined) {
+    const kids: NoteNode[] = [];
+    for (const k of n.content.map(canonicalNode)) {
+      const prev = kids.at(-1);
+      if (
+        prev?.type === 'text' &&
+        k.type === 'text' &&
+        stableKey(prev.marks ?? []) === stableKey(k.marks ?? [])
+      ) {
+        kids[kids.length - 1] = { ...prev, text: (prev.text ?? '') + (k.text ?? '') };
+      } else {
+        kids.push(k);
+      }
+    }
+    out.content = kids;
+  }
+  return out;
+}
+
+/**
+ * Ta sama treść dokumentów (patrz `canonicalNode`). Porównuje postać kanoniczną bez
+ * normalizacji — wejście z bazy lub edytora najpierw przez `normalizeDoc`.
+ */
+export function sameDocContent(a: NoteDoc, b: NoteDoc): boolean {
+  return stableKey(canonicalNode(a)) === stableKey(canonicalNode(b));
+}

@@ -12,8 +12,8 @@ import {
   extractLinkedNoteIds,
   isDocEmpty,
   normalizeDoc,
+  sameDocContent,
   type NoteDoc,
-  type NoteNode,
 } from '../domain/noteDoc';
 import { onSessionEnded } from '../domain/plant';
 import { startSession, type SessionState } from '../domain/session';
@@ -155,51 +155,6 @@ export type NoteSaveResult =
 
 /** `NoteDoc` jako pole rekordu (schemat `NoteDocSchema` jest luźnym obiektem z indeksem). */
 const storedDoc = (d: NoteDoc): Note['doc'] => ({ ...d });
-
-/** Klucz porównania niezależny od kolejności kluczy obiektu. */
-function stableKey(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stableKey).join(',')}]`;
-  if (typeof v === 'object' && v !== null) {
-    const entries = Object.entries(v).sort(([a], [b]) => cmp(a, b));
-    return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${stableKey(x)}`).join(',')}}`;
-  }
-  return v === undefined ? 'undefined' : JSON.stringify(v);
-}
-
-/**
- * Postać kanoniczna do porównań treści: znaczniki posortowane, sąsiednie teksty o tych samych
- * znacznikach sklejone. `normalizeDoc` zachowuje kolejność wejścia, a ProseMirror (`getJSON`)
- * sortuje znaczniki po randze schematu i może zwrócić niescalone teksty — bez tego każda
- * taka różnica dawałaby zbędny zapis, a przy nieaktualnej bazie zbędną kopię.
- */
-function canonicalNode(n: NoteNode): NoteNode {
-  const out: NoteNode = { ...n };
-  if (n.marks !== undefined) {
-    out.marks = [...n.marks].sort((a, b) => cmp(stableKey(a), stableKey(b)));
-  }
-  if (n.content !== undefined) {
-    const kids: NoteNode[] = [];
-    for (const k of n.content.map(canonicalNode)) {
-      const prev = kids.at(-1);
-      if (
-        prev?.type === 'text' &&
-        k.type === 'text' &&
-        stableKey(prev.marks ?? []) === stableKey(k.marks ?? [])
-      ) {
-        kids[kids.length - 1] = { ...prev, text: (prev.text ?? '') + (k.text ?? '') };
-      } else {
-        kids.push(k);
-      }
-    }
-    out.content = kids;
-  }
-  return out;
-}
-
-/** Ta sama treść dokumentów znormalizowanych (patrz `canonicalNode`). */
-function sameDocContent(a: NoteDoc, b: NoteDoc): boolean {
-  return deepEqual(canonicalNode(a), canonicalNode(b));
-}
 
 /** Porównanie po jednostkach kodu (nie `localeCompare` — kolacja zależy od lokalizacji). */
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -663,10 +618,12 @@ export function createRepositories(db: RytmDB) {
               linkedNoteIds: extractLinkedNoteIds(doc, id),
             }),
           };
-          const prevClock = cur.fieldClock['doc'];
+          // rekord bez zegara treści (stara lub ręczna kopia sprzed `fieldClock.doc`) pasuje do
+          // bazy `null`: wołający nie widział żadnej zapisanej wersji z zegarem — bez kopii
+          const prevClock = cur.fieldClock['doc'] ?? null;
           // zegar treści ściśle rośnie (ta sama ms, cofnięty zegar) — inaczej CAS innej karty
           // z bazą równą nowemu zegarowi przepuściłby nadpisanie bez kopii
-          const at = docChanged && prevClock !== undefined ? Math.max(now, prevClock + 1) : now;
+          const at = docChanged && prevClock !== null ? Math.max(now, prevClock + 1) : now;
           if (!docChanged || prevClock === base.docClock) {
             return { kind: 'saved', note: await updateIn(c.notes, id, changes, at) };
           }
@@ -687,14 +644,16 @@ export function createRepositories(db: RytmDB) {
           const cur = await db.notes.get(id);
           if (cur === undefined) throw new NotFoundError('notes', id);
           if (isLive(cur)) return cur;
+          // ściśle po zegarze usunięcia (cofnięty zegar) — inaczej LWW w sync przegrałby restore
+          const at = Math.max(now, (cur.fieldClock['deletedAt'] ?? 0) + 1);
           const next: Note = {
             ...cur,
-            updatedAt: now,
-            fieldClock: { ...cur.fieldClock, deletedAt: now },
+            updatedAt: at,
+            fieldClock: { ...cur.fieldClock, deletedAt: at },
           };
           Reflect.deleteProperty(next, 'deletedAt');
           const rec = NoteSchema.parse(next);
-          await writeWithOutbox(c.notes, rec, ['deletedAt'], now);
+          await writeWithOutbox(c.notes, rec, ['deletedAt'], at);
           return rec;
         });
       },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CALLOUT_COLORS,
+  canonicalNode,
   CALLOUT_EMOJI,
   docPlainText,
   emptyDoc,
@@ -11,6 +12,7 @@ import {
   MAX_LABEL_CHARS,
   normalizeDoc,
   NOTE_HIGHLIGHTS,
+  sameDocContent,
   NOTE_TEXT_COLORS,
   TEXT_ALIGNS,
   walkDoc,
@@ -756,5 +758,52 @@ describe('normalizeDoc — noteId z samych spacji', () => {
 
   it('extractLinkedNoteIds pomija noteId z białych znaków', () => {
     expect(extractLinkedNoteIds(doc(p(link(' '), link('a'))), 'self')).toEqual(['a']);
+  });
+});
+
+describe('sameDocContent / canonicalNode', () => {
+  const bold = { type: 'bold' };
+  const italic = { type: 'italic' };
+  const blue = { type: 'noteColor', attrs: { color: 'blue' } };
+
+  it('kolejność znaczników bez znaczenia', () => {
+    expect(sameDocContent(doc(p(t('a', [bold, italic]))), doc(p(t('a', [italic, bold]))))).toBe(
+      true,
+    );
+  });
+
+  it('sąsiednie teksty o tych samych znacznikach sklejane (także w innej kolejności znaczników)', () => {
+    expect(
+      sameDocContent(
+        doc(p(t('ab', [bold, blue]))),
+        doc(p(t('a', [blue, bold]), t('b', [bold, blue]))),
+      ),
+    ).toBe(true);
+    expect(sameDocContent(doc(p(t('ab'))), doc(p(t('a'), t('b'))))).toBe(true);
+  });
+
+  it('kolejność kluczy atrybutów bez znaczenia', () => {
+    const a: NoteNode = { type: 'heading', attrs: { level: 2, textAlign: 'center' } };
+    const b: NoteNode = { type: 'heading', attrs: { textAlign: 'center', level: 2 } };
+    expect(sameDocContent(doc(a), doc(b))).toBe(true);
+  });
+
+  it('różna treść, znaczniki, atrybuty lub granica tekstów o różnych znacznikach → false', () => {
+    expect(sameDocContent(doc(p(t('a'))), doc(p(t('b'))))).toBe(false);
+    expect(sameDocContent(doc(p(t('a', [bold]))), doc(p(t('a'))))).toBe(false);
+    const red = { type: 'noteColor', attrs: { color: 'red' } };
+    expect(sameDocContent(doc(p(t('a', [blue]))), doc(p(t('a', [red]))))).toBe(false);
+    expect(sameDocContent(doc(p(t('a', [bold]), t('b'))), doc(p(t('a'), t('b', [bold]))))).toBe(
+      false,
+    );
+    expect(sameDocContent(doc(p(t('a')), p(t('b'))), doc(p(t('ab'))))).toBe(false);
+    expect(sameDocContent(doc(p(t('a'), link('n1'))), doc(p(t('a'), link('n2'))))).toBe(false);
+  });
+
+  it('canonicalNode nie skleja tekstów rozdzielonych innym węzłem i nie mutuje wejścia', () => {
+    const input = doc(p(t('a'), link('n1'), t('b'), t('c')));
+    const copy = structuredClone(input);
+    expect(canonicalNode(input)).toEqual(doc(p(t('a'), link('n1'), t('bc'))));
+    expect(input).toEqual(copy);
   });
 });
