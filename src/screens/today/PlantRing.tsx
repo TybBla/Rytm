@@ -1,11 +1,21 @@
 /**
- * Roślina z pierścieniem pięciu listków (wypełnione = etap). Prosty rysunek wg makiety
+ * Roślina z pierścieniem pięciu segmentów-pasków (wypełnione = etap). Prosty rysunek wg makiety
  * R8-6; dopracuje go 1f. `aria-hidden` — podpis „Etap N z 5” jest tekstem obok.
  */
 export type PlantStage = 1 | 2 | 3 | 4 | 5;
 
-const LEAF_ANGLES = [-90, -18, 54, 126, 198] as const;
-const LEAF_PATH = 'M-5.6 0 C-2.8 -3.4 2.8 -3.4 5.6 0 C2.8 3.4 -2.8 3.4 -5.6 0Z';
+const RING_R = 27;
+const SEG_SPAN = 56; // stopnie łuku; reszta z 72° to przerwa
+
+/** Łuk i-tego z pięciu segmentów pierścienia (start u góry, zgodnie z ruchem wskazówek). */
+function segmentPath(i: number): string {
+  const rad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const start = i * 72 + (72 - SEG_SPAN) / 2;
+  const end = start + SEG_SPAN;
+  const pt = (deg: number) =>
+    `${(32 + RING_R * Math.cos(rad(deg))).toFixed(2)} ${(32 + RING_R * Math.sin(rad(deg))).toFixed(2)}`;
+  return `M${pt(start)} A${String(RING_R)} ${String(RING_R)} 0 0 1 ${pt(end)}`;
+}
 
 interface PlantPalette {
   stem: string;
@@ -96,41 +106,25 @@ export function PlantRing({ stage, size }: { stage: PlantStage; size: 'header' |
     );
   }
   return (
-    <span className="relative block size-16 flex-none" aria-hidden="true">
-      <svg width="64" height="64" viewBox="0 0 64 64" className="absolute top-0 left-0">
-        <circle
-          cx="32"
-          cy="32"
-          r="22"
-          fill="none"
-          className="stroke-plant-ring-dots"
-          strokeWidth="1"
-          strokeDasharray="1.5 3"
-        />
-        {LEAF_ANGLES.map((angle, i) => {
-          const filled = i < stage;
-          const stroke = filled ? 'stroke-field-deep' : 'stroke-plant-ring-off';
-          return (
-            <g key={angle} transform={`rotate(${String(angle)} 32 32) translate(54 32) rotate(90)`}>
-              <path
-                transform="scale(1.7)"
-                vectorEffect="non-scaling-stroke"
-                d={LEAF_PATH}
-                className={`${filled ? 'fill-plant-ring-leaf' : 'fill-paper'} ${stroke}`}
-                strokeWidth="1.4"
-                strokeLinejoin="round"
-              />
-              <path d="M-6.12 0 H6.12" className={stroke} strokeWidth=".8" strokeLinecap="round" />
-            </g>
-          );
-        })}
+    <span className="relative block size-14 flex-none" aria-hidden="true">
+      <svg width="56" height="56" viewBox="0 0 64 64" className="absolute top-0 left-0">
+        {Array.from({ length: 5 }, (_, i) => (
+          <path
+            key={i}
+            d={segmentPath(i)}
+            fill="none"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+            className={i < stage ? 'stroke-field-deep' : 'stroke-plant-ring-dots'}
+          />
+        ))}
       </svg>
       <svg
-        width="28"
-        height="35"
+        width="24.5"
+        height="30.6"
         viewBox="0 0 64 80"
         className="absolute"
-        style={{ left: 18, top: 13.5 }}
+        style={{ left: 15.75, top: 11.8 }}
       >
         <Plant stage={stage} p={HEADER_PALETTE} />
       </svg>

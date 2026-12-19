@@ -8,12 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-18T08:00:00+01:00') });
 });
 
-async function addTask(
-  page: Page,
-  title: string,
-  minutes: string,
-  time?: string,
-): Promise<void> {
+async function addTask(page: Page, title: string, minutes: string, time?: string): Promise<void> {
   await page.getByRole('button', { name: 'Dodaj zadanie' }).first().click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Tytuł').fill(title);
@@ -56,6 +51,8 @@ test('północ: sam timer przenosi ekran na nowy dzień (bez zdarzeń wybudzenia
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Piątek, 18 grudnia');
   await page.clock.runFor('16:00:00');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sobota, 19 grudnia');
+  await expect(page.getByRole('button', { name: /Do przeniesienia/ })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Tydzień' }).click();
   await expect(page.getByRole('button', { name: /Do przeniesienia \(2\)/ })).toBeVisible();
 });
 
@@ -65,11 +62,13 @@ test('północ: skok zegara i wybudzenie karty, potem „Na dziś”', async ({ 
   await page.clock.setSystemTime(new Date('2026-12-19T00:30:00+01:00'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sobota, 19 grudnia');
+  await page.getByRole('radio', { name: 'Tydzień' }).click();
   const overdue = page.getByRole('button', { name: /Do przeniesienia \(2\)/ });
   await expect(overdue).toBeVisible();
   await overdue.click();
   await page.getByRole('button', { name: 'Na dziś: Zadanie A' }).click();
   await expect(page.getByRole('button', { name: /Do przeniesienia \(1\)/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'Dziś' }).click();
   await expect(page.getByText('Zadanie A').first()).toBeVisible();
   await expect(teraz(page).getByRole('heading', { name: 'Zadanie A' })).toBeVisible();
 });
@@ -90,7 +89,7 @@ test('tydzień: przełącznik, pasek dni i dodanie terminu', async ({ page }) =>
   await expect(page.getByRole('region', { name: 'Terminy' })).toContainText('Termin X');
 });
 
-test('axe: Dziś (z zadaniami i „Do przeniesienia”), Tydzień, arkusz', async ({ page }) => {
+test('axe: Dziś, Tydzień (z „Do przeniesienia”), arkusz', async ({ page }) => {
   const axe = async (): Promise<string[]> =>
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map(
       (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
@@ -103,13 +102,12 @@ test('axe: Dziś (z zadaniami i „Do przeniesienia”), Tydzień, arkusz', asyn
 
   await page.clock.runFor('16:00:00');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await page.getByRole('button', { name: /Do przeniesienia/ }).click();
-  await expect(page.getByRole('button', { name: 'Na dziś: Zadanie A' })).toBeVisible();
-  expect(await axe(), 'Dziś, rozwinięte').toEqual([]);
-
   await page.getByRole('radio', { name: 'Tydzień' }).click();
   await expect(page.getByRole('group', { name: 'Dni tygodnia' })).toBeVisible();
   expect(await axe(), 'Tydzień').toEqual([]);
+  await page.getByRole('button', { name: /Do przeniesienia/ }).click();
+  await expect(page.getByRole('button', { name: 'Na dziś: Zadanie A' })).toBeVisible();
+  expect(await axe(), 'Tydzień, rozwinięte').toEqual([]);
 
   await page.getByRole('radio', { name: 'Dziś' }).click();
   await page.getByRole('button', { name: 'Dodaj zadanie' }).first().click();

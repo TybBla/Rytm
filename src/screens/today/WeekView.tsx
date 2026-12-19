@@ -15,6 +15,7 @@ import { addDays, type DayKey } from '@/domain/day';
 import { daysBetween, isoWeek } from '@/domain/today';
 import type { Lang } from '@/i18n';
 import { cn } from '@/lib/utils';
+import { OverdueRow } from './OverdueRow';
 import { DeadlineSheet } from './DeadlineSheet';
 import { TaskBlock } from './TaskBlock';
 import { TaskSheet } from './TaskSheet';
@@ -44,13 +45,14 @@ export function WeekView({ today }: { today: DayKey }) {
   });
 
   const live = useLiveQuery(async () => {
-    const [tasks, deadlines, categories] = await Promise.all([
+    const [tasks, overdue, deadlines, categories] = await Promise.all([
       repos.tasks.between(first, last),
+      repos.tasks.overdue(today),
       repos.deadlines.between(first, last),
       repos.categories.all(),
     ]);
-    return { tasks, deadlines, categories };
-  }, [repos, first, last]);
+    return { tasks, overdue, deadlines, categories };
+  }, [repos, first, last, today]);
 
   // Przy zmianie tygodnia `useLiveQuery` na chwilę zwraca `undefined`; zachowujemy poprzednie dane,
   // żeby widok się nie odmontował (inaczej fokus spada na body).
@@ -69,6 +71,12 @@ export function WeekView({ today }: { today: DayKey }) {
 
   return (
     <div className="mt-4">
+      <OverdueRow
+        tasks={data.overdue}
+        today={today}
+        tomorrow={addDays(today, 1)}
+        actions={actions}
+      />
       <div className="flex items-center justify-between">
         <button
           type="button"

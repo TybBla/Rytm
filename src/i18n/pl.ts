@@ -240,6 +240,7 @@ export const pl = {
       many: '{{n}} dni z rzędu',
       other: '{{n}} dnia z rzędu',
     },
+    noTime: 'bez godziny',
     streakZero: 'Zacznij serię dziś',
     growthLabel: 'Wzrost: etap {{n}} z 5',
     modeLabel: 'Zakres widoku',

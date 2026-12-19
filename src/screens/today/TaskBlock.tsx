@@ -13,7 +13,7 @@ export interface TaskBlockProps {
   onOpen: (task: Task) => void;
 }
 
-/** Wiersz zadania: kafelek w kolorze kategorii (blocks) albo wpis przy kropkowanej osi (timeline). */
+/** Wiersz zadania: biała karta z kolorową plakietką godziny (blocks) albo wpis przy kropkowanej osi (timeline). */
 export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockProps) {
   const { t } = useTranslation();
   const style = categoryStyle(category);
@@ -39,18 +39,37 @@ export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockP
       }}
       className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <span
-        className={cn(
-          'text-time min-w-[5.5ch] shrink-0 font-medium tabular-nums',
-          task.done && 'text-muted',
-        )}
-      >
-        {task.plannedStart ?? <span aria-hidden="true">·</span>}
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn('w-px self-stretch', view === 'blocks' ? 'bg-ink/25' : 'hidden')}
-      />
+      {view === 'blocks' ? (
+        <span
+          className={cn(
+            'text-time flex min-h-11 w-[70px] shrink-0 items-center justify-center rounded-[10px_10px_10px_4px] font-semibold tabular-nums',
+            task.done || task.plannedStart === undefined
+              ? 'bg-sunk text-muted'
+              : cn('text-on-field', style.badge),
+          )}
+        >
+          {task.plannedStart ?? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="sr-only">{t('today.noTime')}</span>
+            </>
+          )}
+        </span>
+      ) : (
+        <span
+          className={cn(
+            'text-time min-w-[5.5ch] shrink-0 font-medium tabular-nums',
+            task.done && 'text-muted',
+          )}
+        >
+          {task.plannedStart ?? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="sr-only">{t('today.noTime')}</span>
+            </>
+          )}
+        </span>
+      )}
       <span className="flex min-w-0 flex-col py-1">
         <span
           className={cn(
@@ -88,7 +107,7 @@ export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockP
   }
 
   return (
-    <li className={cn('rounded-button flex items-center gap-1 py-1 pr-1 pl-4', style.block)}>
+    <li className="rounded-button flex items-center gap-1 border border-hairline bg-surface py-1 pr-1 pl-1.5">
       {body}
       {checkbox}
     </li>

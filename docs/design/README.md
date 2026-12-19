@@ -33,3 +33,6 @@ Rozmiary i kolory z rund 3–8 nadpisują wartości z sekcji „Zasady” powyż
 - Przełącznik Dziś | Tydzień jako pigułka, po prawej; nagłówek wersja 2: roślina z pierścieniem listków po lewej, data jednym wierszem (Fraunces) pod spodem.
 
 Canvas: https://claude.ai/artifact/Vqi6LYMH5LHszUkh28BCh7 (strona „Runda 8”).
+
+## Ekran Dziś — układ końcowy (wybór autora)
+Wariant 1 z blokami zadań z wariantu 2: pigułka Dziś|Tydzień po lewej, roślina z pierścieniem pięciu pasków i podpisem „Etap N z 5 / N dni z rzędu” po prawej; bloki zadań to białe karty (`bg-surface`, linia `hairline`) z wypełnioną plakietką godziny w kolorze tekstu kategorii (`--color-cat-*-text`, tekst `on-field`; kontrast ≥ 6:1, test w `src/styles/theme.test.ts`). Zadanie bez godziny / zrobione: plakietka `bg-sunk`. Makieta: `docs/mockups/dzis-wariant1.png` (390 px).

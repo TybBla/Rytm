@@ -243,6 +243,7 @@ export const en: Translation = {
       many: '{{n}} days in a row',
       other: '{{n}} days in a row',
     },
+    noTime: 'no time',
     streakZero: 'Start a streak today',
     growthLabel: 'Growth: stage {{n}} of 5',
     modeLabel: 'View range',

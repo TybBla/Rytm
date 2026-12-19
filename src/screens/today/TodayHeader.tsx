@@ -20,7 +20,7 @@ const SEGMENT =
   'data-[state=on]:[&>span]:bg-field data-[state=on]:[&>span]:text-on-field ' +
   'data-[state=on]:[&>span]:font-semibold';
 
-/** Nagłówek Dziś, wersja 2: roślina z pierścieniem po lewej, pigułka Dziś|Tydzień po prawej. */
+/** Nagłówek Dziś, wariant 1: pigułka Dziś|Tydzień po lewej, roślina z pierścieniem po prawej. */
 export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: TodayHeaderProps) {
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language === 'en' ? 'en' : 'pl';
@@ -33,17 +33,6 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
   return (
     <header className="px-1">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div
-          role="img"
-          aria-label={`${t('today.growthLabel', { n: stage })}, ${streakText}`}
-          className="flex min-w-0 items-center gap-2"
-        >
-          <PlantRing stage={stage} size="header" />
-          <div className="text-xs flex flex-col">
-            <span className="font-semibold whitespace-nowrap">{stageText}</span>
-            <span className="text-muted whitespace-nowrap">{streakText}</span>
-          </div>
-        </div>
         <ToggleGroup
           type="single"
           value={mode}
@@ -60,6 +49,17 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
             <Segment>{t('today.modeWeek')}</Segment>
           </ToggleGroupItem>
         </ToggleGroup>
+        <div
+          role="img"
+          aria-label={`${t('today.growthLabel', { n: stage })}, ${streakText}`}
+          className="flex min-w-0 items-center gap-2"
+        >
+          <PlantRing stage={stage} size="header" />
+          <div className="text-xs flex flex-col">
+            <span className="font-semibold whitespace-nowrap">{stageText}</span>
+            <span className="text-muted whitespace-nowrap">{streakText}</span>
+          </div>
+        </div>
       </div>
       <h1
         tabIndex={-1}
@@ -74,7 +74,7 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
 
 function Segment({ children }: { children: string }) {
   return (
-    <span className="text-muted flex h-[34px] min-w-[76px] items-center justify-center rounded-[12px_12px_12px_5px] px-3 text-base font-medium">
+    <span className="text-muted flex h-[34px] min-w-[64px] items-center justify-center rounded-[12px_12px_12px_5px] px-2 text-base font-medium">
       {children}
     </span>
   );
