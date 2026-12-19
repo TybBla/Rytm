@@ -123,13 +123,15 @@ describe('NotesScreen', () => {
     const c = await repos.notes.create({ title: 'Notatka C', doc: doc(a.id) }, T0 + 1);
     await repos.notes.create({ title: 'Notatka D', doc: doc(c.id) }, T0 + 2);
     await repos.notes.create({ title: 'Notatka E', doc: doc(c.id) }, T0 + 3);
+    await repos.notes.create({ title: 'Notatka F' }, T0 + 4);
     renderAt();
     await screen.findAllByRole('listitem');
     expect(screen.getByRole('link', { name: /^Notatka C/ })).toHaveTextContent(
       '1 link · 2 linki zwrotne',
     );
-    // notatka bez powiązań nie dostaje wiersza z licznikami
     expect(screen.getByRole('link', { name: /^Notatka D/ })).toHaveTextContent('1 link · 0 linków');
+    // notatka bez powiązań nie dostaje wiersza z licznikami
+    expect(screen.getByRole('link', { name: /^Notatka F/ })).not.toHaveTextContent('·');
   });
 
   it('bardzo długi tytuł nie psuje wiersza (zawijanie, link do notatki)', async () => {

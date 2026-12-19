@@ -3,6 +3,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import { ErrorScreen } from '@/screens/ErrorScreen';
 import { FocusScreen } from '@/screens/FocusScreen';
 import { NotesScreen } from '@/screens/NotesScreen';
+import { LazyRouteBoundary } from '@/screens/notes/LazyRouteBoundary';
 import { RouteLoading } from '@/screens/notes/RouteLoading';
 import { NotFoundScreen } from '@/screens/NotFoundScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
@@ -30,17 +31,21 @@ export const routes: RouteObject[] = [
       {
         path: ROUTES.note,
         element: (
-          <Suspense fallback={<RouteLoading />}>
-            <NoteEditorScreen />
-          </Suspense>
+          <LazyRouteBoundary>
+            <Suspense fallback={<RouteLoading />}>
+              <NoteEditorScreen />
+            </Suspense>
+          </LazyRouteBoundary>
         ),
       },
       {
         path: ROUTES.notePrint,
         element: (
-          <Suspense fallback={<RouteLoading />}>
-            <NotePrintScreen />
-          </Suspense>
+          <LazyRouteBoundary>
+            <Suspense fallback={<RouteLoading />}>
+              <NotePrintScreen />
+            </Suspense>
+          </LazyRouteBoundary>
         ),
       },
       { path: ROUTES.stats, element: <StatsScreen /> },

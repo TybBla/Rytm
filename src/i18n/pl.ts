@@ -130,6 +130,8 @@ export const pl = {
     emptyTitle: 'Na razie bez notatek',
     emptyBody: 'Tu będziesz zapisywać myśli, które chcesz zatrzymać na później.',
     loading: 'Wczytywanie…',
+    loadFailed: 'Nie udało się wczytać tego widoku. Sprawdź połączenie i spróbuj ponownie.',
+    retry: 'Spróbuj ponownie',
     editor: {
       conflictCopyTitle: '{{title}} (wersja z innej karty, {{date}})',
       draftCopyTitle: '{{title}} (niezapisana wersja, {{date}})',

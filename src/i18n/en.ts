@@ -133,6 +133,8 @@ export const en: Translation = {
     emptyTitle: 'No notes yet',
     emptyBody: 'This is where you will keep thoughts you want to hold on to.',
     loading: 'Loading…',
+    loadFailed: 'This view could not be loaded. Check your connection and try again.',
+    retry: 'Try again',
     editor: {
       conflictCopyTitle: '{{title}} (version from another tab, {{date}})',
       draftCopyTitle: '{{title}} (unsaved version, {{date}})',

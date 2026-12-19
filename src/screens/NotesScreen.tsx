@@ -22,6 +22,24 @@ const SEARCH_DEBOUNCE_MS = 150;
 const BUTTON =
   'bg-field text-on-field rounded-button inline-flex min-h-11 items-center px-5 font-medium';
 
+interface ParamChanges {
+  q?: string | undefined;
+  status?: StatusParam | undefined;
+}
+
+function withParams(prev: URLSearchParams, changes: ParamChanges): URLSearchParams {
+  const next = new URLSearchParams(prev);
+  if ('q' in changes) {
+    if (changes.q === undefined || changes.q === '') next.delete('q');
+    else next.set('q', changes.q);
+  }
+  if ('status' in changes) {
+    if (changes.status === undefined) next.delete('status');
+    else next.set('status', changes.status);
+  }
+  return next;
+}
+
 /** Lista notatek (Ruling 20, 21): wyszukiwarka, filtr statusu, wiersze; bez TipTapa. */
 export function NotesScreen() {
   const { t, i18n } = useTranslation();
@@ -46,36 +64,20 @@ export function NotesScreen() {
     [items, q, status],
   );
 
-  const patch = (changes: { q?: string | undefined; status?: StatusParam | undefined }) => {
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if ('q' in changes) {
-          if (changes.q === undefined || changes.q === '') next.delete('q');
-          else next.set('q', changes.q);
-        }
-        if ('status' in changes) {
-          if (changes.status === undefined) next.delete('status');
-          else next.set('status', changes.status);
-        }
-        return next;
-      },
-      { replace: true },
-    );
+  const patch = (changes: ParamChanges) => {
+    setParams((prev) => withParams(prev, changes), { replace: true });
   };
 
   // wpisywana fraza trafia do adresu z debounce 150 ms (replace)
   useEffect(() => {
     if (draft === q) return;
     const id = window.setTimeout(() => {
-      patch({ q: draft });
+      setParams((prev) => withParams(prev, { q: draft }), { replace: true });
     }, SEARCH_DEBOUNCE_MS);
     return () => {
       window.clearTimeout(id);
     };
-    // patch zależy tylko od setParams; reszta to wejścia efektu
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, q]);
+  }, [draft, q, setParams]);
 
   if (items === undefined) return null;
 
