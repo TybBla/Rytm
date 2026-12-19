@@ -24,10 +24,20 @@ export interface FocusViewState {
   sessionId: string | null;
   /** „To było do nauki?” po powrocie z nieobecności dłuższej niż karencja (Ruling 17). */
   pendingDistraction: PendingDistraction | null;
-  /** Ostatnio zakończona sesja (podsumowanie, Ruling 25); zmienia się przy każdym końcu. */
-  lastEndedId: string | null;
-  /** Tekst dla regionu `aria-live="polite"`: wstrzymano / wznowiono / 1 minuta / koniec. */
-  announcement: string | null;
+  /**
+   * Zdarzenie „sesja się skończyła” do skonsumowania (podsumowanie, Ruling 25). Ustawiane przy
+   * każdym końcu widzianym przez tę kartę: własny (czas, „Skończone”, „Przerywam”), wykryty po
+   * przeładowaniu oraz koniec w innej karcie widziany przez obserwatora. Kontrakt dla Task 7–9:
+   * ekran reaguje na nowe `seq` (np. przejście na `/fokus?sesja=<id>`), po czym woła
+   * `ackEnded(seq)`, które czyści pole tylko, jeśli w międzyczasie nie przyszło nowsze zdarzenie.
+   */
+  ended: { id: string; seq: number } | null;
+  /**
+   * Ogłoszenie dla regionu `aria-live="polite"` (wstrzymano / wznowiono / 1 minuta / koniec).
+   * Każde zdarzenie ma nowe `seq`, więc ten sam tekst dwa razy z rzędu też jest nowym
+   * ogłoszeniem (np. `key={seq}` na elemencie). Nie trzeba go czyścić.
+   */
+  announcement: { text: string; seq: number } | null;
   /** `false` bez BroadcastChannel — UI ukrywa „Przejmij tutaj” (Ruling 5). */
   canTakeOver: boolean;
 }
@@ -36,7 +46,7 @@ export const FOCUS_VIEW_INITIAL: FocusViewState = {
   role: 'none',
   sessionId: null,
   pendingDistraction: null,
-  lastEndedId: null,
+  ended: null,
   announcement: null,
   canTakeOver: true,
 };
@@ -46,6 +56,14 @@ export const useFocusStore = create<FocusViewState>()(() => ({ ...FOCUS_VIEW_INI
 /** @internal Tylko `FocusRuntime`. */
 export function setFocusView(patch: Partial<FocusViewState>): void {
   useFocusStore.setState(patch);
+}
+
+let seq = 0;
+
+/** @internal Kolejny numer zdarzenia widoku (`ended`, `announcement`); rośnie w obrębie strony. */
+export function nextFocusSeq(): number {
+  seq += 1;
+  return seq;
 }
 
 /** Testy: stan początkowy. */
@@ -72,12 +90,17 @@ export interface FocusActions {
   answerDistraction(reason: 'study' | 'other' | null): Promise<void>;
   /** Odblokowanie `AudioContext` w obsłudze kliknięcia (Ruling 26). */
   unlockAudio(): void;
+  /** Konsumpcja zdarzenia `ended` o danym `seq` (nowsze zostaje). */
+  ackEnded(seq: number): void;
 }
 
-let controller: FocusActions | null = null;
+/** Komendy wykonywane przez `FocusRuntime` (`ackEnded` działa na samym store). */
+export type FocusController = Omit<FocusActions, 'ackEnded'>;
+
+let controller: FocusController | null = null;
 
 /** @internal `FocusRuntime` rejestruje się przy montowaniu; zwraca wyrejestrowanie. */
-export function registerFocusController(c: FocusActions): () => void {
+export function registerFocusController(c: FocusController): () => void {
   controller = c;
   return () => {
     if (controller === c) controller = null;
@@ -102,6 +125,9 @@ const actions: FocusActions = {
   answerDistraction: (reason) => controller?.answerDistraction(reason) ?? done(),
   unlockAudio: () => {
     controller?.unlockAudio();
+  },
+  ackEnded: (n) => {
+    if (useFocusStore.getState().ended?.seq === n) useFocusStore.setState({ ended: null });
   },
 };
 

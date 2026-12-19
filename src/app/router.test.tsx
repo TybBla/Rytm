@@ -4,12 +4,16 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n, pl } from '@/i18n';
 import { routes } from './router';
 
+// cast: atrapa sesji — tylko `status` czyta AppLayout; null = brak sesji
 const state = vi.hoisted(() => ({ session: null as { status: string } | null | undefined }));
 
 // UpdatePrompt wymaga DataProvider i rejestracji SW, FocusRuntime — bazy; tu niepotrzebne
 vi.mock('./UpdatePrompt', () => ({ UpdatePrompt: () => null }));
 vi.mock('./focus/FocusRuntime', () => ({ FocusRuntime: () => null }));
-vi.mock('./hooks', () => ({ useActiveSession: () => state.session }));
+vi.mock('./hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./hooks')>()),
+  useActiveSession: () => state.session,
+}));
 // ekrany z danymi nie są tu testowane
 vi.mock('@/screens/FocusScreen', () => ({ FocusScreen: () => <p>fokus</p> }));
 vi.mock('@/screens/TodayScreen', () => ({ TodayScreen: () => <p>dziś</p> }));

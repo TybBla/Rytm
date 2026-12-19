@@ -46,10 +46,11 @@ import {
 import { i18n } from '@/i18n';
 import { getDeviceId } from './deviceId';
 import {
+  nextFocusSeq,
   registerFocusController,
   setFocusView,
   useFocusStore,
-  type FocusActions,
+  type FocusController,
   type FocusRole,
 } from './store';
 import { createTabCoordinator, type TabCoordinator } from './tabCoordinator';
@@ -70,8 +71,15 @@ export interface Chime {
 }
 
 /** Podzbiór `navigator.wakeLock` (Ruling 23). */
+export interface WakeLockSentinelLike {
+  release(): Promise<void>;
+  /** Przeglądarka zwalnia blokadę sama (ukrycie karty, oszczędzanie baterii). */
+  addEventListener?(type: 'release', listener: () => void): void;
+}
+
+/** Podzbiór `navigator.wakeLock` (Ruling 23). */
 export interface WakeLockLike {
-  request(type: 'screen'): Promise<{ release(): Promise<void> }>;
+  request(type: 'screen'): Promise<WakeLockSentinelLike>;
 }
 
 export interface FocusRuntimeDeps {
@@ -142,7 +150,7 @@ const isAbortError = (err: unknown): boolean =>
   err instanceof DOMException && err.name === 'AbortError';
 
 /** Silnik bez Reacta; komponent tylko podaje mu sesję z `useLiveQuery` i ustawienia. */
-export class FocusEngine implements FocusActions {
+export class FocusEngine implements FocusController {
   private readonly repos: Repositories;
   private readonly c: TabCoordinator;
   private readonly ownsCoordinator: boolean;
@@ -168,7 +176,7 @@ export class FocusEngine implements FocusActions {
   private disposed = false;
   private chain: Promise<unknown> = Promise.resolve();
   private interval: ReturnType<typeof setInterval> | null = null;
-  private wake: { release(): Promise<void> } | null = null;
+  private wake: WakeLockSentinelLike | null = null;
   private wakePending = false;
   private waitCtrl: AbortController | null = null;
   private graceMs = DEFAULT_GRACE_S * SECOND_MS;
@@ -281,7 +289,7 @@ export class FocusEngine implements FocusActions {
   }
 
   private announce(key: Announce): void {
-    setFocusView({ announcement: announceText(key) });
+    setFocusView({ announcement: { text: announceText(key), seq: nextFocusSeq() } });
   }
 
   private controls(): boolean {
@@ -329,7 +337,7 @@ export class FocusEngine implements FocusActions {
     }
     if (this.wake !== null || this.wakePending) return;
     this.wakePending = true;
-    let request: Promise<{ release(): Promise<void> }>;
+    let request: Promise<WakeLockSentinelLike>;
     try {
       request = api.request('screen');
     } catch {
@@ -340,6 +348,14 @@ export class FocusEngine implements FocusActions {
       (sentinel) => {
         this.wakePending = false;
         this.wake = sentinel;
+        // zwolnienie przez przeglądarkę → zapomnij, następne syncWakeLock (tyknięcie) ponowi
+        try {
+          sentinel.addEventListener?.('release', () => {
+            if (this.wake === sentinel) this.wake = null;
+          });
+        } catch {
+          // brak zdarzeń — ponowienie i tak po powrocie karty
+        }
         // stan mógł się zmienić w trakcie żądania (pauza, ukrycie) → zwolnij od razu
         this.syncWakeLock();
       },
@@ -496,7 +512,7 @@ export class FocusEngine implements FocusActions {
   private async noteEndedElsewhere(id: string | null): Promise<void> {
     if (id === null) return;
     const s = await this.repos.sessions.get(id);
-    if (s !== undefined && isTerminal(s)) setFocusView({ lastEndedId: id });
+    if (s !== undefined && isTerminal(s)) setFocusView({ ended: { id, seq: nextFocusSeq() } });
   }
 
   // ---------- zapis ----------
@@ -576,7 +592,7 @@ export class FocusEngine implements FocusActions {
       if (document.visibilityState === 'hidden') this.titleDone = true;
     }
     this.announce('ended');
-    setFocusView({ lastEndedId: session.id, pendingDistraction: null });
+    setFocusView({ ended: { id: session.id, seq: nextFocusSeq() }, pendingDistraction: null });
     this.c.release();
     this.record = null;
     this.setRole('none');
@@ -600,6 +616,7 @@ export class FocusEngine implements FocusActions {
     }
     if (needsPersist(base, next) && !(await this.save(rec, next, now, gen))) return;
     if (this.roleNow() === 'owner') this.maybeAnnounceMinute(next, now);
+    this.syncWakeLock();
     this.updateTitle(now);
   }
 
@@ -633,6 +650,7 @@ export class FocusEngine implements FocusActions {
       await this.foldGuard({ kind: 'visible', at });
       this.syncEffects();
     });
+    this.claimIfNoLocks();
   };
 
   private readonly onBlur = (): void => {
@@ -646,7 +664,20 @@ export class FocusEngine implements FocusActions {
       await this.check();
       await this.foldGuard({ kind: 'focus', at });
     });
+    this.claimIfNoLocks();
   };
+
+  /**
+   * Bez Web Locks obserwator nie dowie się o śmierci właściciela, więc sesję przejmuje karta,
+   * do której wraca osoba (focus / widoczna): `takeOver()` ogłasza przejęcie, poprzedni
+   * „właściciel” oddaje (`handoff`) → `owner` bez pytania.
+   */
+  private claimIfNoLocks(): void {
+    if (this.c.usesLocks || this.roleNow() !== 'observer' || this.record === null) return;
+    this.takeOver().catch((err: unknown) => {
+      if (!this.isDisposed()) this.onError(err);
+    });
+  }
 
   private readonly onPageShow = (e: PageTransitionEvent): void => {
     if (!e.persisted || this.isDisposed()) return;
@@ -707,15 +738,22 @@ export class FocusEngine implements FocusActions {
       const ok = await this.c.tryAcquire();
       const now = Date.now();
       const perf = this.perf();
-      const res = await this.repos.sessions.start(
-        {
-          plannedMs: input.plannedMin * ONE_MINUTE_MS,
-          deviceId: getDeviceId(lazyStorage),
-          ...(input.taskId !== undefined && { taskId: input.taskId }),
-        },
-        now,
-        perf,
-      );
+      let res: Awaited<ReturnType<Repositories['sessions']['start']>>;
+      try {
+        res = await this.repos.sessions.start(
+          {
+            plannedMs: input.plannedMin * ONE_MINUTE_MS,
+            deviceId: getDeviceId(lazyStorage),
+            ...(input.taskId !== undefined && { taskId: input.taskId }),
+          },
+          now,
+          perf,
+        );
+      } catch (err) {
+        // blokada bez sesji nie może zostać (Ruling 2)
+        if (ok && !this.lost(gen)) this.c.release();
+        throw err;
+      }
       const id = res.session.id;
       if (this.lost(gen) || this.roleNow() !== 'none') return id;
       if (!ok) {

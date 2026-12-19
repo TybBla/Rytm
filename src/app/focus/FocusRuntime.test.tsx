@@ -99,13 +99,25 @@ function tab(tabId: string, locks: LockManager | 'none' = core.client()): TabCoo
 
 interface FakeSentinel {
   release: Mock<() => Promise<void>>;
+  addEventListener: (type: 'release', listener: () => void) => void;
+  /** Zwolnienie przez przeglądarkę (zdarzenie `release`). */
+  fire: () => void;
 }
 
 function fakeWakeLock() {
   const sentinels: FakeSentinel[] = [];
   const request = vi.fn((type: 'screen') => {
     expect(type).toBe('screen');
-    const s: FakeSentinel = { release: vi.fn(() => Promise.resolve()) };
+    const listeners: (() => void)[] = [];
+    const s: FakeSentinel = {
+      release: vi.fn(() => Promise.resolve()),
+      addEventListener: (_type, l) => {
+        listeners.push(l);
+      },
+      fire: () => {
+        for (const l of listeners) l();
+      },
+    };
     sentinels.push(s);
     return Promise.resolve(s);
   });
@@ -186,8 +198,8 @@ describe('FocusRuntime: start i koniec czasu', () => {
     await until(() => store().role === 'none', 'rola none');
     expect(chime.play).toHaveBeenCalledTimes(1);
     expect(notifier.sessionEnded).not.toHaveBeenCalled();
-    expect(store().lastEndedId).toBe(id);
-    expect(store().announcement).toBe(pl.focus.announce.ended);
+    expect(store().ended?.id).toBe(id);
+    expect(store().announcement?.text).toBe(pl.focus.announce.ended);
     expect(core.holder(LOCK_NAME)).toBeNull(); // release() po końcu
     expect(document.title).toBe('Rytm');
   });
@@ -247,7 +259,7 @@ describe('FocusRuntime: komendy', () => {
 
     vi.setSystemTime(T0 + 5 * MIN);
     await act(() => actions.pause());
-    expect(store().announcement).toBe(pl.focus.announce.paused);
+    expect(store().announcement?.text).toBe(pl.focus.announce.paused);
     const paused = await rec(id);
     expect(paused.status).toBe('paused');
     expect(paused.accumulatedActiveMs).toBe(5 * MIN);
@@ -255,7 +267,7 @@ describe('FocusRuntime: komendy', () => {
 
     vi.setSystemTime(T0 + 9 * MIN);
     await act(() => actions.resume());
-    expect(store().announcement).toBe(pl.focus.announce.resumed);
+    expect(store().announcement?.text).toBe(pl.focus.announce.resumed);
     expect((await rec(id)).status).toBe('running');
     await until(() => wake.request.mock.calls.length === 2, 'wake lock po wznowieniu');
   });
@@ -271,7 +283,7 @@ describe('FocusRuntime: komendy', () => {
     expect(r.status).toBe('completed');
     expect(r.endedAt).toBe(T0 + 3 * MIN);
     expect(store().role).toBe('none');
-    expect(store().lastEndedId).toBe(id);
+    expect(store().ended?.id).toBe(id);
     expect(chime.play).not.toHaveBeenCalled();
   });
 
@@ -322,13 +334,13 @@ describe('FocusRuntime: przeładowanie i przejęcie', () => {
     const r = await rec(s.id);
     expect(r.status).toBe('completed');
     expect(r.accumulatedActiveMs).toBe(10 * MIN);
-    expect(store().lastEndedId).toBe(s.id);
+    expect(store().ended?.id).toBe(s.id);
   });
 
   it('czas minął podczas zamknięcia → completed bez pytania i bez powiadomienia', async () => {
     const s = await seedSession(T0 - 40 * MIN);
     const { notifier, chime } = await mount();
-    await until(() => store().lastEndedId === s.id, 'lastEndedId');
+    await until(() => store().ended?.id === s.id, 'lastEndedId');
     const r = await rec(s.id);
     expect(r.status).toBe('completed');
     expect(r.endedAt).toBe(s.startedAt + 25 * MIN);
@@ -393,7 +405,7 @@ describe('FocusRuntime: przeładowanie i przejęcie', () => {
     });
     await until(() => store().role === 'none', 'rola none');
     await until(() => core.holder(LOCK_NAME) === null, 'blokada wolna');
-    expect(store().lastEndedId).toBe(s.id);
+    expect(store().ended?.id).toBe(s.id);
   });
 
   it('bez Web Locks: montaż z sesją → takeOver, najnowsza karta wygrywa', async () => {
@@ -481,7 +493,7 @@ describe('FocusRuntime: nieaktualny zapis starego właściciela (kradzież bloka
     expect(r.status).toBe('running');
     expect(r.plannedMs).toBe(30 * MIN);
     expect(chime.play).not.toHaveBeenCalled();
-    expect(store().lastEndedId).toBeNull();
+    expect(store().ended).toBeNull();
   });
 });
 
@@ -523,6 +535,7 @@ describe('FocusRuntime: skok zegara', () => {
     const remBefore = remainingMs(afterJump, Date.now());
 
     vi.setSystemTime(Date.now() - 5 * MIN);
+    perfOffset += 5 * MIN; // perf jest monotoniczny — nie cofa się z zegarem
     act(() => {
       vi.advanceTimersByTime(1000);
     });
@@ -530,6 +543,117 @@ describe('FocusRuntime: skok zegara', () => {
     const r = await rec(id);
     expect(r.status).toBe('running');
     expect(remainingMs(r, Date.now())).toBeLessThanOrEqual(remBefore);
+  });
+
+  it('cofnięcie o 5 min po 10 min tyknięć bez zapisu → postęp zostaje (≥ 10 min)', async () => {
+    const { actions } = await mount();
+    const id = await startOwned(actions);
+    act(() => {
+      vi.advanceTimersByTime(10 * MIN);
+    });
+    await flush(10);
+    const plain = await rec(id);
+    expect(plain.accumulatedActiveMs).toBe(0); // zwykłe tyknięcia nie są zapisywane
+    expect(plain.clockSuspect).toBe(false);
+    const remBefore = remainingMs(plain, Date.now());
+    expect(remBefore).toBe(15 * MIN);
+
+    vi.setSystemTime(Date.now() - 5 * MIN);
+    perfOffset += 5 * MIN;
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    await until(async () => (await rec(id)).clockSuspect, 'zapis skoku');
+    const r = await rec(id);
+    expect(r.status).toBe('running');
+    expect(r.accumulatedActiveMs).toBeGreaterThanOrEqual(10 * MIN);
+    expect(remainingMs(r, Date.now())).toBeLessThanOrEqual(remBefore);
+    expect(r.lastResumeEpoch).toBe(Date.now()); // epoka przebazowana w rekordzie
+
+    // mniejsze cofnięcie przy clockSuspect już true → też zapisane, pozostały czas nie rośnie
+    act(() => {
+      vi.advanceTimersByTime(2 * MIN);
+    });
+    await flush(10);
+    const rem2 = remainingMs(await rec(id), Date.now());
+    vi.setSystemTime(Date.now() - 30_000);
+    perfOffset += 30_000;
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    await until(async () => (await rec(id)).lastResumeEpoch === Date.now(), 'drugi zapis skoku');
+    expect(remainingMs(await rec(id), Date.now())).toBeLessThanOrEqual(rem2);
+  });
+});
+
+describe('FocusRuntime: drobne', () => {
+  it('Wake Lock zwolniony przez przeglądarkę → ponowione przy następnym tyknięciu', async () => {
+    const { actions, wake } = await mount();
+    await startOwned(actions);
+    await until(() => wake.request.mock.calls.length === 1, 'wake lock');
+    act(() => {
+      wake.sentinels[0]?.fire();
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    await until(() => wake.request.mock.calls.length === 2, 'ponowione');
+  });
+
+  it('start nieudany po tryAcquire → blokada zwolniona, błąd przekazany', async () => {
+    const { actions } = await mount();
+    await act(async () => {
+      await expect(actions.start({ taskId: '', plannedMin: 25 })).rejects.toThrow();
+    });
+    await until(() => core.holder(LOCK_NAME) === null, 'blokada zwolniona');
+    expect(store().role).toBe('none');
+  });
+
+  it('ended: nowe seq przy każdym końcu; ackEnded czyści tylko swoje zdarzenie', async () => {
+    const { actions } = await mount();
+    const a = await startOwned(actions);
+    await act(() => actions.finish());
+    const first = store().ended;
+    expect(first?.id).toBe(a);
+    const b = await startOwned(actions);
+    await act(() => actions.abandon());
+    const second = store().ended;
+    expect(second?.id).toBe(b);
+    expect(second?.seq).toBeGreaterThan(first?.seq ?? Infinity);
+    actions.ackEnded(first?.seq ?? -1);
+    expect(store().ended).toEqual(second);
+    actions.ackEnded(second?.seq ?? -1);
+    expect(store().ended).toBeNull();
+  });
+
+  it('ten sam tekst ogłoszenia dwa razy → różne seq', async () => {
+    const { actions } = await mount();
+    await startOwned(actions);
+    await act(() => actions.pause());
+    const p1 = store().announcement;
+    await act(() => actions.resume());
+    await act(() => actions.pause());
+    const p2 = store().announcement;
+    expect(p2?.text).toBe(p1?.text);
+    expect(p2?.seq).toBeGreaterThan(p1?.seq ?? Infinity);
+  });
+
+  it('bez Web Locks: obserwator przejmuje przy focusie okna', async () => {
+    const old = tab('OLD', 'none');
+    expect(await old.tryAcquire()).toBe(true);
+    await seedSession(T0 - 2 * MIN);
+    await mount({ coordinator: tab('ME', 'none') });
+    await until(() => store().role === 'owner', 'owner');
+    const other = tab('OTHER', 'none');
+    const otherLost = vi.fn();
+    other.onLost(otherLost);
+    await act(async () => {
+      await other.takeOver();
+    });
+    await until(() => store().role === 'observer', 'observer');
+    window.dispatchEvent(new Event('focus'));
+    await until(() => store().role === 'owner', 'owner po focusie');
+    expect(otherLost).toHaveBeenCalledTimes(1);
   });
 });
 
