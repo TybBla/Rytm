@@ -4,8 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 const NAV_PL = ['Dziś', 'Fokus', 'Notatki', 'Statystyki', 'Ustawienia'] as const;
 const NAV_EN = ['Today', 'Focus', 'Notes', 'Stats', 'Settings'] as const;
 const ROUTES = ['/', '/fokus', '/notatki', '/statystyki', '/ustawienia'] as const;
+// Dziś: h1 to jednowierszowa data nagłówka (np. „Piątek, 18 grudnia”)
 const H1_PL = [
-  'Spokojny dzień',
+  /^\p{Lu}\p{Ll}+, \d{1,2} \p{Ll}+$/u,
   'Tu zacznie się sesja',
   'Na razie bez notatek',
   'Jeszcze nic do pokazania',
