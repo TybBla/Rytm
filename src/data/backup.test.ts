@@ -179,4 +179,31 @@ describe('importBackup — sukces', () => {
     expect(await importBackup(target, fromDisk)).toMatchObject({ ok: true });
     expect((await exportBackup(target, T0 + 5)).tables).toEqual(file.tables);
   });
+
+  it('kopia bez ustawień i rośliny → po imporcie istnieją rekordy domyślne', async () => {
+    await populate();
+    const file = await exportBackup(db, T0 + 5);
+    const empty = { ...file, tables: { ...file.tables, settings: [], plant: [] } };
+    const target = await freshDb();
+    expect(await importBackup(target, empty)).toMatchObject({ ok: true });
+    expect(await createRepositories(target).settings.get()).toBeDefined();
+    expect(await target.plant.count()).toBe(1);
+  });
+
+  it('kopia sprzed 1b: brakujące zegary pól dostają updatedAt rekordu', async () => {
+    await populate();
+    const file = await exportBackup(db, T0 + 5);
+    const [row] = file.tables.settings;
+    if (row === undefined) throw new Error('brak ustawień');
+    const old = { ...row, updatedAt: T0 + 7, fieldClock: { timeZone: T0 } };
+    const target = await freshDb();
+    const res = await importBackup(target, {
+      ...file,
+      tables: { ...file.tables, settings: [old] },
+    });
+    expect(res).toMatchObject({ ok: true });
+    const got = await createRepositories(target).settings.get();
+    expect(got?.fieldClock['timeZone']).toBe(T0);
+    expect(got?.fieldClock['language']).toBe(T0 + 7);
+  });
 });

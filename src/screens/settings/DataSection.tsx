@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useDb } from '@/app/hooks';
@@ -20,6 +20,9 @@ import type { Settings } from '@/data/schemas';
 import { toDayKey } from '@/domain/day';
 import { cn } from '@/lib/utils';
 import { Section } from './Section';
+
+/** Kopia ma kilka–kilkaset KB; większy plik to nie kopia Rytmu. */
+const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 
 function downloadJson(filename: string, data: unknown): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -48,7 +51,6 @@ export function DataSection({ settings }: { settings: Settings }) {
       setBusy(false);
     }
   };
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const errorText: Record<ImportError, string> = {
     'invalid-format': t('settings.data.importInvalid'),
@@ -75,6 +77,10 @@ export function DataSection({ settings }: { settings: Settings }) {
   };
 
   const runImport = async (file: File): Promise<void> => {
+    if (file.size > MAX_IMPORT_BYTES) {
+      toast.error(errorText['invalid-format']);
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(await file.text());
@@ -126,7 +132,6 @@ export function DataSection({ settings }: { settings: Settings }) {
           )}
         >
           <input
-            ref={inputRef}
             type="file"
             accept="application/json,.json"
             className="sr-only"

@@ -38,20 +38,29 @@ describe('kopia zapasowa — właściwości (FR12)', () => {
     );
   });
 
-  it('export → JSON → import do pustej bazy → export daje identyczne tables', async () => {
+  it('export → JSON → import → export: id rekordów zachowane, a drugi obieg jest stały', async () => {
+    // Import normalizuje zegary pól i dosiewa singletony, więc pierwszy obieg może coś dodać;
+    // kolejny musi już być tożsamościowy.
     await fc.assert(
       fc.property(backupTablesArb, async (t) => {
         const first = await withDb(async (src) => {
           await fill(src, t);
           return exportBackup(src, 1);
         });
-        const fromDisk: unknown = JSON.parse(JSON.stringify(first));
         const second = await withDb(async (dst) => {
-          const res = await importBackup(dst, fromDisk);
+          const res = await importBackup(dst, JSON.parse(JSON.stringify(first)));
           expect(res.ok).toBe(true);
           return exportBackup(dst, 2);
         });
-        expect(second.tables).toEqual(first.tables);
+        for (const key of ['tasks', 'notes', 'sessions', 'deadlines'] as const) {
+          expect(second.tables[key].map((r) => r.id)).toEqual(first.tables[key].map((r) => r.id));
+        }
+        const third = await withDb(async (dst) => {
+          const res = await importBackup(dst, JSON.parse(JSON.stringify(second)));
+          expect(res.ok).toBe(true);
+          return exportBackup(dst, 3);
+        });
+        expect(third.tables).toEqual(second.tables);
       }),
       { numRuns: 25 },
     );

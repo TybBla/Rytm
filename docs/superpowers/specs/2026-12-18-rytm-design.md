@@ -240,3 +240,10 @@ Struktura katalogów, nazwy plików, dokładne progi etapów rośliny, teksty ko
 - Nowe ustawienia do `SettingsSchema` w etapie 1b: `listView: 'blocks' | 'timeline'` (domyślnie `blocks` — osobne bloki są czytelniejsze m.in. dla osób z ADHD), `textScale: 'normal' | 'large' | 'xlarge'` (skaluje tokeny `--text-*`).
 - Etap rośliny podpisany „Etap 3 z 5” (nie „3/5”), z pierścieniem postępu wokół rośliny.
 - Ciemny motyw: później, wyprowadzony z jasnych tokenów.
+
+## 19. Uwagi z etapu 1b
+- **Etykiety nawigacji mają stałe 13 px** i nie skalują się z `textScale` (inaczej pięć kart nie mieści się w 360 px przy „Bardzo dużym”).
+- **Kopie zapasowe zostają w `schemaVersion` 1.** Nowe pola ustawień (`listView`, `textScale`) mają wartości domyślne w schemacie, a przy imporcie brakujące `fieldClock` są normalizowane do `updatedAt` rekordu; po imporcie `seedDefaults` dopełnia brakujące singletony.
+- **`useActiveSession`:** `undefined` = ładowanie, `null` = brak aktywnej sesji.
+- **Obsługa `versionchange` bazy Dexie** (zamknięcie połączenia przy aktualizacji z innej karty) odłożona do etapu 1d.
+- **React Router 7** — trzymamy się linii 7.x (zakres `^7.18.8`); aktualizacja major tylko świadomie.

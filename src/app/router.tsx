@@ -9,8 +9,6 @@ import { TodayScreen } from '@/screens/TodayScreen';
 import { AppLayout } from './AppLayout';
 import { ROUTES } from './routes';
 
-export { ROUTES };
-
 export const routes: RouteObject[] = [
   {
     element: <AppLayout />,

@@ -30,7 +30,9 @@ test.describe('PL', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(H1_PL[0]);
     for (const [i, label] of NAV_PL.entries()) {
       await nav(page).getByRole('link', { name: label }).click();
-      await expect(page).toHaveURL(new RegExp(`${ROUTES[i] === '/' ? '/$' : (ROUTES[i] ?? '')}$`));
+      await expect(page).toHaveURL(
+        new RegExp(`^[^?#]*${ROUTES[i] === '/' ? '/' : (ROUTES[i] ?? '')}$`),
+      );
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(H1_PL[i] ?? '');
       await expect(nav(page).getByRole('link', { name: label })).toHaveAttribute(
         'aria-current',
@@ -98,6 +100,20 @@ test.describe('EN', () => {
 
   test('smoke: etykiety po angielsku, lang=en', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    for (const label of NAV_EN) {
+      await expect(nav(page).getByRole('link', { name: label })).toBeVisible();
+    }
+  });
+});
+
+test.describe('zmiana języka', () => {
+  test.use({ locale: 'pl-PL' });
+
+  test('zmiana języka w Ustawieniach działa bez przeładowania', async ({ page }) => {
+    await page.goto('/ustawienia');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+    await page.getByRole('radio', { name: 'English' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     for (const label of NAV_EN) {
       await expect(nav(page).getByRole('link', { name: label })).toBeVisible();

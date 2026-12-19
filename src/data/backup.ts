@@ -5,6 +5,7 @@
 import type { Table } from 'dexie';
 import { z } from 'zod';
 import type { RytmDB } from './db';
+import { seedDefaults } from './repositories';
 import {
   CategorySchema,
   DeadlineSchema,
@@ -23,6 +24,15 @@ import {
 
 export const BACKUP_APP = 'rytm';
 export const BACKUP_SCHEMA_VERSION = 1;
+
+const META_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+  'fieldClock',
+  'ownerId',
+]);
 
 /** Tabela: rekordy o parami różnych id. */
 function rows<T extends RecordMeta>(schema: z.ZodType<T>) {
@@ -108,6 +118,33 @@ function classify(file: unknown): ImportError | undefined {
   return undefined;
 }
 
+/**
+ * Kopie sprzed 1b nie mają zegarów nowych pól (np. `listView`, `textScale`): dla każdego pola
+ * danych bez wpisu w `fieldClock` przyjmujemy `updatedAt` rekordu.
+ */
+function withClocks<T extends RecordMeta>(rs: T[]): T[] {
+  return rs.map((r) => {
+    const fieldClock = { ...r.fieldClock };
+    for (const k of Object.keys(r)) {
+      if (!META_KEYS.has(k) && fieldClock[k] === undefined) fieldClock[k] = r.updatedAt;
+    }
+    return { ...r, fieldClock };
+  });
+}
+
+function normaliseClocks(input: BackupTables): BackupTables {
+  return {
+    categories: withClocks(input.categories),
+    tasks: withClocks(input.tasks),
+    deadlines: withClocks(input.deadlines),
+    sessions: withClocks(input.sessions),
+    notes: withClocks(input.notes),
+    plant: withClocks(input.plant),
+    settings: withClocks(input.settings),
+    research: withClocks(input.research),
+  };
+}
+
 async function replace<T>(table: Table<T, string>, rs: T[]): Promise<void> {
   await table.clear();
   await table.bulkAdd(rs);
@@ -123,7 +160,7 @@ export async function importBackup(db: RytmDB, file: unknown): Promise<ImportRes
   if (early !== undefined) return { ok: false, error: early };
   const parsed = BackupFileSchema.safeParse(file);
   if (!parsed.success) return { ok: false, error: 'invalid-format' };
-  const t = parsed.data.tables;
+  const t = normaliseClocks(parsed.data.tables);
 
   await db.transaction('rw', [...syncedTables(db), db.outbox], async () => {
     await db.outbox.clear();
@@ -135,6 +172,9 @@ export async function importBackup(db: RytmDB, file: unknown): Promise<ImportRes
     await replace(db.plant, t.plant);
     await replace(db.settings, t.settings);
     await replace(db.research, t.research);
+    // Kopia bez rekordu ustawień/rośliny nie może zostawić bazy bez singletonów.
+    const tz = t.settings[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    await seedDefaults(db, Date.now(), tz);
   });
 
   const counts: Record<SyncedTable, number> = {
