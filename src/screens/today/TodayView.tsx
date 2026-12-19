@@ -20,6 +20,7 @@ import { NowCard } from './NowCard';
 import { OverdueRow } from './OverdueRow';
 import { useTaskActions } from './useTaskActions';
 import { TaskSheet } from './TaskSheet';
+import { WeekView } from './WeekView';
 import { TodayHeader, type TodayMode } from './TodayHeader';
 
 const DEFAULT_ESTIMATE_MIN = 25;
@@ -29,7 +30,6 @@ const DEADLINE_HORIZON_DAYS = 14;
 
 /** Nagłówek + (Dziś | Tydzień) z danymi z Dexie; „dziś” z `useClock` w strefie ustawień. */
 export function TodayView({ settings }: { settings: Settings }) {
-  const { t } = useTranslation();
   const repos = useRepos();
   const db = useDb();
   const [params, setParams] = useSearchParams();
@@ -89,7 +89,7 @@ export function TodayView({ settings }: { settings: Settings }) {
         streakDays={streakDays}
       />
       {data === undefined ? null : widok === 'tydzien' ? (
-        <EmptyState title={t('today.modeWeek')} body={t('today.emptyBody')} headingLevel={2} />
+        <WeekView today={today} />
       ) : (
         <NowSection
           tasks={data.tasks}
