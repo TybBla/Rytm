@@ -32,16 +32,16 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
 
   return (
     <header className="px-1">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div
           role="img"
           aria-label={`${t('today.growthLabel', { n: stage })}, ${streakText}`}
-          className="flex items-center gap-2"
+          className="flex min-w-0 items-center gap-2"
         >
           <PlantRing stage={stage} size="header" />
           <div className="text-xs flex flex-col">
-            <span className="font-semibold">{stageText}</span>
-            <span className="text-muted">{streakText}</span>
+            <span className="font-semibold whitespace-nowrap">{stageText}</span>
+            <span className="text-muted whitespace-nowrap">{streakText}</span>
           </div>
         </div>
         <ToggleGroup

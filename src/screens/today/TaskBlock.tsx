@@ -41,7 +41,7 @@ export function TaskBlock({ task, category, view, onToggle, onOpen }: TaskBlockP
     >
       <span
         className={cn(
-          'text-time w-14 shrink-0 font-medium tabular-nums',
+          'text-time min-w-[5.5ch] shrink-0 font-medium tabular-nums',
           task.done && 'text-muted',
         )}
       >
