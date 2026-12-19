@@ -84,13 +84,26 @@ describe('needsPersist with ticks', () => {
     expect(needsPersist(s, next)).toBe(true);
   });
 
-  it('a backward clock jump keeps the remaining time and is suspect', () => {
+  it('a backward clock jump credits perf, never raises the remaining time, is suspect', () => {
     const before = remainingMs(s, START);
     const next = applyCommand(s, { type: 'tick', now: START - 5 * MIN, perf: mark.perf + MIN });
-    expect(remainingMs(next, START - 5 * MIN)).toBe(before);
+    expect(remainingMs(next, START - 5 * MIN)).toBe(before - MIN);
     expect(next.clockSuspect).toBe(true);
     expect(next.status).toBe('running');
     expect(needsPersist(s, next)).toBe(true);
+  });
+
+  it('a jump on an already-suspect session is still persisted (epoch re-based)', () => {
+    const suspect = { ...s, clockSuspect: true };
+    const back = applyCommand(suspect, {
+      type: 'tick',
+      now: START + MIN,
+      perf: mark.perf + 3 * MIN,
+    });
+    expect(back.clockSuspect).toBe(true);
+    expect(needsPersist(suspect, back)).toBe(true);
+    const plain = applyCommand(suspect, { type: 'tick', now: START + MIN, perf: mark.perf + MIN });
+    expect(needsPersist(suspect, plain)).toBe(false);
   });
 
   it('a status change is persisted', () => {

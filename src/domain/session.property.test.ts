@@ -1,7 +1,14 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { sessionScenarioArb, type SessionScenario } from '../test/arbitraries';
-import { activeMs, applyCommand, remainingMs, startSession, type SessionState } from './session';
+import {
+  CLOCK_JUMP_TOLERANCE_MS,
+  activeMs,
+  applyCommand,
+  remainingMs,
+  startSession,
+  type SessionState,
+} from './session';
 
 interface Trace {
   states: SessionState[]; // states[0] = start, states[i+1] after commands[i]
@@ -125,6 +132,27 @@ describe('session properties (clock may move back)', () => {
           if (before.lastResumeEpoch !== null && c.now < before.lastResumeEpoch) {
             expect(states[i + 1]?.clockSuspect).toBe(true);
           }
+        });
+      }),
+    );
+  });
+
+  it('a running tick credits at least Δperf − tolerance (back-jump never loses progress)', async () => {
+    await fc.assert(
+      fc.property(sessionScenarioArb({ allowBackwards: true }), (sc) => {
+        const { states } = run(sc);
+        sc.commands.forEach((c, i) => {
+          const before = states[i];
+          const after = states[i + 1];
+          if (c.type !== 'tick' || before?.status !== 'running' || after === undefined) return;
+          if (before.lastResumePerf === null) return;
+          if (after.status === 'completed') {
+            expect(after.accumulatedActiveMs).toBe(after.plannedMs);
+            return;
+          }
+          const dPerf = c.perf - before.lastResumePerf;
+          const credited = after.accumulatedActiveMs - before.accumulatedActiveMs;
+          expect(credited).toBeGreaterThanOrEqual(Math.max(0, dPerf - CLOCK_JUMP_TOLERANCE_MS));
         });
       }),
     );

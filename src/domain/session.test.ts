@@ -3,6 +3,7 @@ import {
   activeMs,
   applyCommand,
   CLOCK_JUMP_TOLERANCE_MS,
+  clockJumped,
   MIN_COUNTED_MS,
   recoverSession,
   remainingMs,
@@ -171,7 +172,7 @@ describe('clock jumps', () => {
     expect(t.accumulatedActiveMs).toBe(10 * MIN);
   });
 
-  it('clock moved back → no accrual, remainingMs ≤ plannedMs, suspect', () => {
+  it('clock moved back → credits Δperf (monotonic), remainingMs ≤ plannedMs, suspect', () => {
     const start = 1_000_000_000;
     let s = startSession(P25, start, 0);
     s = applyCommand(s, { type: 'tick', now: start + MIN, perf: MIN });
@@ -179,11 +180,63 @@ describe('clock jumps', () => {
     const t = applyCommand(s, { type: 'tick', now: back, perf: 2 * MIN });
     expect(t.clockSuspect).toBe(true);
     expect(t.status).toBe('running');
-    expect(t.accumulatedActiveMs).toBe(MIN);
-    expect(remainingMs(t, back)).toBe(24 * MIN);
+    expect(t.accumulatedActiveMs).toBe(2 * MIN);
+    expect(remainingMs(t, back)).toBe(23 * MIN);
     expect(remainingMs(t, back)).toBeLessThanOrEqual(t.plannedMs);
     // accrual continues from the new (earlier) clock
-    expect(activeMs(t, back + MIN)).toBe(2 * MIN);
+    expect(activeMs(t, back + MIN)).toBe(3 * MIN);
+  });
+
+  it('10 min unpersisted, then clock −5 min → progress kept (10 min), remaining does not rise', () => {
+    const start = 1_000_000_000;
+    const s = startSession(P25, start, 0);
+    const before = remainingMs(s, start + 10 * MIN);
+    const t = applyCommand(s, { type: 'tick', now: start + 5 * MIN, perf: 10 * MIN });
+    expect(t.accumulatedActiveMs).toBe(10 * MIN);
+    expect(t.clockSuspect).toBe(true);
+    expect(remainingMs(t, start + 5 * MIN)).toBe(before);
+  });
+
+  it('back-jump without a local perf mark → no accrual (cannot tell how long), suspect', () => {
+    const s: SessionState = { ...startSession(P25, 10 * MIN, 0), lastResumePerf: null };
+    const t = applyCommand(s, { type: 'tick', now: 5 * MIN, perf: 99 * MIN });
+    expect(t.accumulatedActiveMs).toBe(0);
+    expect(t.clockSuspect).toBe(true);
+  });
+
+  it('back-jump crediting perf past the plan → completed at the perf moment on the new clock', () => {
+    const start = 100 * MIN;
+    const s = startSession(P25, start, 0);
+    // perf says 30 min passed, wall clock went back to start − 10 min
+    const t = applyCommand(s, { type: 'tick', now: start - 10 * MIN, perf: 30 * MIN });
+    expect(t.status).toBe('completed');
+    expect(t.accumulatedActiveMs).toBe(P25);
+    // ended 5 min before "now" (by perf), never before startedAt
+    expect(t.endedAt).toBe(start);
+    const u = applyCommand(startSession(P25, start, 0), {
+      type: 'tick',
+      now: start + 20 * MIN,
+      perf: 30 * MIN,
+    });
+    expect(u.endedAt).toBe(start + 15 * MIN);
+  });
+
+  it('forward jump keeps crediting wall time (sleep pauses perf)', () => {
+    const t = applyCommand(startSession(P25, 0, 0), { type: 'tick', now: 20 * MIN, perf: MIN });
+    expect(t.accumulatedActiveMs).toBe(20 * MIN);
+  });
+
+  it('clockJumped: only for running → running with perf marks, beyond tolerance', () => {
+    const s = startSession(P25, 0, 0);
+    const plain = applyCommand(s, { type: 'tick', now: MIN, perf: MIN });
+    expect(clockJumped(s, plain)).toBe(false);
+    const fwd = applyCommand(s, { type: 'tick', now: 10 * MIN, perf: MIN });
+    expect(clockJumped(s, fwd)).toBe(true);
+    const back = applyCommand(plain, { type: 'tick', now: 30_000, perf: 2 * MIN });
+    expect(clockJumped(plain, back)).toBe(true);
+    const paused = applyCommand(s, { type: 'pause', now: MIN, perf: MIN });
+    expect(clockJumped(s, paused)).toBe(false);
+    expect(clockJumped({ ...s, lastResumePerf: null }, plain)).toBe(false);
   });
 
   it('suspect flag is sticky', () => {
@@ -192,14 +245,14 @@ describe('clock jumps', () => {
     expect(s.clockSuspect).toBe(true);
   });
 
-  it('pause with a backwards clock accrues nothing and is suspect', () => {
+  it('pause with a backwards clock credits Δperf and is suspect', () => {
     const s = applyCommand(startSession(P25, 10 * MIN, 0), {
       type: 'pause',
       now: 5 * MIN,
       perf: MIN,
     });
     expect(s.status).toBe('paused');
-    expect(s.accumulatedActiveMs).toBe(0);
+    expect(s.accumulatedActiveMs).toBe(MIN);
     expect(s.clockSuspect).toBe(true);
   });
 });

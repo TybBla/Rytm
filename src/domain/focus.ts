@@ -6,7 +6,7 @@
 import type { Task } from '../data/schemas';
 import type { Absence, AbsenceEvent } from './distraction';
 import { ACCURATE_BAND } from './realism';
-import { MIN_COUNTED_MS, type SessionState } from './session';
+import { MIN_COUNTED_MS, clockJumped, type SessionState } from './session';
 
 export const MAX_SESSION_MIN = 180;
 export const MINI_SESSION_MIN = 10;
@@ -45,9 +45,17 @@ export function pickState(s: SessionState): SessionState {
   };
 }
 
-/** A tick that changes neither `status` nor `clockSuspect` is not written to the database. */
+/**
+ * Whether a **tick** result must be written: `status` or `clockSuspect` changed, or a clock
+ * jump was detected (`clockJumped` — the stored epoch must be re-based, also when the session
+ * is already suspect). Explicit commands are always persisted and do not use this.
+ */
 export function needsPersist(prev: SessionState, next: SessionState): boolean {
-  return prev.status !== next.status || prev.clockSuspect !== next.clockSuspect;
+  return (
+    prev.status !== next.status ||
+    prev.clockSuspect !== next.clockSuspect ||
+    clockJumped(prev, next)
+  );
 }
 
 export interface GuardState {

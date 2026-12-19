@@ -60,23 +60,27 @@ export function remainingMs(s: SessionState, now: number): number {
 }
 
 /**
- * Folds elapsed wall time of a running session into `accumulatedActiveMs` and re-bases
- * the resume marks to (`now`, `perf`). If the planned time is used up, returns the
- * session completed at the moment it actually ended. `perf === null` skips jump detection
- * (after a page reload performance.now() restarts from 0).
+ * Folds elapsed time of a running session into `accumulatedActiveMs` and re-bases the
+ * resume marks to (`now`, `perf`). If the planned time is used up, returns the session
+ * completed at the moment it actually ended. `perf === null` skips jump detection (after
+ * a page reload performance.now() restarts from 0).
+ *
+ * Credit: wall time Δnow, except when the wall clock moved back relative to the monotonic
+ * perf (Δnow < Δperf − tolerance): then Δperf is credited, so a back-jump never loses the
+ * unpersisted progress. A forward jump keeps crediting Δnow — device sleep pauses perf,
+ * and wall time is the source of truth (spec §7.1). Without perf a negative Δnow adds 0.
  */
 function settle(s: SessionState, now: number, perf: number | null): SessionState {
   if (s.lastResumeEpoch === null) return s; // only called for running sessions
   const dNow = now - s.lastResumeEpoch;
-  let suspect = s.clockSuspect;
+  let suspect = s.clockSuspect || dNow < 0;
   let add = dNow;
-  if (dNow < 0) {
-    add = 0;
-    suspect = true;
-  } else if (perf !== null && s.lastResumePerf !== null) {
+  if (perf !== null && s.lastResumePerf !== null) {
     const dPerf = perf - s.lastResumePerf;
     if (Math.abs(dNow - dPerf) > CLOCK_JUMP_TOLERANCE_MS) suspect = true;
+    if (dNow < dPerf - CLOCK_JUMP_TOLERANCE_MS) add = dPerf;
   }
+  add = Math.max(0, add);
   const left = s.plannedMs - s.accumulatedActiveMs;
   if (add >= left) {
     return {
@@ -85,7 +89,9 @@ function settle(s: SessionState, now: number, perf: number | null): SessionState
       accumulatedActiveMs: s.plannedMs,
       lastResumeEpoch: null,
       lastResumePerf: null,
-      endedAt: Math.max(s.startedAt, s.lastResumeEpoch + Math.max(0, left)),
+      // the moment the planned time ran out, on the current clock (= lastResumeEpoch + left
+      // when wall time was credited)
+      endedAt: Math.max(s.startedAt, now - (add - Math.max(0, left))),
       clockSuspect: suspect,
     };
   }
@@ -96,6 +102,27 @@ function settle(s: SessionState, now: number, perf: number | null): SessionState
     lastResumePerf: perf,
     clockSuspect: suspect,
   };
+}
+
+/**
+ * True when the step from `prev` to `next` (both running, both with perf marks) saw a clock
+ * jump: the re-based epoch moved differently from perf. Such a tick must be persisted so the
+ * stored epoch is re-based (otherwise a later reader would credit the jumped wall time).
+ */
+export function clockJumped(prev: SessionState, next: SessionState): boolean {
+  if (
+    prev.status !== 'running' ||
+    next.status !== 'running' ||
+    prev.lastResumeEpoch === null ||
+    prev.lastResumePerf === null ||
+    next.lastResumeEpoch === null ||
+    next.lastResumePerf === null
+  ) {
+    return false;
+  }
+  const dNow = next.lastResumeEpoch - prev.lastResumeEpoch;
+  const dPerf = next.lastResumePerf - prev.lastResumePerf;
+  return Math.abs(dNow - dPerf) > CLOCK_JUMP_TOLERANCE_MS;
 }
 
 function end(s: SessionState, status: 'completed' | 'abandoned', now: number): SessionState {
