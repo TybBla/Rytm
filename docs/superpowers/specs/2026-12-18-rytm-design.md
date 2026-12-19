@@ -250,8 +250,8 @@ Struktura katalogów, nazwy plików, dokładne progi etapów rośliny, teksty ko
 
 ## 20. Uwagi z etapu 1d
 - **Stan sesji** żyje wyłącznie w rekordzie Dexie, zapisywanym przy zmianie stanu; `lastResumePerf` ważny tylko w karcie, która go zapisała. Przy bardzo długich sesjach dryf zegara może fałszywie zapalić `clockSuspect`.
-- **Przejęcie sesji:** przekazanie między żywymi kartami wznawia bez pytania; pytanie „Wznów / Zakończ” tylko po zamknięciu karty, przeładowaniu lub sesji wstrzymanej. Każde przejęcie idzie przez `recoverSession`.
-- **`actualMin`** zasilają sesje ukończone i porzucone ≥ 1 min; roślina rośnie tylko po sesjach ≥ 1 min.
+- **Przejęcie sesji:** przekazanie między żywymi kartami wznawia bez pytania; pytanie „Wznów / Zakończ” tylko po zamknięciu karty, przeładowaniu lub sesji wstrzymanej. Przy przeładowaniu z drugą otwartą kartą pytanie trafia do przeładowanej karty: karta, która dopiero co dostała blokadę i jeszcze nie rozstrzygnęła pytania, oddaje ją na `claim` nowo montowanej karty (żywy właściciel `claim` ignoruje). Każde przejęcie idzie przez `recoverSession`.
+- **`actualMin`** zasilają sesje ukończone i porzucone ≥ 1 min. Na roślinę wpływają tylko sesje ≥ 1 min (krótsze nie mają żadnego efektu, także w trybie ścisłym); wzrost daje tylko sesja ukończona z czasem aktywnym ≥ 10 min (`MIN_GROWTH_SESSION_MS`), a porzucona ≥ 1 min obniża zdrowie tylko w trybie ścisłym.
 - **Plan vs fakt** porównuje `estimateMin` z łącznym `actualMin` zadania; w fazie A widać same liczby, bez zdania o współczynniku i sugestii.
 - **Rozproszenie** liczy się tylko po wyjściu z aplikacji (nie z ekranu), po karencji; pytanie „To było do nauki?” nie blokuje.
 - **Powiadomienia:** prośba o zgodę raz, po pierwszej ukończonej sesji, własnym ekranem; później tylko w Ustawieniach.

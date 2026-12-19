@@ -426,7 +426,7 @@ describe('NowCard z aktywną sesją', () => {
     expect(screen.queryByRole('link', { name: 'Start fokusu' })).toBeNull();
   });
 
-  it('inna aktywna sesja → „Start fokusu” prowadzi do /fokus', async () => {
+  it('inna aktywna sesja → „Wróć do sesji” (nie „Start fokusu”) prowadzi do /fokus', async () => {
     const task = await repos.tasks.create({ title: 'Zadanie A', done: false, source: 'user' }, T0);
     const s = await startSession(25);
     render(
@@ -441,6 +441,7 @@ describe('NowCard z aktywną sesją', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('link', { name: 'Start fokusu' })).toHaveAttribute('href', '/fokus');
+    expect(screen.getByRole('link', { name: 'Wróć do sesji' })).toHaveAttribute('href', '/fokus');
+    expect(screen.queryByRole('link', { name: 'Start fokusu' })).toBeNull();
   });
 });

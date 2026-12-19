@@ -93,6 +93,22 @@ describe('TodayView: karta Teraz', () => {
     );
   });
 
+  it('sesja trwa dla innego zadania → „Wróć do sesji” zamiast „Start fokusu”', async () => {
+    await addTask({ plannedStart: '09:30', estimateMin: 50 });
+    const other = await addTask({ title: 'Inne', plannedStart: '15:00' });
+    await createRepositories(db).sessions.start(
+      { plannedMs: 25 * 60_000, deviceId: 'dev-x', taskId: other.id },
+      NOW,
+      0,
+    );
+    renderAt('/');
+    expect(await screen.findByRole('link', { name: pl.today.backToSession })).toHaveAttribute(
+      'href',
+      '/fokus',
+    );
+    expect(screen.queryByRole('link', { name: pl.today.startFocus })).toBeNull();
+  });
+
   it('bez zadań pokazuje „Dodaj zadanie” i nie ma linku Start fokusu', async () => {
     renderAt('/');
     expect(await screen.findByRole('button', { name: pl.today.add })).toBeVisible();

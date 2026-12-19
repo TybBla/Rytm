@@ -36,7 +36,6 @@ export function NowCard({
   activeSession,
 }: NowCardProps) {
   const { t, i18n } = useTranslation();
-  const ownSession = activeSession !== null && activeSession.taskId === task.id;
   const dur = task.estimateMin === undefined ? undefined : formatMinutes(task.estimateMin, t);
   const when = timedText(task, dur);
   // Bez godziny: czas trwania dołączony do kategorii („Nauka · 50 min”).
@@ -113,7 +112,7 @@ export function NowCard({
             className="bg-on-field text-ink rounded-[18px_18px_18px_7px] flex h-14 flex-1 items-center justify-center gap-2.5 text-lg font-semibold"
           >
             <Play aria-hidden="true" className="text-field size-4 fill-current" />
-            {ownSession ? t('today.backToSession') : t('today.startFocus')}
+            {activeSession === null ? t('today.startFocus') : t('today.backToSession')}
           </Link>
           {activeSession === null && (
             <Link

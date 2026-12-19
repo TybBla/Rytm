@@ -210,6 +210,8 @@ export class FocusEngine implements FocusController {
   /** Trwająca przerwa (Ruling 25); źródłem jest storage, to kopia do tyknięć. */
   private breakEndsAt: number | null = null;
   private breakEnding = false;
+  /** Trwające trzymania blokady końca przerwy — `dispose()` je kończy. */
+  private readonly breakHolds = new Set<() => void>();
 
   constructor(repos: Repositories, deps: FocusRuntimeDeps = {}) {
     this.repos = repos;
@@ -254,6 +256,7 @@ export class FocusEngine implements FocusController {
     this.stopInterval();
     this.releaseWake();
     this.abortWait();
+    for (const end of [...this.breakHolds]) end();
     this.unsubscribeLost();
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('blur', this.onBlur);
@@ -321,6 +324,8 @@ export class FocusEngine implements FocusController {
 
   private setRole(role: FocusRole): void {
     this.role = role;
+    // nierozstrzygnięte pytanie UC 3d oddajemy nowo montowanej karcie (`claim`, I1)
+    this.c.setClaimable(role === 'deciding');
     const sessionId = role === 'none' ? null : (this.record?.id ?? null);
     setFocusView({ role, sessionId });
     this.syncEffects();
@@ -445,6 +450,10 @@ export class FocusEngine implements FocusController {
         this.record = cur;
         this.setRole('observer');
         this.startWait();
+        // Przeładowana karta przy drugiej otwartej: blokadę mogła dostać ukryta karta, która
+        // jeszcze tylko pyta „Wznów / Zakończ” — prosimy ją o oddanie (żywy właściciel ignoruje).
+        // Najpierw czekanie w kolejce (wyżej), potem prośba: oddana blokada trafia do nas.
+        this.c.claim();
       });
     } catch (err) {
       if (!this.isDisposed()) this.onError(err);
@@ -463,7 +472,9 @@ export class FocusEngine implements FocusController {
       (ok) => {
         if (this.waitCtrl === ctrl) this.waitCtrl = null;
         if (!ok || ctrl.signal.aborted || this.isDisposed()) return;
-        // blokada była wolna (właściciel zamknięty/zabity albo skończył sesję) → UC 3d
+        // Blokada była wolna (właściciel zamknięty/zabity albo skończył sesję) → UC 3d. Od razu
+        // „do oddania”: `claim` przeładowanej karty może przyjść, zanim `adopt` ustawi `deciding`.
+        if (this.roleNow() === 'observer') this.c.setClaimable(true);
         this.runSafe(() => this.adopt('free', gen));
       },
       (err: unknown) => {
@@ -797,6 +808,25 @@ export class FocusEngine implements FocusController {
       }
       const id = res.session.id;
       if (this.lost(gen) || this.roleNow() !== 'none') return id;
+      if (!ok && res.kind === 'started') {
+        // Blokadę trzyma chwilowo inna karta bez sesji (np. obserwator, któremu przyznano ją
+        // przy końcu poprzedniej sesji) — sesję zaczęła ta karta, więc ją przejmuje (M1).
+        // Przejęcie jest bezstratne, a stan i tak idzie przez `recoverSession` (`adopt`).
+        this.record = res.session;
+        try {
+          await this.c.takeOver();
+        } catch (err) {
+          if (this.lost(gen)) return id;
+          // przejęcie nieudane → jak dotąd: obserwator czekający na blokadę
+          if (!isAbortError(err)) this.onError(err);
+          this.setRole('observer');
+          this.startWait();
+          return id;
+        }
+        await this.adopt('live', gen);
+        if (this.roleNow() === 'owner') this.titleDone = false;
+        return id;
+      }
       if (!ok) {
         this.record = res.session;
         this.setRole('observer');
@@ -986,16 +1016,64 @@ export class FocusEngine implements FocusController {
         this.endBreak(endsAt);
         return;
       }
-      await this.locks.request(BREAK_LOCK, { ifAvailable: true }, async (lock) => {
-        if (lock === null) return; // inna karta kończy przerwę: bez dźwięku i bez usuwania
-        this.endBreak(endsAt);
-        await new Promise<void>((r) => {
-          setTimeout(r, this.breakLockHoldMs);
-        });
+      const locks = this.locks;
+      // Rozstrzyga się po `endBreak` (albo odmowie blokady); samo trzymanie blokady (`holdBreakLock`)
+      // trwa dalej poza kolejką, więc `check()`, ścieżka `visible` i Wake Lock nie czekają 1,5 s.
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const settle = (): void => {
+          settled = true;
+          resolve();
+        };
+        let request: Promise<unknown>;
+        try {
+          request = locks.request(BREAK_LOCK, { ifAvailable: true }, (lock) => {
+            if (lock === null) {
+              settle(); // inna karta kończy przerwę: bez dźwięku i bez usuwania
+              return undefined;
+            }
+            try {
+              this.endBreak(endsAt);
+            } finally {
+              settle();
+            }
+            return this.holdBreakLock();
+          });
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error(String(err)));
+          return;
+        }
+        request.then(
+          () => undefined,
+          (err: unknown) => {
+            if (!settled) reject(err instanceof Error ? err : new Error(String(err)));
+            else if (!this.isDisposed()) this.onError(err);
+          },
+        );
       });
     } finally {
       this.breakEnding = false;
     }
+  }
+
+  /**
+   * Zwycięzca trzyma `rytm-break-end` jeszcze `breakLockHoldMs` (zapis storage dociera do innych
+   * kart asynchronicznie). `dispose()` kończy trzymanie od razu — bez wiszącego timera i blokady.
+   */
+  private holdBreakLock(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      if (this.isDisposed()) {
+        resolve();
+        return;
+      }
+      const done = (): void => {
+        clearTimeout(timer);
+        this.breakHolds.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, this.breakLockHoldMs);
+      this.breakHolds.add(done);
+    });
   }
 
   /** Wewnątrz blokady (albo bez Web Locks): ponowny odczyt wpisu, usunięcie, efekty. */

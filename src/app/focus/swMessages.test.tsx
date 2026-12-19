@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resetFocusStore, setFocusView } from './store';
+import { resetFocusStore, setFocusView, useFocusStore } from './store';
 import { useServiceWorkerNavigate, type SwContainerLike } from './swMessages';
 
 function fakeContainer() {
@@ -27,7 +27,8 @@ function fakeContainer() {
 
 function Probe({ c }: { c: SwContainerLike }) {
   useServiceWorkerNavigate(c);
-  return <p data-testid="p">{useLocation().pathname}</p>;
+  const loc = useLocation();
+  return <p data-testid="p">{loc.pathname + loc.search}</p>;
 }
 
 afterEach(resetFocusStore);
@@ -45,7 +46,7 @@ describe('useServiceWorkerNavigate', () => {
     });
     expect(screen.getByTestId('p').textContent).toBe('/fokus');
   });
-  it('z zakończoną sesją do pokazania → bez przejścia', () => {
+  it('z zakończoną sesją do pokazania → podsumowanie tej sesji, zdarzenie skonsumowane', () => {
     const { c, emit } = fakeContainer();
     setFocusView({ ended: { id: 'a', seq: 1 } });
     render(
@@ -56,7 +57,8 @@ describe('useServiceWorkerNavigate', () => {
     act(() => {
       emit({ type: 'rytm:navigate', to: '/fokus' });
     });
-    expect(screen.getByTestId('p').textContent).toBe('/notatki');
+    expect(screen.getByTestId('p').textContent).toBe('/fokus?sesja=a');
+    expect(useFocusStore.getState().ended).toBeNull();
   });
   it('obce wiadomości ignorowane', () => {
     const { c, emit } = fakeContainer();

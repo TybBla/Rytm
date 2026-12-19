@@ -980,6 +980,119 @@ describe('FocusRuntime: koniec przerwy w wielu kartach (Web Locks)', () => {
   });
 });
 
+describe('FocusRuntime: wiele kart — claim, start przy cudzej blokadzie, przerwa bez czekania', () => {
+  const engines: FocusEngine[] = [];
+  afterEach(() => {
+    for (const e of engines.splice(0)) e.dispose();
+  });
+
+  /** Silnik „karty” bez Reacta: `onActive` wołane ręcznie (jak `useActiveSession`). */
+  function engineTab(id: string, extra: Partial<FocusRuntimeDeps> = {}) {
+    const locks = core.client();
+    const c = tab(id, locks);
+    const chime = { play: vi.fn<Chime['play']>(), unlock: vi.fn<Chime['unlock']>() };
+    const e = new FocusEngine(repos, {
+      coordinator: c,
+      perf,
+      wakeLock: null,
+      locks,
+      chime,
+      ...extra,
+    });
+    e.mount();
+    engines.push(e);
+    return { e, c, locks, chime };
+  }
+
+  it('przeładowanie właściciela przy drugiej karcie → pytanie w przeładowanej karcie (claim), ukryta oddaje', async () => {
+    const a = engineTab('A');
+    let id = '';
+    await act(async () => {
+      id = await a.e.start({ plannedMin: 25 });
+    });
+    expect(core.holder(LOCK_NAME)).toBe(a.locks);
+    const b = engineTab('B');
+    b.e.onActive(await rec(id));
+    await until(() => core.queueLength(LOCK_NAME) === 1, 'B czeka w kolejce');
+
+    // przeładowanie A: strona znika, przeglądarka oddaje blokadę → FIFO daje ją B
+    a.e.dispose();
+    a.c.close();
+    core.crash(a.locks);
+    await until(() => core.holder(LOCK_NAME) === b.locks, 'B dostała blokadę');
+    await until(() => store().role === 'deciding', 'B pyta (w tle)');
+
+    // przeładowana A montuje się na nowo: blokada zajęta → observer + claim → B oddaje
+    const a2 = engineTab('A2');
+    a2.e.onActive(await rec(id));
+    await until(() => core.holder(LOCK_NAME) === a2.locks, 'A2 dostała blokadę');
+    await until(() => store().role === 'deciding', 'A2 pyta');
+    await until(() => core.queueLength(LOCK_NAME) === 1, 'B znów czeka jako obserwator');
+
+    vi.setSystemTime(T0 + 2 * MIN);
+    await act(() => b.e.resolveRecovery('resume')); // B nie pyta już — no-op
+    expect((await rec(id)).lastResumeEpoch).toBe(T0);
+    await act(() => a2.e.resolveRecovery('resume'));
+    await until(() => store().role === 'owner', 'A2 owner');
+    const r = await rec(id);
+    expect(r.status).toBe('running');
+    expect(r.lastResumeEpoch).toBe(T0 + 2 * MIN); // przebazowane przez recoverSession
+    expect(r.accumulatedActiveMs).toBe(2 * MIN);
+  });
+
+  it('nowa karta obok żywego właściciela → claim ignorowany, zostaje obserwatorem', async () => {
+    const a = engineTab('A');
+    let id = '';
+    await act(async () => {
+      id = await a.e.start({ plannedMin: 25 });
+    });
+    const lost = vi.fn();
+    a.c.onLost(lost);
+    const b = engineTab('B');
+    b.e.onActive(await rec(id));
+    await until(() => core.queueLength(LOCK_NAME) === 1, 'B czeka w kolejce');
+    await flush(10);
+    expect(core.holder(LOCK_NAME)).toBe(a.locks);
+    expect(lost).not.toHaveBeenCalled();
+    expect(store().role).toBe('observer');
+  });
+
+  it('start przy blokadzie chwilowo trzymanej przez kartę bez sesji → ta karta właścicielem (M1)', async () => {
+    const otherLocks = core.client();
+    const other = tab('OTHER', otherLocks);
+    const otherLost = vi.fn();
+    other.onLost(otherLost);
+    expect(await other.tryAcquire()).toBe(true);
+    const me = engineTab('ME');
+    let id = '';
+    await act(async () => {
+      id = await me.e.start({ plannedMin: 25 });
+    });
+    await until(() => store().role === 'owner', 'owner');
+    expect(core.holder(LOCK_NAME)).toBe(me.locks);
+    expect(otherLost).toHaveBeenCalledTimes(1);
+    expect(store().sessionId).toBe(id);
+    expect((await rec(id)).status).toBe('running');
+  });
+
+  it('koniec przerwy nie wstrzymuje kolejki na czas trzymania blokady; dispose ją zwalnia (M5)', async () => {
+    const me = engineTab('ME', { breakLockHoldMs: 60_000 });
+    me.e.startBreak(5);
+    act(() => {
+      vi.advanceTimersByTime(5 * MIN + 1000);
+    });
+    await until(() => me.chime.play.mock.calls.length === 1, 'dźwięk końca przerwy');
+    expect(core.holder('rytm-break-end')).toBe(me.locks); // trzymanie trwa w tle
+    let id = '';
+    await act(async () => {
+      id = await me.e.start({ plannedMin: 25 }); // kolejka nie czeka 60 s
+    });
+    expect((await rec(id)).status).toBe('running');
+    me.e.dispose();
+    await until(() => core.holder('rytm-break-end') === null, 'blokada przerwy zwolniona');
+  });
+});
+
 describe('FocusRuntime: sprzątanie', () => {
   it('unmount → brak timerów, tytuł pierwotny, blokada zwolniona', async () => {
     const { actions } = await mount();

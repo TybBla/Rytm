@@ -1,12 +1,13 @@
 /**
  * Wiadomość z `notify-sw.js` (`rytm:navigate`): kliknięcie powiadomienia, gdy okno jest
- * poza /fokus. Nawigacja w SPA (bez przeładowania); pomijana, gdy jest zakończona sesja
- * do pokazania (`ended`) — wtedy ekran sam przechodzi na podsumowanie.
+ * poza /fokus. Nawigacja w SPA (bez przeładowania): gdy ta karta widziała koniec sesji
+ * (`ended`), od razu na jej podsumowanie (`ackEnded` — `FocusScreen` nie przekieruje drugi
+ * raz), inaczej na /fokus.
  */
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { ROUTES } from '@/app/routes';
-import { useFocusStore } from './store';
+import { ROUTES, focusSummaryHref } from '@/app/routes';
+import { useFocusActions, useFocusStore } from './store';
 
 export interface SwContainerLike {
   addEventListener(type: 'message', l: (e: Event) => void): void;
@@ -27,6 +28,7 @@ export function isNavigateMessage(data: unknown): boolean {
 export function useServiceWorkerNavigate(container?: SwContainerLike | null): void {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const actions = useFocusActions();
   useEffect(() => {
     const c =
       container !== undefined
@@ -37,12 +39,17 @@ export function useServiceWorkerNavigate(container?: SwContainerLike | null): vo
     if (c === null) return;
     const onMessage = (e: Event): void => {
       if (!(e instanceof MessageEvent) || !isNavigateMessage(e.data)) return;
-      if (useFocusStore.getState().ended !== null) return;
+      const { ended } = useFocusStore.getState();
+      if (ended !== null) {
+        void navigate(focusSummaryHref(ended.id));
+        actions.ackEnded(ended.seq);
+        return;
+      }
       if (pathname !== ROUTES.focus) void navigate(ROUTES.focus);
     };
     c.addEventListener('message', onMessage);
     return () => {
       c.removeEventListener('message', onMessage);
     };
-  }, [container, navigate, pathname]);
+  }, [container, navigate, pathname, actions]);
 }

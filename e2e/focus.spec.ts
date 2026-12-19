@@ -230,6 +230,35 @@ test('dwie karty: obserwator, przejęcie i jedno zakończenie', async ({ page, c
   expect(task?.actualMin).toBe(10);
 });
 
+test('przeładowanie karty sesji przy drugiej otwartej: pytanie w przeładowanej, druga obserwuje', async ({
+  page,
+  context,
+}) => {
+  await startBare(page);
+  const hasLocks = await page.evaluate(() => 'locks' in navigator);
+  test.skip(!hasLocks, 'Brak navigator.locks w tej przeglądarce');
+  await expect(page.getByRole('button', { name: 'Pauza' })).toBeVisible();
+
+  const second = await context.newPage();
+  await second.goto('/fokus');
+  await pump(second, second.getByText('Sesja trwa w innej karcie'));
+  await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
+  await context.clock.runFor('05:00');
+
+  // przeładowanie: blokadę dostaje na chwilę druga karta (kolejka), ale oddaje ją na `claim`
+  await page.reload();
+  await pump(page, page.getByRole('button', { name: 'Wznów' }));
+  await expect(page.getByText('Sesja nadal trwa. Wznowić?')).toBeVisible();
+  await pump(second, second.getByText('Sesja trwa w innej karcie'));
+  await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
+  await expect(second.getByRole('button', { name: 'Wznów' })).toBeHidden();
+
+  await page.getByRole('button', { name: 'Wznów' }).click();
+  await expect(page.getByRole('button', { name: 'Pauza' })).toBeVisible();
+  await expect(timer(page)).toHaveText('20:00');
+  await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
+});
+
 test('sesja krótsza niż minuta: łagodny komunikat, bez prośby o powiadomienia', async ({
   page,
   context,

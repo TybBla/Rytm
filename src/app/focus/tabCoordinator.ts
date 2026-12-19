@@ -7,7 +7,11 @@
  * - właściciel słyszy `takeover` od innej karty → woła `onLost`, zwalnia blokadę,
  *   odpowiada `released { to }`; blokadę dostaje czekający (`'handoff'`);
  * - brak blokady po `TAKEOVER_TIMEOUT_MS` (właściciel zamrożony/odrzucony) → `steal: true`
- *   (`'stolen'`); stary właściciel dostaje `AbortError` w swoim `request` → `onLost`.
+ *   (`'stolen'`); stary właściciel dostaje `AbortError` w swoim `request` → `onLost`;
+ * - nowo montowana karta, która nie dostała blokady → `claim { from }` (czeka już w kolejce
+ *   przez `waitForOwnership`); odpowiada tylko właściciel oznaczony `setClaimable(true)`
+ *   (dostał blokadę, ale osoba jeszcze nie rozstrzygnęła pytania UC 3d) — oddaje jak przy
+ *   `takeover`. Przeładowana karta przy drugiej otwartej dostaje więc pytanie z powrotem.
  *
  * Degradacja (Ruling 5): bez `navigator.locks` karta zawsze jest właścicielem, a przejęcie
  * tylko ogłaszane kanałem (`handoff` po `released`, inaczej `stolen` po czasie); bez
@@ -27,6 +31,7 @@ export const TAKEOVER_TIMEOUT_MS = 3000;
 export const FocusMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('takeover'), from: z.string() }),
   z.object({ type: z.literal('released'), to: z.string() }),
+  z.object({ type: z.literal('claim'), from: z.string() }),
 ]);
 export type FocusMessage = z.infer<typeof FocusMessageSchema>;
 
@@ -72,6 +77,17 @@ export interface TabCoordinator {
    * zamknięta/awaria, Ruling 3). Gdy sesja się skończy, przerywa czekanie `signal`.
    */
   waitForOwnership(signal: AbortSignal): Promise<boolean>;
+  /**
+   * Prośba nowo montowanej karty (po nieudanym `tryAcquire`, przy czekającym już
+   * `waitForOwnership`): właściciel z `setClaimable(true)` oddaje blokadę (`onLost`,
+   * `released`), inni ignorują. Bez kanału albo po `close()` — nic.
+   */
+  claim(): void;
+  /**
+   * `true` = ta karta trzyma blokadę „tymczasowo” (pytanie UC 3d nierozstrzygnięte) i odda ją
+   * na `claim` innej karty. Domyślnie `false`; nie wpływa na `takeover`.
+   */
+  setClaimable(claimable: boolean): void;
   /** Dobrowolne oddanie blokady (koniec sesji); bez `onLost`. Bez blokady — nic. */
   release(): void;
   /**
@@ -137,6 +153,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   let virtualOwner = false;
   let acquiring: Promise<boolean> | null = null;
   let pending: PendingTakeover | null = null;
+  let claimable = false;
 
   let channel: BroadcastChannel | null = null;
   if (deps.openChannel !== undefined) {
@@ -217,6 +234,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   const yieldTo = (to: string): void => {
     const h = hold;
     hold = null;
+    claimable = false;
     virtualOwner = false;
     notifyLost();
     h?.release();
@@ -230,6 +248,9 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
     const msg = parsed.data;
     if (msg.type === 'takeover') {
       if (msg.from === tabId || !isOwner()) return;
+      yieldTo(msg.from);
+    } else if (msg.type === 'claim') {
+      if (msg.from === tabId || !isOwner() || !claimable) return;
       yieldTo(msg.from);
     } else if (msg.to === tabId) {
       pending?.onReleased();
@@ -370,6 +391,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   const release = (): void => {
     const h = hold;
     hold = null;
+    claimable = false;
     virtualOwner = false;
     h?.release();
   };
@@ -380,6 +402,12 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
     usesLocks: locks !== undefined,
     tryAcquire,
     takeOver,
+    claim() {
+      if (!closed) post({ type: 'claim', from: tabId });
+    },
+    setClaimable(v) {
+      claimable = v;
+    },
     waitForOwnership,
     release,
     onLost(cb) {

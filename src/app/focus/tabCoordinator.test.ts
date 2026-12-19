@@ -51,8 +51,9 @@ function tab(tabId: string, opts: TabOpts = {}) {
 }
 
 describe('FocusMessageSchema', () => {
-  it('przyjmuje tylko takeover/released', () => {
+  it('przyjmuje tylko takeover/released/claim', () => {
     expect(FocusMessageSchema.safeParse({ type: 'takeover', from: 'a' }).success).toBe(true);
+    expect(FocusMessageSchema.safeParse({ type: 'claim', from: 'a' }).success).toBe(true);
     expect(FocusMessageSchema.safeParse({ type: 'released', to: 'a' }).success).toBe(true);
     expect(FocusMessageSchema.safeParse({ type: 'xyz' }).success).toBe(false);
     expect(FocusMessageSchema.safeParse('tekst').success).toBe(false);
@@ -289,6 +290,45 @@ describe('createTabCoordinator', () => {
       const c = tab('C');
       expect(await c.coordinator.takeOver()).toBe('handoff');
       expect(b.lost).toHaveBeenCalledTimes(1);
+    });
+
+    it('claim: właściciel „do oddania” (setClaimable) oddaje czekającej karcie; potem już nie', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      a.coordinator.setClaimable(true);
+      const p = b.coordinator.waitForOwnership(new AbortController().signal);
+      await flush();
+      b.coordinator.claim();
+      expect(await p).toBe(true);
+      expect(a.lost).toHaveBeenCalledTimes(1);
+      expect(core.holder(LOCK_NAME)).toBe(b.locks);
+      // A po oddaniu nie jest „do oddania”: jego claim (np. po ponownym montażu) B ignoruje
+      const q = a.coordinator.waitForOwnership(new AbortController().signal);
+      await flush();
+      a.coordinator.claim();
+      await flush();
+      expect(core.holder(LOCK_NAME)).toBe(b.locks);
+      expect(b.lost).not.toHaveBeenCalled();
+      b.coordinator.release();
+      expect(await q).toBe(true);
+    });
+
+    it('claim: zwykły właściciel (bez setClaimable / po setClaimable(false)) ignoruje', async () => {
+      const a = tab('A');
+      const b = tab('B');
+      await a.coordinator.tryAcquire();
+      a.coordinator.setClaimable(true);
+      a.coordinator.setClaimable(false);
+      void b.coordinator.waitForOwnership(new AbortController().signal);
+      await flush();
+      b.coordinator.claim();
+      await flush();
+      expect(a.lost).not.toHaveBeenCalled();
+      expect(core.holder(LOCK_NAME)).toBe(a.locks);
+      // takeover nadal działa niezależnie od flagi
+      expect(await b.coordinator.takeOver()).toBe('handoff');
+      expect(a.lost).toHaveBeenCalledTimes(1);
     });
 
     it('właściciel zamyka kartę → obserwator dostaje blokadę', async () => {

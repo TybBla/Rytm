@@ -11,7 +11,7 @@ import { resetFocusStore } from '@/app/focus/store';
 import { createTabCoordinator } from '@/app/focus/tabCoordinator';
 import { createDb, type RytmDB } from '@/data/db';
 import { createRepositories, seedDefaults, type Repositories } from '@/data/repositories';
-import { SETTINGS_ID, type FocusSession } from '@/data/schemas';
+import { DayKeySchema, SETTINGS_ID, type FocusSession } from '@/data/schemas';
 import { pickState } from '@/domain/focus';
 import { applyCommand } from '@/domain/session';
 import { FocusScreen } from '@/screens/FocusScreen';
@@ -318,6 +318,63 @@ describe('Przerwa (Ruling 25)', () => {
     expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument();
     expect(localStorage.getItem(BREAK_KEY)).toBeNull();
     expect(chime.play).not.toHaveBeenCalled();
+    coordinator.close();
+  });
+
+  it('„Start kolejnej sesji” → ustawienie z zadaniem ostatniej sesji zaznaczonym, fokus na Start', async () => {
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    const coordinator = createTabCoordinator({
+      locks: new FakeLockCore().client(),
+      openChannel: new ChannelBus().open,
+      tabId: 'ME',
+      setTimeout,
+    });
+    const task = await repos.tasks.create(
+      {
+        title: 'Zadanie B',
+        done: false,
+        source: 'user',
+        plannedFor: DayKeySchema.parse('2026-12-19'),
+      },
+      T0 - MIN,
+    );
+    const s = await endedSession(25, { taskId: task.id });
+    renderSummary(s.id, { coordinator, wakeLock: null, perf: () => 0 });
+    await user.click(await screen.findByRole('button', { name: 'Przerwa 5 min' }));
+    await user.click(await screen.findByRole('button', { name: 'Start kolejnej sesji' }));
+    expect(await screen.findByRole('radio', { name: /Zadanie B/ })).toBeChecked();
+    await waitFor(async () => {
+      expect(await screen.findByRole('button', { name: 'Start' })).toHaveFocus();
+    });
+    expect(localStorage.getItem(BREAK_KEY)).toBeNull();
+    coordinator.close();
+  });
+
+  it('„Start kolejnej sesji”, zadanie już zrobione → zwykłe ustawienie bez zadania', async () => {
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    const coordinator = createTabCoordinator({
+      locks: new FakeLockCore().client(),
+      openChannel: new ChannelBus().open,
+      tabId: 'ME',
+      setTimeout,
+    });
+    const task = await repos.tasks.create(
+      {
+        title: 'Zadanie B',
+        done: false,
+        source: 'user',
+        plannedFor: DayKeySchema.parse('2026-12-19'),
+      },
+      T0 - MIN,
+    );
+    const s = await endedSession(25, { taskId: task.id });
+    await repos.tasks.update(task.id, { done: true, doneAt: T0 }, T0);
+    renderSummary(s.id, { coordinator, wakeLock: null, perf: () => 0 });
+    await user.click(await screen.findByRole('button', { name: 'Przerwa 5 min' }));
+    await user.click(await screen.findByRole('button', { name: 'Start kolejnej sesji' }));
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Zadanie B/ })).toBeNull();
+    expect(localStorage.getItem(BREAK_KEY)).toBeNull();
     coordinator.close();
   });
 });

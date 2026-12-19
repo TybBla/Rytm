@@ -9,5 +9,6 @@
 
 ### Android (Chrome)
 - [ ] Start krótkiej sesji, zablokowanie ekranu: na koniec przychodzi jedno powiadomienie i dźwięk; nic w trakcie sesji.
-- [ ] Kliknięcie powiadomienia otwiera Rytm na `/fokus`.
+- [ ] Kliknięcie powiadomienia otwiera Rytm na `/fokus`; gdy okno było na innym ekranie, od razu na podsumowaniu tej sesji.
+- [ ] Desktop, dwie karty Rytmu, sesja w jednej: przeładowanie karty sesji → pytanie „Wznów / Zakończ” w przeładowanej karcie, druga pokazuje „Sesja trwa w innej karcie”.
 - [ ] Odmowa zgody: aplikacja działa dalej, bez komunikatu błędu; dźwięk i widok sesji bez zmian.
