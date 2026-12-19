@@ -172,6 +172,7 @@ export const en: Translation = {
     accurate: 'Your estimates are accurate',
     save: 'Save',
     saved: 'Saved',
+    saveError: 'Could not save the task. Please try again.',
     close: 'Close',
     delete: 'Delete',
   },

@@ -169,6 +169,7 @@ export const pl = {
     accurate: 'Twoje szacunki są trafne',
     save: 'Zapisz',
     saved: 'Zapisano',
+    saveError: 'Nie udało się zapisać zadania. Spróbuj ponownie.',
     close: 'Zamknij',
     delete: 'Usuń',
   },

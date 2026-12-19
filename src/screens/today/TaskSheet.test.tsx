@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
 import { Toaster } from '@/components/ui/sonner';
@@ -269,5 +270,137 @@ describe('TaskSheet: edycja', () => {
       expect((await db.tasks.get(task.id))?.deletedAt).toBeDefined();
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+function Harness({ task }: { task: Task }) {
+  const [state, setState] = useState<{ open: boolean; task?: Task }>({ open: false });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setState({ open: true, task });
+        }}
+      >
+        opener-edit
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setState({ open: true });
+        }}
+      >
+        opener-add
+      </button>
+      <TaskSheet
+        open={state.open}
+        onOpenChange={(open) => {
+          setState((x) => ({ ...x, open }));
+        }}
+        defaultDay={TODAY}
+        {...(state.task === undefined ? {} : { task: state.task })}
+      />
+    </>
+  );
+}
+
+describe('TaskSheet: fokus, podwójny zapis, drobne', () => {
+  it('Escape oddaje fokus elementowi otwierającemu', async () => {
+    const task = await createRepositories(db).tasks.create(
+      { title: 'Zadanie B', plannedFor: TODAY, actualMin: 0, done: false, source: 'user' },
+      NOW,
+    );
+    const user = userEvent.setup();
+    render(
+      <DataProvider db={db}>
+        <Harness task={task} />
+      </DataProvider>,
+    );
+    const opener = await screen.findByRole('button', { name: 'opener-add' });
+    await user.click(opener);
+    expect(await screen.findByLabelText(pl.taskSheet.title)).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(opener).toHaveFocus();
+    });
+  });
+
+  it('dodawanie po edycji otwiera pusty formularz', async () => {
+    const task = await createRepositories(db).tasks.create(
+      { title: 'Zadanie B', plannedFor: TODAY, actualMin: 0, done: false, source: 'user' },
+      NOW,
+    );
+    const user = userEvent.setup();
+    render(
+      <DataProvider db={db}>
+        <Harness task={task} />
+      </DataProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'opener-edit' }));
+    expect(await screen.findByLabelText(pl.taskSheet.title)).toHaveValue('Zadanie B');
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: 'opener-add' }));
+    expect(await screen.findByLabelText(pl.taskSheet.title)).toHaveValue('');
+  });
+
+  it('podwójne wysłanie w jednym ticku tworzy jedno zadanie', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await waitFor(() => {
+      expect(saveBtn()).toBeEnabled();
+    });
+    const form = saveBtn().closest('form');
+    if (form === null) throw new Error('brak formularza');
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await liveTasks()).toHaveLength(1);
+  });
+
+  it('przyjęcie, potem zmiana czasu → rejected', async () => {
+    await seedHistory(3);
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: '45 min' }));
+    await user.click(await screen.findByRole('button', { name: pl.taskSheet.accept }));
+    await user.click(screen.getByRole('radio', { name: '60 min' }));
+    await user.click(saveBtn());
+    await waitFor(async () => {
+      expect(await liveTasks()).toHaveLength(1);
+    });
+    const [rec] = await liveTasks();
+    expect(rec).toMatchObject({ estimateMin: 60, suggestionDecision: 'rejected' });
+  });
+
+  it('Własny puste lub 0: Zapisz wyłączony i widać podpowiedź', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.type(await screen.findByLabelText(pl.taskSheet.title), 'Zadanie A');
+    await user.click(screen.getByRole('radio', { name: pl.taskSheet.custom }));
+    expect(saveBtn()).toBeDisabled();
+    expect(screen.getByText(pl.taskSheet.customRange)).toBeVisible();
+    await user.type(screen.getByLabelText(pl.taskSheet.custom), '0');
+    expect(saveBtn()).toBeDisabled();
+    expect(screen.getByLabelText(pl.taskSheet.custom)).toHaveAccessibleDescription(
+      pl.taskSheet.customRange,
+    );
+  });
+
+  it('„Bez kategorii” to chip zaznaczony domyślnie', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    const none = await screen.findByRole('radio', { name: pl.taskSheet.noCategory });
+    expect(none).toBeChecked();
+    await user.click(await screen.findByRole('radio', { name: pl.categories.study }));
+    expect(none).not.toBeChecked();
   });
 });

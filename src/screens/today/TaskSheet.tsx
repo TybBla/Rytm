@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -30,12 +30,14 @@ import {
 import { addDays, type DayKey } from '@/domain/day';
 import { buildEstimateFields, suggestionHidden } from '@/domain/estimate';
 import { suggestEstimate, type CompletedEstimate } from '@/domain/realism';
-import { cn } from '@/lib/utils';
 import { categoryName } from './categoryName';
 
 const HISTORY_LIMIT = 10_000;
 const PRESETS = ['15', '25', '45', '60'] as const;
 const CUSTOM = 'custom';
+/** Chwila zapisu (wywoływana tylko w obsłudze zdarzeń). */
+const wallNow = (): number => Date.now();
+const NO_CATEGORY = 'none'; // Radix traktuje '' jako brak wartości
 const TITLE_MAX = 200;
 const MIN_RANGE = z.number().int().min(1).max(600);
 
@@ -51,6 +53,8 @@ export interface TaskSheetProps {
 export function TaskSheet({ open, onOpenChange, task, defaultDay }: TaskSheetProps) {
   const { t } = useTranslation();
   const settings = useSettings();
+  const titleRef = useRef<HTMLInputElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {settings !== undefined && (
@@ -58,12 +62,25 @@ export function TaskSheet({ open, onOpenChange, task, defaultDay }: TaskSheetPro
           closeLabel={t('taskSheet.close')}
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
-            // fokus ustawia `autoFocus` na polu tytułu
             e.preventDefault();
+            // bez `Dialog.Trigger` Radix nie wie, komu oddać fokus — zapamiętujemy otwierający element
+            const a = document.activeElement;
+            openerRef.current = a instanceof HTMLElement ? a : null;
+            titleRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            const opener = openerRef.current;
+            openerRef.current = null;
+            // Gdy otwierającego już nie ma (np. przycisk pustego stanu po dodaniu zadania),
+            // fokus trafia na nagłówek dnia.
+            if (opener?.isConnected === true) opener.focus();
+            else document.querySelector<HTMLElement>('[data-focus-fallback]')?.focus();
           }}
         >
           <TaskForm
             key={task?.id ?? 'new'}
+            titleRef={titleRef}
             settings={settings}
             task={task}
             defaultDay={defaultDay}
@@ -99,13 +116,14 @@ function toCompleted(history: Task[]): CompletedEstimate[] {
 }
 
 interface FormProps {
+  titleRef: RefObject<HTMLInputElement | null>;
   settings: Settings;
   task: Task | undefined;
   defaultDay: DayKey;
   onClose: () => void;
 }
 
-function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
+function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) {
   const { t, i18n } = useTranslation();
   const repos = useRepos();
   const { today, nowMs } = useClock(settings.timeZone);
@@ -134,7 +152,7 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
   const [firstStep, setFirstStep] = useState(task?.firstStep ?? '');
   const [accepted, setAccepted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const busy = useRef(false);
 
   const trimmed = title.trim();
   const customParsed = MIN_RANGE.safeParse(
@@ -157,7 +175,7 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
     !customInvalid &&
     timeValid &&
     dayValid &&
-    !busy;
+    data !== undefined;
 
   // Edycja zadania z pierwszym szacunkiem zachowuje sugestię i decyzję (PB2) — nie pokazujemy jej ponownie.
   const existing =
@@ -180,8 +198,8 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
   const visible = existing === undefined ? suggestion : undefined;
 
   const save = async (): Promise<void> => {
-    if (!canSave) return;
-    setBusy(true);
+    if (!canSave || busy.current) return;
+    busy.current = true;
     try {
       const fields = buildEstimateFields({
         ownMin,
@@ -208,7 +226,7 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
             ...(base.firstStep === undefined ? {} : { firstStep: base.firstStep }),
             ...fields,
           },
-          Date.now(),
+          wallNow(),
         );
       } else {
         await repos.tasks.update(
@@ -220,13 +238,15 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
             suggestedMin: fields.suggestedMin,
             suggestionDecision: fields.suggestionDecision,
           },
-          Date.now(),
+          wallNow(),
         );
       }
       toast(t('taskSheet.saved'));
       onClose();
+    } catch {
+      toast.error(t('taskSheet.saveError'));
     } finally {
-      setBusy(false);
+      busy.current = false;
     }
   };
 
@@ -254,7 +274,7 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
           <Label htmlFor="ts-title">{t('taskSheet.title')}</Label>
           <Input
             id="ts-title"
-            autoFocus
+            ref={titleRef}
             value={title}
             maxLength={TITLE_MAX}
             placeholder={t('taskSheet.titlePlaceholder')}
@@ -271,6 +291,7 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
             aria-labelledby="ts-dur"
             value={durKey}
             onValueChange={(v) => {
+              if (v === '' && existing !== undefined) return; // edycja: szacunku nie czyścimy
               setDurKey(v);
               setAccepted(false);
             }}
@@ -295,14 +316,15 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
                 step={1}
                 aria-label={t('taskSheet.custom')}
                 aria-invalid={customInvalid}
+                aria-describedby={customInvalid ? 'ts-custom-hint' : undefined}
                 value={customText}
                 onChange={(e) => {
                   setCustomText(e.target.value);
                   setAccepted(false);
                 }}
               />
-              {customInvalid && customText !== '' && (
-                <p role="alert" className="text-xs text-clay-text">
+              {customInvalid && (
+                <p id="ts-custom-hint" role="alert" className="text-xs text-clay-text">
                   {t('taskSheet.customRange')}
                 </p>
               )}
@@ -407,22 +429,22 @@ function TaskForm({ settings, task, defaultDay, onClose }: FormProps) {
           <ToggleGroup
             type="single"
             aria-labelledby="ts-cat"
-            value={categoryId ?? ''}
+            value={categoryId ?? NO_CATEGORY}
             onValueChange={(v) => {
-              setCategoryId(v === '' ? undefined : v);
+              setCategoryId(v === '' || v === NO_CATEGORY ? undefined : v);
               setAccepted(false);
             }}
             className="flex-wrap gap-2"
           >
+            <ToggleGroupItem value={NO_CATEGORY} className={chip}>
+              {t('taskSheet.noCategory')}
+            </ToggleGroupItem>
             {categories.map((c) => (
               <ToggleGroupItem key={c.id} value={c.id} className={chip}>
                 {categoryName(c, t)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <p className={cn('text-xs text-muted', categoryId !== undefined && 'sr-only')}>
-            {t('taskSheet.noCategory')}
-          </p>
         </div>
 
         <div className="flex flex-col gap-2">

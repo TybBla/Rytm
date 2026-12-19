@@ -61,7 +61,13 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <h1 className="font-display text-h1 text-ink mt-1">{formatDayHeader(day, lang)}</h1>
+      <h1
+        tabIndex={-1}
+        data-focus-fallback
+        className="font-display text-h1 text-ink mt-1 outline-none"
+      >
+        {formatDayHeader(day, lang)}
+      </h1>
     </header>
   );
 }
