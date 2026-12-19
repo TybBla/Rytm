@@ -480,12 +480,62 @@ describe('buildResearchExport', () => {
     );
   });
 
-  it('notatki: tylko liczniki z nieusuniętych', () => {
+  it('notatki: tylko liczniki z nieusuniętych (linki tylko do żywych celów)', () => {
     expect(build().notes).toEqual({
       count: 2,
       by_status: { seedling: 1, shrub: 0, tree: 1 },
-      links: 3,
+      links: 2,
     });
+  });
+
+  it('notatki: links liczy pary żywa → żywa ≠ ona sama, bez tytułów i treści', () => {
+    const body = (s: string): Note['doc'] => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: s }] }],
+    });
+    const base: { status: Note['status'] } = { status: 'seedling' };
+    const exp = buildResearchExport({
+      code: CODE,
+      enrolledAt: ENROLL,
+      timeZone: TZ,
+      appVersion: '0.1.0',
+      tasks: [],
+      sessions: [],
+      notes: [
+        {
+          ...meta('note-a', ENROLL),
+          ...base,
+          title: 'Notatka A',
+          doc: body('Treść A'),
+          linkedNoteIds: ['note-b', 'note-x', 'note-a', 'note-b'],
+        },
+        {
+          ...meta('note-b', ENROLL),
+          ...base,
+          title: 'Notatka B',
+          doc: body('Treść B'),
+          linkedNoteIds: ['note-a'],
+        },
+        {
+          ...meta('note-x', ENROLL),
+          ...base,
+          deletedAt: ENROLL,
+          title: 'Notatka X',
+          doc: body('Treść X'),
+          linkedNoteIds: ['note-a'],
+        },
+      ],
+      categories: [],
+    });
+    expect(exp.notes).toEqual({
+      count: 2,
+      by_status: { seedling: 2, shrub: 0, tree: 0 },
+      links: 2,
+    });
+    const json = JSON.stringify(exp);
+    for (const s of ['Notatka A', 'Notatka B', 'Notatka X', 'Treść', 'note-']) {
+      expect(json).not.toContain(s);
+    }
   });
 
   it('odrzuca niepoprawny kod badania', () => {

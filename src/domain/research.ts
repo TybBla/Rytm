@@ -10,6 +10,7 @@ import { TZDate } from '@date-fns/tz';
 import { z } from 'zod';
 import type { Category, FocusSession, Note, Task } from '../data/schemas';
 import { toDayKey, type DayKey } from './day';
+import { liveLinkTargets } from './noteSearch';
 import { MIN_COUNTED_MS } from './session';
 
 export const RESEARCH_SCHEMA_VERSION = 1;
@@ -253,10 +254,12 @@ export function buildResearchExport(input: ResearchExportInput): ResearchExport 
 
   const liveNotes = input.notes.filter((n) => n.deletedAt === undefined);
   const byStatus = { seedling: 0, shrub: 0, tree: 0 };
+  // Ruling 29 (1e): pary żywa notatka → żywy cel ≠ ona sama; martwe linki się nie liczą.
+  const liveIds = new Set(liveNotes.map((n) => n.id));
   let links = 0;
   for (const n of liveNotes) {
     byStatus[n.status]++;
-    links += n.linkedNoteIds.length;
+    links += liveLinkTargets(n, liveIds).size;
   }
 
   return ResearchExportSchema.parse({

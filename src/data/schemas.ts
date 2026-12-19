@@ -145,6 +145,7 @@ export type FocusSession = z.infer<typeof FocusSessionSchema>;
 // ---------- Notatka ----------
 
 export const NoteStatusSchema = z.enum(['seedling', 'shrub', 'tree']);
+export type NoteStatus = z.infer<typeof NoteStatusSchema>;
 
 /** Dokument TipTap — tu tylko korzeń; pełny schemat w etapie 1e. */
 export const NoteDocSchema = z.looseObject({
