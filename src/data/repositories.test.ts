@@ -191,6 +191,56 @@ describe('zapytania', () => {
     expect(ids).toEqual([early.id, late.id, noTime.id]);
   });
 
+  it('tasks.overdue: tylko niezrobione, nieusunięte, sprzed dnia', async () => {
+    const a = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-17') }), T0);
+    await repo.tasks.create(taskInput({ plannedFor: day('2026-12-18'), done: true }), T0);
+    await repo.tasks.create(taskInput({ plannedFor: day('2026-12-19') }), T0);
+    const gone = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-16') }), T0);
+    await repo.tasks.remove(gone.id, T0 + 1);
+    await repo.tasks.create(unplanned(), T0);
+    expect((await repo.tasks.overdue(day('2026-12-19'))).map((t) => t.id)).toEqual([a.id]);
+  });
+
+  it('tasks.overdue sortuje po dniu, godzinie (bez godziny na końcu), id', async () => {
+    const d2NoTime = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-17') }), T0);
+    const d2Early = await repo.tasks.create(
+      taskInput({ plannedFor: day('2026-12-17'), plannedStart: '08:00' }),
+      T0,
+    );
+    const d1 = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-16') }), T0);
+    expect((await repo.tasks.overdue(day('2026-12-19'))).map((t) => t.id)).toEqual([
+      d1.id,
+      d2Early.id,
+      d2NoTime.id,
+    ]);
+  });
+
+  it('tasks.between: dni włącznie, nieusunięte, także zrobione', async () => {
+    const a = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-17') }), T0);
+    const b = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-18'), done: true }), T0);
+    const c = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-19') }), T0);
+    await repo.tasks.create(taskInput({ plannedFor: day('2026-12-21') }), T0);
+    await repo.tasks.create(taskInput({ plannedFor: day('2026-12-13') }), T0);
+    const gone = await repo.tasks.create(taskInput({ plannedFor: day('2026-12-15') }), T0);
+    await repo.tasks.remove(gone.id, T0 + 1);
+    await repo.tasks.create(unplanned(), T0);
+    const got = await repo.tasks.between(day('2026-12-14'), day('2026-12-20'));
+    expect(got.map((t) => t.id)).toEqual([a.id, b.id, c.id]);
+  });
+
+  it('deadlines.nearest: pomija przeszłe i spoza horyzontu, bierze najwcześniejszy', async () => {
+    const mk = (date: string, title: string) =>
+      repo.deadlines.create({ title, date: day(date) }, T0);
+    await mk('2026-12-18', 'Wczoraj');
+    await mk('2027-01-10', 'Za daleko');
+    const near = await mk('2026-12-22', 'Blisko');
+    await mk('2026-12-25', 'Dalej');
+    const gone = await mk('2026-12-20', 'Usunięty');
+    await repo.deadlines.remove(gone.id, T0 + 1);
+    expect((await repo.deadlines.nearest(day('2026-12-19'), 14))?.id).toBe(near.id);
+    expect(await repo.deadlines.nearest(day('2026-12-26'), 3)).toBeUndefined();
+  });
+
   it('tasks.completedHistory: tylko ukończone z doneAt, od najnowszych, z limitem, bez usuniętych', async () => {
     const mk = (doneAt: number | undefined, done = true) =>
       repo.tasks.create(taskInput(doneAt === undefined ? { done } : { done, doneAt }), T0);

@@ -5,7 +5,7 @@
  */
 import type { Table } from 'dexie';
 import type { z } from 'zod';
-import type { DayKey } from '../domain/day';
+import { addDays, type DayKey } from '../domain/day';
 import type { RytmDB } from './db';
 import { deepEqual, newId, softDelete, touch, type FieldChanges } from './meta';
 import {
@@ -25,6 +25,7 @@ import {
   SyncOutboxEntrySchema,
   TaskSchema,
   type RecordMeta,
+  type Task,
   type SyncedTable,
 } from './schemas';
 
@@ -69,6 +70,12 @@ const isLive = (r: RecordMeta): boolean => r.deletedAt === undefined;
 
 /** Porównanie po jednostkach kodu (nie `localeCompare` — kolacja zależy od lokalizacji). */
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Porządek planu: `plannedFor`, `plannedStart` ('~' = bez godziny, na końcu), `id`. */
+const byPlanned = (a: Task, b: Task): number =>
+  cmp(a.plannedFor ?? '', b.plannedFor ?? '') ||
+  cmp(a.plannedStart ?? '~', b.plannedStart ?? '~') ||
+  cmp(a.id, b.id);
 
 function withoutMeta(input: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(input).filter(([k]) => !META_KEYS.has(k)));
@@ -239,6 +246,24 @@ export function createRepositories(db: RytmDB) {
           (a, b) => cmp(a.plannedStart ?? '~', b.plannedStart ?? '~') || cmp(a.id, b.id),
         );
       },
+      /** Niezrobione zadania zaplanowane przed `today`: po dniu, godzinie (bez godziny na końcu), id. */
+      async overdue(today: DayKey) {
+        const list = await db.tasks
+          .where('plannedFor')
+          .below(today)
+          .filter((t) => isLive(t) && !t.done)
+          .toArray();
+        return list.sort(byPlanned);
+      },
+      /** Zadania zaplanowane w przedziale dni [from, to] włącznie (także zrobione), ten sam porządek. */
+      async between(from: DayKey, to: DayKey) {
+        const list = await db.tasks
+          .where('plannedFor')
+          .between(from, to, true, true)
+          .filter(isLive)
+          .toArray();
+        return list.sort(byPlanned);
+      },
       /** Ukończone zadania z `doneAt`, od najnowszych (wejście dla współczynnika realizmu). */
       completedHistory(limit: number) {
         return db.tasks
@@ -254,6 +279,15 @@ export function createRepositories(db: RytmDB) {
       /** Terminy w przedziale dni [from, to] włącznie, po dacie. */
       between(from: DayKey, to: DayKey) {
         return db.deadlines.where('date').between(from, to, true, true).filter(isLive).toArray();
+      },
+      /** Najbliższy termin w [from, from + horizonDays]: po dacie, potem id. */
+      async nearest(from: DayKey, horizonDays: number) {
+        const list = await db.deadlines
+          .where('date')
+          .between(from, addDays(from, horizonDays), true, true)
+          .filter(isLive)
+          .toArray();
+        return list.sort((a, b) => cmp(a.date, b.date) || cmp(a.id, b.id))[0];
       },
     },
     sessions: {
