@@ -61,6 +61,8 @@ function SetupForm({ settings, taskId, changeTime }: FocusSetupProps & { setting
   const [customText, setCustomText] = useState('');
   const [hintDismissed, setHintDismissed] = useState(false);
   const busy = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const mounted = useRef(true);
   const startRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
@@ -86,6 +88,13 @@ function SetupForm({ settings, taskId, changeTime }: FocusSetupProps & { setting
         : key === 'default'
           ? sessionMin
           : estimateMin;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (data === undefined || focused.current) return;
@@ -114,6 +123,7 @@ function SetupForm({ settings, taskId, changeTime }: FocusSetupProps & { setting
   const start = async (): Promise<void> => {
     if (plannedMin === null || busy.current) return;
     busy.current = true;
+    setStarting(true);
     try {
       await actions.start({
         plannedMin,
@@ -123,6 +133,7 @@ function SetupForm({ settings, taskId, changeTime }: FocusSetupProps & { setting
       toast.error(t('focus.setup.startError'));
     } finally {
       busy.current = false;
+      if (mounted.current) setStarting(false);
     }
   };
 
@@ -267,7 +278,8 @@ function SetupForm({ settings, taskId, changeTime }: FocusSetupProps & { setting
         onClick={() => {
           void start();
         }}
-        disabled={plannedMin === null || data === undefined}
+        disabled={plannedMin === null || data === undefined || starting}
+        aria-busy={starting}
         className="bg-field text-on-field rounded-button h-14 w-full text-base font-semibold disabled:opacity-50"
       >
         {t('focus.setup.start')}

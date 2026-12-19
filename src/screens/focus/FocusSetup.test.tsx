@@ -19,6 +19,7 @@ let db: RytmDB;
 let repos: Repositories;
 let n = 0;
 let unregister: (() => void) | null = null;
+let startOverride: FocusController['start'] | null = null;
 
 type TaskInput = Parameters<Repositories['tasks']['create']>[0];
 
@@ -28,12 +29,14 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   resetFocusStore();
+  startOverride = null;
   db = createDb(`focus-setup-test-${String(n++)}`);
   await seedDefaults(db, NOW, 'Europe/Warsaw');
   await db.settings.update(SETTINGS_ID, { language: 'pl', timeZone: 'Europe/Warsaw' });
   repos = createRepositories(db);
   const controller: FocusController = {
     start: async (input) => {
+      if (startOverride !== null) return startOverride(input);
       const res = await repos.sessions.start(
         {
           plannedMs: input.plannedMin * MIN,
@@ -217,5 +220,36 @@ describe('FocusSetup', () => {
     const [rec] = await db.sessions.toArray();
     expect(rec?.plannedMs).toBe(25 * MIN);
     expect(rec?.taskId).toBeUndefined();
+  });
+
+  it('Start: dwa dotknięcia → jedno wywołanie; przycisk wyłączony i aria-busy w trakcie', async () => {
+    const calls = vi.fn();
+    startOverride = (input) => {
+      calls(input);
+      return new Promise<string>(() => undefined);
+    };
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    renderSetup();
+    const btn = await startBtn();
+    await user.click(btn);
+    await user.click(btn);
+    expect(calls).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(btn).toBeDisabled();
+    });
+    expect(btn).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('Start odrzucony: toast błędu i przycisk znów aktywny', async () => {
+    startOverride = () => Promise.reject(new Error('boom'));
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    renderSetup();
+    const btn = await startBtn();
+    await user.click(btn);
+    expect(await screen.findByText(pl.focus.setup.startError)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(btn).toBeEnabled();
+    });
+    expect(btn).toHaveAttribute('aria-busy', 'false');
   });
 });
