@@ -20,7 +20,7 @@ Wybrany kierunek (etap 0): **wariant 2 „Ogród o świcie”**, czyli dopracowa
 - Zaniedbana: łodyga #6F7564, liście #A4A98E/#8F977E.
 
 ## Tokeny
-Źródłem prawdy jest `src/styles/theme.css` (blok `@theme` dla Tailwind 4, wartości z finałowych makiet rundy 8). `docs/design/theme.css` jest tylko wskaźnikiem. Rozmiary tekstu mnoży `--text-scale` (`html[data-text-scale]`: 1 / 1,125 / 1,25). Ciemny motyw powstanie później na bazie tych tokenów.
+Źródłem prawdy jest `src/styles/theme.css` (blok `@theme` dla Tailwind 4, wartości z finałowych makiet rundy 8). `docs/design/theme.css` jest tylko wskaźnikiem. Rozmiary tekstu mnoży `--text-scale` (`html[data-text-scale]`: 1 / 1,125 / 1,25). Ciemny motyw powstanie później na bazie tych tokenów. Kolory rysunku rośliny (`PlantRing`) to tokeny `--color-plant-*` w tym samym pliku; w komponentach tylko przez klasy (`fill-plant-*`, `stroke-*`), bez wartości hex.
 
 ## Zasady z rund 3–8
 Rozmiary i kolory z rund 3–8 nadpisują wartości z sekcji „Zasady” powyżej tam, gdzie się różnią.

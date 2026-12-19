@@ -60,7 +60,14 @@ export function TodayView({ settings }: { settings: Settings }) {
   }, [repos, db, today]);
 
   const setMode = (m: TodayMode): void => {
-    setParams({ widok: m }, { replace: true });
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('widok', m);
+        return next;
+      },
+      { replace: true },
+    );
   };
 
   const stage = data?.plant === undefined ? 1 : plantStage(data.plant);
@@ -164,7 +171,6 @@ function NowSection({
       task={task}
       category={categoryName(category, t)}
       stage={stage}
-      defaultMin={DEFAULT_ESTIMATE_MIN}
       suggestionRow={suggestionRow}
       onDone={() => {
         // Odhaczanie z cofnięciem — Task 6.

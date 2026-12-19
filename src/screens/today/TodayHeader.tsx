@@ -51,7 +51,7 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
             if (v === 'dzis' || v === 'tydzien') onModeChange(v);
           }}
           aria-label={t('today.modeLabel')}
-          className="bg-sunk h-10 rounded-[14px_14px_14px_6px]"
+          className="bg-sunk h-11 rounded-[14px_14px_14px_6px]"
         >
           <ToggleGroupItem value="dzis" className={SEGMENT}>
             <Segment>{t('today.modeToday')}</Segment>

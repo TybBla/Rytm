@@ -13,31 +13,24 @@ export interface NowCardProps {
   category: string | undefined;
   /** Etap rośliny rysowanej w rogu karty. */
   stage: PlantStage;
-  /** Czas „domyślny” gdy zadanie nie ma szacunku (tylko dla zakresu godzin). */
-  defaultMin: number;
   suggestionRow: { k: number; min: number } | null;
   onDone: () => void;
 }
 
-/** Okruszek „09:30–10:20 · 50 min” albo „50 min”; bez szacunku i bez godziny — pusty. */
-function whenText(task: Task, defaultMin: number, t: ReturnType<typeof useTranslation>['t']) {
+/** Zakres „09:30–10:20 · 50 min”, samo „09:30” (brak szacunku) albo — bez godziny — czas trwania. */
+function timedText(task: Task, dur: string | undefined): string | undefined {
+  if (task.plannedStart === undefined) return undefined;
   const est = task.estimateMin;
-  const dur = est === undefined ? undefined : formatMinutes(est, t);
-  if (task.plannedStart === undefined) return dur;
-  const range = `${task.plannedStart}–${addMinutesToTime(task.plannedStart, est ?? defaultMin)}`;
-  return dur === undefined ? range : `${range} · ${dur}`;
+  if (est === undefined) return task.plannedStart;
+  return `${task.plannedStart}–${addMinutesToTime(task.plannedStart, est)} · ${dur ?? ''}`;
 }
 
-export function NowCard({
-  task,
-  category,
-  stage,
-  defaultMin,
-  suggestionRow,
-  onDone,
-}: NowCardProps) {
+export function NowCard({ task, category, stage, suggestionRow, onDone }: NowCardProps) {
   const { t, i18n } = useTranslation();
-  const when = whenText(task, defaultMin, t);
+  const dur = task.estimateMin === undefined ? undefined : formatMinutes(task.estimateMin, t);
+  const when = timedText(task, dur);
+  // Bez godziny: czas trwania dołączony do kategorii („Nauka · 50 min”).
+  const untimedDur = task.plannedStart === undefined ? dur : undefined;
   const kText =
     suggestionRow === null
       ? ''
@@ -59,7 +52,18 @@ export function NowCard({
               <span aria-hidden="true" className="opacity-70">
                 /
               </span>
-              <span>{category}</span>
+              <span>
+                {category}
+                {untimedDur !== undefined && <span className="font-medium"> · {untimedDur}</span>}
+              </span>
+            </>
+          )}
+          {category === undefined && untimedDur !== undefined && (
+            <>
+              <span aria-hidden="true" className="opacity-70">
+                /
+              </span>
+              <span className="font-medium">{untimedDur}</span>
             </>
           )}
           {when !== undefined && (

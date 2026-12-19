@@ -155,4 +155,52 @@ describe('TodayView: przełącznik widoku', () => {
       expect(screen.getByTestId('url')).toHaveTextContent('/?widok=dzis');
     });
   });
+
+  it('błędne ?widok=xyz zaznacza „Dziś”', async () => {
+    renderAt('/?widok=xyz');
+    expect(await screen.findByRole('radio', { name: pl.today.modeToday })).toBeChecked();
+  });
+});
+
+describe('TodayView: szczegóły karty', () => {
+  it('„Zmień czas” prowadzi do czas=zmien', async () => {
+    await addTask({ plannedStart: '09:30', estimateMin: 50 });
+    renderAt('/');
+    const link = await screen.findByRole('link', { name: pl.today.changeTime });
+    expect(link.getAttribute('href')).toContain('czas=zmien');
+  });
+
+  it('suggestionDecision „accepted” ukrywa wiersz Sugestia', async () => {
+    await addTask({
+      plannedStart: '09:30',
+      estimateMin: 50,
+      suggestedMin: 70,
+      suggestionDecision: 'accepted',
+    });
+    const repos = createRepositories(db);
+    for (let i = 0; i < 4; i++) {
+      const t = await addTask({
+        title: `Hist ${String(i)}`,
+        plannedFor: EARLIER,
+        estimateMin: 50,
+        actualMin: 70,
+      });
+      await repos.tasks.update(t.id, { done: true, doneAt: NOW - (i + 1) * 3_600_000 }, NOW);
+    }
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Zadanie A' });
+    expect(screen.queryByText(pl.today.suggestion)).toBeNull();
+  });
+
+  it('zadanie bez godziny: „Nauka · 50 min”, z godziną bez szacunku: sama godzina', async () => {
+    await addTask({ categoryId: 'category-study', estimateMin: 50 });
+    renderAt('/');
+    expect(await screen.findByText(/Nauka/)).toHaveTextContent('Nauka · 50 min');
+  });
+
+  it('z godziną i bez szacunku pokazuje samą godzinę', async () => {
+    await addTask({ plannedStart: '09:30' });
+    renderAt('/');
+    expect(await screen.findByText('09:30')).toBeVisible();
+  });
 });
