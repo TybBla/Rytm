@@ -10,7 +10,13 @@ import { pickState, withLocalPerf } from '@/domain/focus';
 import { applyCommand, remainingMs } from '@/domain/session';
 import { initI18n, pl } from '@/i18n';
 import { ChannelBus, FakeLockCore } from '@/test/fakeTabApis';
-import { FocusRuntime, type Chime, type FocusRuntimeDeps, type Notifier } from './FocusRuntime';
+import {
+  FocusEngine,
+  FocusRuntime,
+  type Chime,
+  type FocusRuntimeDeps,
+  type Notifier,
+} from './FocusRuntime';
 import { resetFocusStore, useFocusActions, useFocusStore, type FocusActions } from './store';
 import {
   LOCK_NAME,
@@ -836,6 +842,141 @@ describe('FocusRuntime: przerwa (Ruling 25)', () => {
     await startOwned(actions);
     expect(store().breakEndsAt).toBeNull();
     expect(localStorage.getItem('rytm.break')).toBeNull();
+  });
+});
+
+describe('FocusRuntime: koniec przerwy w wielu kartach (Web Locks)', () => {
+  const engines: FocusEngine[] = [];
+  afterEach(() => {
+    for (const e of engines.splice(0)) e.dispose();
+  });
+
+  /**
+   * `localStorage` widziany przez jedną kartę: zapis od razu lokalnie, do innych kart dociera
+   * w następnym zadaniu makro (jak między procesami Chromium).
+   */
+  const views: Map<string, string>[] = [];
+  afterEach(() => {
+    views.length = 0;
+  });
+  function laggyStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+    const mine = new Map<string, string>();
+    for (const [k, v] of Object.entries(localStorage)) mine.set(k, String(v));
+    views.push(mine);
+    const propagate = (apply: (m: Map<string, string>) => void) => {
+      apply(mine);
+      setTimeout(() => {
+        for (const v of views) if (v !== mine) apply(v);
+      }, 0);
+    };
+    return {
+      getItem: (k) => mine.get(k) ?? null,
+      setItem: (k, v) => {
+        localStorage.setItem(k, v);
+        propagate((m) => m.set(k, v));
+      },
+      removeItem: (k) => {
+        localStorage.removeItem(k);
+        propagate((m) => m.delete(k));
+      },
+    };
+  }
+
+  /** Silnik „karty” ze wspólnym FakeLockCore (bez Reacta; interwał z fałszywych timerów). */
+  function engineTab(id: string, opts: { laggy?: boolean } = {}) {
+    const chime = { play: vi.fn<Chime['play']>(), unlock: vi.fn<Chime['unlock']>() };
+    const notifier = {
+      sessionEnded: vi.fn<Notifier['sessionEnded']>(),
+      breakEnded: vi.fn<() => void>(),
+    };
+    const locks = core.client();
+    const e = new FocusEngine(repos, {
+      coordinator: tab(id, locks),
+      chime,
+      notifier,
+      perf,
+      wakeLock: null,
+      locks,
+      breakLockHoldMs: 30,
+      ...(opts.laggy === true && { storage: laggyStorage() }),
+    });
+    e.mount();
+    engines.push(e);
+    return { e, chime, notifier };
+  }
+
+  const plays = (...tabs: { chime: { play: Mock } }[]) =>
+    tabs.reduce((n, x) => n + x.chime.play.mock.calls.length, 0);
+
+  it('dwie karty w tle tykają w tej samej chwili → jeden dźwięk i jedno powiadomienie', async () => {
+    const a = engineTab('A', { laggy: true });
+    a.e.startBreak(5);
+    await flush(2); // zapis dociera do innych kart
+    const b = engineTab('B', { laggy: true }); // podejmuje przerwę ze storage
+    expect(localStorage.getItem('rytm.break')).not.toBeNull();
+    setVisibility('hidden');
+    act(() => {
+      vi.advanceTimersByTime(5 * MIN + 1000);
+    });
+    await until(() => localStorage.getItem('rytm.break') === null, 'wpis usunięty');
+    await flush(10);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    await flush(10);
+    expect(plays(a, b)).toBe(1);
+    expect(a.notifier.breakEnded.mock.calls.length + b.notifier.breakEnded.mock.calls.length).toBe(
+      1,
+    );
+    expect(store().breakEndsAt).toBeNull();
+  });
+
+  it('karta bez blokady nie dzwoni i nie usuwa wpisu; po zwolnieniu blokady — jeden dźwięk', async () => {
+    let release: () => void = () => undefined;
+    const other = core.client();
+    void other.request(
+      'rytm-break-end',
+      () =>
+        new Promise<void>((r) => {
+          release = r;
+        }),
+    );
+    const a = engineTab('A');
+    a.e.startBreak(5);
+    act(() => {
+      vi.advanceTimersByTime(5 * MIN + 2000);
+    });
+    await flush(10);
+    expect(a.chime.play).not.toHaveBeenCalled();
+    expect(localStorage.getItem('rytm.break')).not.toBeNull();
+    release();
+    await flush(5);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    await until(() => localStorage.getItem('rytm.break') === null, 'wpis usunięty');
+    expect(a.chime.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('karta montowana po endsAt, nikt inny nie tyka → sama kończy przerwę: dźwięk raz, wpis usunięty', async () => {
+    localStorage.setItem('rytm.break', JSON.stringify({ endsAt: T0 - 1000 }));
+    const a = engineTab('A');
+    await until(() => localStorage.getItem('rytm.break') === null, 'wpis usunięty');
+    expect(a.chime.play).toHaveBeenCalledTimes(1);
+    expect(store().breakEndsAt).toBeNull();
+  });
+
+  it('karta montowana tuż po endsAt obok tykającej → dokładnie jeden dźwięk (wpis nie znika przy montażu)', async () => {
+    const a = engineTab('A');
+    a.e.startBreak(5);
+    vi.setSystemTime(T0 + 5 * MIN + 100); // przed następnym tyknięciem karty A
+    const b = engineTab('B');
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    await until(() => localStorage.getItem('rytm.break') === null, 'wpis usunięty');
+    await flush(10);
+    expect(plays(a, b)).toBe(1);
   });
 });
 

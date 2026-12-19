@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
-import { BREAK_KEY, clearBreak, readBreak, startBreak } from '@/app/focus/breakTimer';
+import { BREAK_KEY, clearBreak, peekBreak, readBreak, startBreak } from '@/app/focus/breakTimer';
 import { FocusRuntime, type Chime, type FocusRuntimeDeps } from '@/app/focus/FocusRuntime';
 import { NOTIFY_ASKED_KEY } from '@/app/focus/notify';
 import { resetFocusStore } from '@/app/focus/store';
@@ -334,6 +334,17 @@ describe('breakTimer', () => {
   it('przeterminowana → null i usunięta', () => {
     startBreak(localStorage, T0, 5);
     expect(readBreak(localStorage, T0 + 5 * MIN)).toBeNull();
+    expect(localStorage.getItem(BREAK_KEY)).toBeNull();
+  });
+
+  it('peekBreak: przeterminowana zostaje w storage (usuwa ją tylko koniec przerwy)', () => {
+    const endsAt = startBreak(localStorage, T0, 5);
+    expect(peekBreak(localStorage)).toEqual({ endsAt });
+    vi.setSystemTime(T0 + 10 * MIN);
+    expect(peekBreak(localStorage)).toEqual({ endsAt });
+    expect(localStorage.getItem(BREAK_KEY)).not.toBeNull();
+    localStorage.setItem(BREAK_KEY, '{nie json');
+    expect(peekBreak(localStorage)).toBeNull();
     expect(localStorage.getItem(BREAK_KEY)).toBeNull();
   });
 

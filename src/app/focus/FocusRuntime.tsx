@@ -44,7 +44,7 @@ import {
   type SessionState,
 } from '@/domain/session';
 import { i18n } from '@/i18n';
-import { BREAK_KEY, clearBreak, readBreak, startBreak as saveBreak } from './breakTimer';
+import { BREAK_KEY, clearBreak, peekBreak, startBreak as saveBreak } from './breakTimer';
 import { getDeviceId } from './deviceId';
 import {
   nextFocusSeq,
@@ -98,11 +98,22 @@ export interface FocusRuntimeDeps {
   onError?: (err: unknown) => void;
   /** Przechowanie przerwy (`breakTimer.ts`). Domyślnie `localStorage`. */
   storage?: StorageLike;
+  /** Web Locks do rozstrzygnięcia końca przerwy między kartami; `null` = brak API. */
+  locks?: Pick<LockManager, 'request'> | null;
+  /** Jak długo zwycięska karta trzyma blokadę końca przerwy (domyślnie 1,5 s). */
+  breakLockHoldMs?: number;
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const SECOND_MS = 1000;
+/** Blokada końca przerwy (dźwięk i powiadomienie w jednej karcie). */
+const BREAK_LOCK = 'rytm-break-end';
+/**
+ * Zwycięzca trzyma blokadę chwilę po usunięciu wpisu: zapis `localStorage` dociera do innych
+ * procesów asynchronicznie, więc przegrany nie może dostać blokady, zanim zobaczy usunięcie.
+ */
+const BREAK_LOCK_HOLD_MS = 1500;
 const ONE_MINUTE_MS = 60_000;
 const DEFAULT_GRACE_S = 10;
 
@@ -170,6 +181,8 @@ export class FocusEngine implements FocusController {
   private readonly wakeLock: WakeLockLike | null;
   private readonly onError: (err: unknown) => void;
   private readonly storage: StorageLike;
+  private readonly locks: Pick<LockManager, 'request'> | null;
+  private readonly breakLockHoldMs: number;
 
   private role: FocusRole = 'none';
   /** Rekord sesji tej karty (owner/deciding) albo ostatnio widziany (observer). */
@@ -196,6 +209,7 @@ export class FocusEngine implements FocusController {
   private unsubscribeLost: () => void = () => undefined;
   /** Trwająca przerwa (Ruling 25); źródłem jest storage, to kopia do tyknięć. */
   private breakEndsAt: number | null = null;
+  private breakEnding = false;
 
   constructor(repos: Repositories, deps: FocusRuntimeDeps = {}) {
     this.repos = repos;
@@ -211,6 +225,13 @@ export class FocusEngine implements FocusController {
         console.error(err);
       });
     this.storage = deps.storage ?? lazyStorage;
+    this.breakLockHoldMs = deps.breakLockHoldMs ?? BREAK_LOCK_HOLD_MS;
+    this.locks =
+      deps.locks !== undefined
+        ? deps.locks
+        : typeof navigator !== 'undefined' && 'locks' in navigator
+          ? navigator.locks
+          : null;
   }
 
   // ---------- cykl życia ----------
@@ -621,7 +642,7 @@ export class FocusEngine implements FocusController {
   private async check(): Promise<void> {
     const rec = this.record;
     const now = Date.now();
-    this.checkBreak(now);
+    await this.checkBreak(now);
     if (this.isDisposed() || !this.controls() || rec === null || rec.status !== 'running') {
       this.updateTitle(now);
       return;
@@ -934,11 +955,16 @@ export class FocusEngine implements FocusController {
     this.syncEffects();
   }
 
-  /** Stan przerwy ze storage (montaż, zdarzenie `storage` z innej karty). */
+  /**
+   * Stan przerwy ze storage (montaż, zdarzenie `storage` z innej karty). Przeterminowanego
+   * wpisu tu NIE usuwamy — inaczej karta tykająca nie zobaczyłaby końca i nikt by nie
+   * zadzwonił; zamiast tego od razu sprawdzamy koniec (pod blokadą).
+   */
   private syncBreak(): void {
     if (this.isDisposed()) return;
-    const b = readBreak(this.storage, Date.now());
-    if ((b?.endsAt ?? null) !== this.breakEndsAt) this.setBreak(b?.endsAt ?? null);
+    const endsAt = peekBreak(this.storage)?.endsAt ?? null;
+    if (endsAt !== this.breakEndsAt) this.setBreak(endsAt);
+    if (endsAt !== null && Date.now() >= endsAt) this.runSafe(() => this.checkBreak(Date.now()));
   }
 
   private readonly onStorage = (e: StorageEvent): void => {
@@ -946,20 +972,43 @@ export class FocusEngine implements FocusController {
   };
 
   /**
-   * Koniec przerwy: dźwięk i (w tle) powiadomienie tylko w karcie, która pierwsza usunie
-   * wpis — inne karty widzą go już usuniętego (albo dostają zdarzenie `storage`).
+   * Koniec przerwy: dźwięk i (w tle) powiadomienie najwyżej w jednej karcie. Z Web Locks
+   * rozstrzyga `rytm-break-end` z `ifAvailable` (wpis czytany ponownie pod blokadą);
+   * karta bez blokady nic nie robi i sprawdzi ponownie przy następnym tyknięciu (wpis
+   * zniknie → cicho). Bez Web Locks: dotychczasowe „kto pierwszy usunie wpis”.
    */
-  private checkBreak(now: number): void {
+  private async checkBreak(now: number): Promise<void> {
     const endsAt = this.breakEndsAt;
-    if (endsAt === null || now < endsAt) return;
-    const stored = readBreak(this.storage, endsAt - 1);
+    if (this.isDisposed() || endsAt === null || now < endsAt || this.breakEnding) return;
+    this.breakEnding = true;
+    try {
+      if (this.locks === null) {
+        this.endBreak(endsAt);
+        return;
+      }
+      await this.locks.request(BREAK_LOCK, { ifAvailable: true }, async (lock) => {
+        if (lock === null) return; // inna karta kończy przerwę: bez dźwięku i bez usuwania
+        this.endBreak(endsAt);
+        await new Promise<void>((r) => {
+          setTimeout(r, this.breakLockHoldMs);
+        });
+      });
+    } finally {
+      this.breakEnding = false;
+    }
+  }
+
+  /** Wewnątrz blokady (albo bez Web Locks): ponowny odczyt wpisu, usunięcie, efekty. */
+  private endBreak(endsAt: number): void {
+    if (this.isDisposed() || this.breakEndsAt !== endsAt) return;
+    const stored = peekBreak(this.storage);
     if (stored !== null && stored.endsAt !== endsAt) {
       this.syncBreak(); // inna karta zaczęła nową przerwę
       return;
     }
     if (stored !== null) clearBreak(this.storage);
     this.setBreak(null);
-    if (stored === null) return;
+    if (stored === null) return; // inna karta już zakończyła przerwę
     try {
       if (this.soundOn) this.chime.play();
       if (document.visibilityState === 'hidden') this.notifier.breakEnded?.();

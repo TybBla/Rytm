@@ -22,8 +22,12 @@ export function startBreak(storage: StorageLike, now: number, breakMin: number):
   return endsAt;
 }
 
-/** Trwająca przerwa albo `null`; przeterminowana lub uszkodzona → `null` i usunięcie. */
-export function readBreak(storage: StorageLike, now: number): { endsAt: number } | null {
+/**
+ * Zapisana przerwa bez względu na termin (także przeterminowana) albo `null`; uszkodzony
+ * wpis → `null` i usunięcie. Ścieżki montażu i zdarzenia `storage` używają tej funkcji —
+ * przeterminowany wpis usuwa wyłącznie koniec przerwy w `FocusRuntime` (pod blokadą).
+ */
+export function peekBreak(storage: StorageLike): { endsAt: number } | null {
   let raw: string | null;
   try {
     raw = storage.getItem(BREAK_KEY);
@@ -38,11 +42,22 @@ export function readBreak(storage: StorageLike, now: number): { endsAt: number }
     parsed = null;
   }
   const r = BreakSchema.safeParse(parsed);
-  if (!r.success || r.data.endsAt <= now) {
+  if (!r.success) {
     clearBreak(storage);
     return null;
   }
   return { endsAt: r.data.endsAt };
+}
+
+/** Trwająca przerwa albo `null`; przeterminowana lub uszkodzona → `null` i usunięcie. */
+export function readBreak(storage: StorageLike, now: number): { endsAt: number } | null {
+  const b = peekBreak(storage);
+  if (b === null) return null;
+  if (b.endsAt <= now) {
+    clearBreak(storage);
+    return null;
+  }
+  return b;
 }
 
 export function clearBreak(storage: StorageLike): void {
