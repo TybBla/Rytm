@@ -4,7 +4,10 @@
 @import '@fontsource-variable/figtree/index.css';
 @import './theme.css';
 
-/* Mapowanie zmiennych shadcn na tokeny Rytmu */
+/* Mapowanie zmiennych shadcn na tokeny Rytmu.
+   UWAGA: w Tailwindzie `bg-muted`/`text-muted` to NASZ kolor tekstu #55534b (--color-muted).
+   Zmienna shadcn --muted (tło „sunk”) nie jest wystawiona jako klasa; komponenty shadcn
+   używają `bg-sunk` na tło, a `text-muted-foreground`/`text-muted` na tekst drugorzędny. */
 :root {
   --text-scale: 1;
   --background: var(--color-paper);
@@ -23,7 +26,7 @@
   --accent-foreground: var(--color-field-deep);
   --destructive: var(--color-clay-text);
   --border: var(--color-hairline);
-  --input: var(--color-axis);
+  --input: var(--color-control);
   --ring: var(--color-field-deep);
 }
 html[data-text-scale='normal'] {

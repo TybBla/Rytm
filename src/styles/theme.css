@@ -9,6 +9,7 @@
   --color-muted: #55534b; /* tekst drugorzędny, nieaktywne karty, godziny */
   --color-hairline: #e2dacb; /* linie podziału */
   --color-axis: #c4b9a4; /* kropkowana ścieżka „Następne” */
+  --color-control: #857d6c; /* obrys/tor kontrolek (3,62:1 na papierze, WCAG 1.4.11) */
 
   /* Pole (jedna pełna plama na ekran) */
   --color-field: #55735a;
