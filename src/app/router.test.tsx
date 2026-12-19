@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({ session: null as { status: string } | null | u
 // UpdatePrompt wymaga DataProvider i rejestracji SW, FocusRuntime — bazy; tu niepotrzebne
 vi.mock('./UpdatePrompt', () => ({ UpdatePrompt: () => null }));
 vi.mock('./focus/FocusRuntime', () => ({ FocusRuntime: () => null }));
+// baner sesji czyta ustawienia (DataProvider) — testowany w FocusSessionView.test
+vi.mock('@/screens/focus/ActiveSessionBanner', () => ({ ActiveSessionBanner: () => null }));
 vi.mock('./hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./hooks')>()),
   useActiveSession: () => state.session,

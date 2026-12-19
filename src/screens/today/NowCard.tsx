@@ -2,8 +2,8 @@ import { Clock, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { formatMinutes } from '@/app/format';
-import { focusHref } from '@/app/routes';
-import type { Task } from '@/data/schemas';
+import { ROUTES, focusHref } from '@/app/routes';
+import type { FocusSession, Task } from '@/data/schemas';
 import { addMinutesToTime } from '@/domain/today';
 import { PlantRing, type PlantStage } from './PlantRing';
 
@@ -15,6 +15,8 @@ export interface NowCardProps {
   stage: PlantStage;
   suggestionRow: { k: number; min: number } | null;
   onDone: () => void;
+  /** Sesja w toku (`running|paused`): link prowadzi do niej zamiast do ustawienia nowej. */
+  activeSession: FocusSession | null;
 }
 
 /** Zakres „09:30–10:20 · 50 min”, samo „09:30” (brak szacunku) albo — bez godziny — czas trwania. */
@@ -25,8 +27,16 @@ function timedText(task: Task, dur: string | undefined): string | undefined {
   return `${task.plannedStart}–${addMinutesToTime(task.plannedStart, est)} · ${dur ?? ''}`;
 }
 
-export function NowCard({ task, category, stage, suggestionRow, onDone }: NowCardProps) {
+export function NowCard({
+  task,
+  category,
+  stage,
+  suggestionRow,
+  onDone,
+  activeSession,
+}: NowCardProps) {
   const { t, i18n } = useTranslation();
+  const ownSession = activeSession !== null && activeSession.taskId === task.id;
   const dur = task.estimateMin === undefined ? undefined : formatMinutes(task.estimateMin, t);
   const when = timedText(task, dur);
   // Bez godziny: czas trwania dołączony do kategorii („Nauka · 50 min”).
@@ -99,19 +109,21 @@ export function NowCard({ task, category, stage, suggestionRow, onDone }: NowCar
         )}
         <div className="mt-3 flex items-center gap-1.5">
           <Link
-            to={focusHref(task.id)}
+            to={activeSession === null ? focusHref(task.id) : ROUTES.focus}
             className="bg-on-field text-ink rounded-[18px_18px_18px_7px] flex h-14 flex-1 items-center justify-center gap-2.5 text-lg font-semibold"
           >
             <Play aria-hidden="true" className="text-field size-4 fill-current" />
-            {t('today.startFocus')}
+            {ownSession ? t('today.backToSession') : t('today.startFocus')}
           </Link>
-          <Link
-            to={focusHref(task.id, { changeTime: true })}
-            className="text-xs flex h-11 flex-none items-center gap-1 px-1.5 font-semibold underline underline-offset-[3px]"
-          >
-            <Clock aria-hidden="true" className="size-4" />
-            {t('today.changeTime')}
-          </Link>
+          {activeSession === null && (
+            <Link
+              to={focusHref(task.id, { changeTime: true })}
+              className="text-xs flex h-11 flex-none items-center gap-1 px-1.5 font-semibold underline underline-offset-[3px]"
+            >
+              <Clock aria-hidden="true" className="size-4" />
+              {t('today.changeTime')}
+            </Link>
+          )}
         </div>
         <button
           type="button"

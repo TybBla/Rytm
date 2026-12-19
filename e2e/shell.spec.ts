@@ -7,7 +7,7 @@ const ROUTES = ['/', '/fokus', '/notatki', '/statystyki', '/ustawienia'] as cons
 // Dziś: h1 to jednowierszowa data nagłówka (np. „Piątek, 18 grudnia”)
 const H1_PL = [
   /^\p{Lu}\p{Ll}+, \d{1,2} \p{Ll}+$/u,
-  'Tu zacznie się sesja',
+  'Fokus', // ekran ustawienia sesji (1d)
   'Na razie bez notatek',
   'Jeszcze nic do pokazania',
   'Ustawienia',

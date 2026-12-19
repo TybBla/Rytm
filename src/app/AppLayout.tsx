@@ -1,12 +1,16 @@
 import { Outlet, useLocation } from 'react-router';
 import { Toaster } from '@/components/ui/sonner';
+import { ActiveSessionBanner } from '@/screens/focus/ActiveSessionBanner';
 import { defaultChime, defaultNotifier } from './focus/defaults';
-import { FocusRuntime } from './focus/FocusRuntime';
+import { FocusRuntime, type FocusRuntimeDeps } from './focus/FocusRuntime';
 import { useServiceWorkerNavigate } from './focus/swMessages';
 import { useActiveSession } from './hooks';
 import { NavBar } from './NavBar';
 import { ROUTES } from './routes';
 import { UpdatePrompt } from './UpdatePrompt';
+
+/** Stałe `deps`: nowy obiekt przy każdym renderze odmontowywałby silnik (oddanie blokady → UC 3d). */
+const RUNTIME_DEPS: FocusRuntimeDeps = { notifier: defaultNotifier, chime: defaultChime };
 
 export function AppLayout() {
   const { pathname } = useLocation();
@@ -16,19 +20,20 @@ export function AppLayout() {
   const immersive = pathname === ROUTES.focus && session !== null && session !== undefined;
   return (
     <div className="relative z-[1] min-h-dvh">
-      <FocusRuntime deps={{ notifier: defaultNotifier, chime: defaultChime }} />
+      <FocusRuntime deps={RUNTIME_DEPS} />
       {!immersive && <NavBar />}
       <Toaster position="top-center" />
       <UpdatePrompt />
       <main
         className={
-          'mx-auto w-full max-w-3xl px-4 pt-6 ' +
-          (immersive
-            ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
-            : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] ' +
-              'min-[840px]:pr-6 min-[840px]:pb-6 min-[840px]:pl-32')
+          immersive
+            ? // widok sesji sam rysuje pełnoekranowe pole i odstępy 26/24/22 (design)
+              undefined
+            : 'mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] ' +
+              'min-[840px]:pr-6 min-[840px]:pb-6 min-[840px]:pl-32'
         }
       >
+        {pathname !== ROUTES.focus && <ActiveSessionBanner session={session} />}
         <Outlet />
       </main>
     </div>

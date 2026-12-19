@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useClock } from '@/app/useClock';
 import { useKeyedLiveQuery } from '@/app/useKeyedLiveQuery';
-import { useDb, useRepos } from '@/app/hooks';
+import { useActiveSession, useDb, useRepos } from '@/app/hooks';
 import { parseSearch, TodaySearchSchema } from '@/app/routes';
 import { addDays } from '@/domain/day';
 import { suggestionHidden } from '@/domain/estimate';
@@ -152,6 +152,7 @@ function NowSection({
 }: NowSectionProps) {
   const { t } = useTranslation();
   const actions = useTaskActions();
+  const activeSession = useActiveSession();
   const teraz = selectTeraz(tasks, nowMin, DEFAULT_ESTIMATE_MIN);
   const footer = (
     <>
@@ -221,6 +222,7 @@ function NowSection({
         stage={stage}
         suggestionRow={suggestionRow}
         onDone={() => void actions.toggleDone(task)}
+        activeSession={activeSession ?? null}
       />
       <NextList
         tasks={tasks}
