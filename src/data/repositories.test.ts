@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DayKey } from '../domain/day';
+import { applyCommand, type SessionState } from '../domain/session';
 import { buildFixtures, loadFixtures } from '../test/fixtures';
 import { createDb, PLANT_ID, type RytmDB } from './db';
 import { newId } from './meta';
@@ -437,5 +438,179 @@ describe('wydajność (fixtury)', () => {
     expect(buildFixtures(8)).not.toEqual(a);
     await loadFixtures(db, a); // buildFixtures waliduje schematami (parse)
     expect(await db.tasks.count()).toBe(1000);
+  });
+});
+
+describe('sessions: start, saveState, end, rozproszenia, recent', () => {
+  const MIN = 60_000;
+  const perfAt = (now: number): number => now - T0;
+  const startAt = async (now: number, plannedMin: number, taskId?: string) =>
+    (
+      await repo.sessions.start(
+        { plannedMs: plannedMin * MIN, deviceId: 'dev-1', ...(taskId !== undefined && { taskId }) },
+        now,
+        perfAt(now),
+      )
+    ).session;
+  const cmd = (s: SessionState, type: 'finish' | 'abandon' | 'tick' | 'pause', now: number) =>
+    applyCommand(s, { type, now, perf: perfAt(now) });
+  const outboxSince = async (at: number) => (await db.outbox.toArray()).filter((e) => e.at >= at);
+
+  beforeEach(async () => {
+    await seedDefaults(db, T0 - 1, 'Europe/Warsaw');
+  });
+
+  it('dwa równoczesne start → jeden rekord: started + existing z tym samym id', async () => {
+    const input = { plannedMs: 25 * MIN, deviceId: 'dev-1' };
+    const [a, b] = await Promise.all([
+      repo.sessions.start(input, T0, 0),
+      repo.sessions.start(input, T0 + 1, 1),
+    ]);
+    expect(new Set([a.kind, b.kind])).toEqual(new Set(['started', 'existing']));
+    expect(a.session.id).toBe(b.session.id);
+    expect(await db.sessions.count()).toBe(1);
+    expect(a.session).toMatchObject({ status: 'running', distractions: [], deviceId: 'dev-1' });
+    expect(a.session).not.toHaveProperty('taskId');
+  });
+
+  it('start po end poprzedniej → nowa sesja', async () => {
+    const s1 = await startAt(T0, 25);
+    await repo.sessions.end(s1.id, cmd(s1, 'finish', T0 + 5 * MIN), T0 + 5 * MIN);
+    const r = await repo.sessions.start(
+      { plannedMs: 25 * MIN, deviceId: 'dev-1' },
+      T0 + 6 * MIN,
+      perfAt(T0 + 6 * MIN),
+    );
+    expect(r.kind).toBe('started');
+    expect(r.session.id).not.toBe(s1.id);
+  });
+
+  it('end 33 min z zadaniem actualMin 10 → 43, roślina +1, outbox sessions/tasks/plant', async () => {
+    const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
+    const plantBefore = await repo.plant.get();
+    const s = await startAt(T0, 33, task.id);
+    expect(s.taskId).toBe(task.id);
+    const endAt = T0 + 33 * MIN;
+    const done = cmd(s, 'tick', endAt);
+    expect(done.status).toBe('completed');
+    const r = await repo.sessions.end(s.id, done, endAt);
+    expect(r).toMatchObject({ alreadyEnded: false, counted: true, plantGrew: true });
+    expect(r.session).toMatchObject({ status: 'completed', accumulatedActiveMs: 33 * MIN });
+    expect((await repo.tasks.get(task.id))?.actualMin).toBe(43);
+    expect((await repo.plant.get())?.growthPoints).toBe((plantBefore?.growthPoints ?? 0) + 1);
+    const tables = new Set((await outboxSince(endAt)).map((e) => e.table));
+    expect(tables).toEqual(new Set(['sessions', 'tasks', 'plant']));
+  });
+
+  it('podwójne end (Promise.all) → actualMin dodane raz, jedno alreadyEnded', async () => {
+    const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
+    const s = await startAt(T0, 33, task.id);
+    const done = cmd(s, 'tick', T0 + 33 * MIN);
+    const [a, b] = await Promise.all([
+      repo.sessions.end(s.id, done, T0 + 33 * MIN),
+      repo.sessions.end(s.id, done, T0 + 33 * MIN),
+    ]);
+    expect([a.alreadyEnded, b.alreadyEnded].filter(Boolean)).toHaveLength(1);
+    expect((await repo.tasks.get(task.id))?.actualMin).toBe(43);
+    expect((await repo.plant.get())?.growthPoints).toBe(1);
+  });
+
+  it('end 30 s abandoned w trybie ścisłym → zdrowie i actualMin bez zmian, counted false', async () => {
+    await repo.plant.update({ strictMode: true }, T0);
+    const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
+    const s = await startAt(T0, 25, task.id);
+    const outboxBefore = await db.outbox.count();
+    const r = await repo.sessions.end(s.id, cmd(s, 'abandon', T0 + 30_000), T0 + 30_000);
+    expect(r).toMatchObject({ counted: false, plantGrew: false, alreadyEnded: false });
+    expect((await repo.plant.get())?.health).toBe(3);
+    expect((await repo.tasks.get(task.id))?.actualMin).toBe(10);
+    expect(await db.outbox.count()).toBe(outboxBefore + 1); // tylko sesja
+  });
+
+  it('end 20 min abandoned → actualMin += 20; w trybie ścisłym zdrowie − 1', async () => {
+    await repo.plant.update({ strictMode: true }, T0);
+    const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
+    const s = await startAt(T0, 25, task.id);
+    const r = await repo.sessions.end(s.id, cmd(s, 'abandon', T0 + 20 * MIN), T0 + 20 * MIN);
+    expect(r).toMatchObject({ counted: true, plantGrew: false });
+    expect((await repo.tasks.get(task.id))?.actualMin).toBe(30);
+    expect((await repo.plant.get())?.health).toBe(2);
+  });
+
+  it('actualMin zaokrąglone do 0,1 po dodaniu', async () => {
+    const task = await repo.tasks.create(taskInput({ actualMin: 0.25 }), T0);
+    const s = await startAt(T0, 25, task.id);
+    await repo.sessions.end(s.id, cmd(s, 'finish', T0 + 90_000), T0 + 90_000);
+    expect((await repo.tasks.get(task.id))?.actualMin).toBe(1.8);
+  });
+
+  it('end z zadaniem usuniętym → sesja zapisana, bez NotFoundError', async () => {
+    const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
+    const s = await startAt(T0, 25, task.id);
+    await repo.tasks.remove(task.id, T0 + 1);
+    const r = await repo.sessions.end(s.id, cmd(s, 'finish', T0 + 20 * MIN), T0 + 20 * MIN);
+    expect(r.session.status).toBe('completed');
+    expect((await db.tasks.get(task.id))?.actualMin).toBe(10);
+  });
+
+  it('end ze stanem nieterminalnym → TypeError, nic nie zapisane', async () => {
+    const s = await startAt(T0, 25);
+    const before = await db.outbox.count();
+    await expect(repo.sessions.end(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN)).rejects.toThrow(
+      TypeError,
+    );
+    expect(await db.outbox.count()).toBe(before);
+  });
+
+  it('saveState zapisuje stan; na zakończonej → bez zmian i bez outbox', async () => {
+    const s = await startAt(T0, 25);
+    const paused = await repo.sessions.saveState(s.id, cmd(s, 'pause', T0 + MIN), T0 + MIN);
+    expect(paused).toMatchObject({ status: 'paused', accumulatedActiveMs: MIN });
+    await repo.sessions.end(s.id, cmd(paused, 'finish', T0 + 2 * MIN), T0 + 2 * MIN);
+    const ended = await db.sessions.get(s.id);
+    const before = await db.outbox.count();
+    const r = await repo.sessions.saveState(
+      s.id,
+      applyCommand(paused, { type: 'resume', now: T0 + 3 * MIN, perf: 0 }),
+      T0 + 3 * MIN,
+    );
+    expect(r).toEqual(ended);
+    expect(await db.sessions.get(s.id)).toEqual(ended);
+    expect(await db.outbox.count()).toBe(before);
+  });
+
+  it('saveState ze stanem terminalnym → TypeError (koniec tylko przez end)', async () => {
+    const s = await startAt(T0, 25);
+    await expect(
+      repo.sessions.saveState(s.id, cmd(s, 'finish', T0 + MIN), T0 + MIN),
+    ).rejects.toThrow(TypeError);
+    expect((await db.sessions.get(s.id))?.status).toBe('running');
+  });
+
+  it('addDistraction + setDistractionReason → reason zapisany', async () => {
+    const s = await startAt(T0, 25);
+    await repo.sessions.addDistraction(s.id, { at: T0 + MIN, durationMs: 15_000 }, T0 + MIN);
+    await repo.sessions.addDistraction(s.id, { at: T0 + 2 * MIN, durationMs: 5_000 }, T0 + 2 * MIN);
+    await repo.sessions.setDistractionReason(s.id, T0 + MIN, 'study', T0 + 3 * MIN);
+    const before = await db.outbox.count();
+    await repo.sessions.setDistractionReason(s.id, T0 + 99 * MIN, 'other', T0 + 4 * MIN);
+    expect(await db.outbox.count()).toBe(before);
+    expect((await repo.sessions.get(s.id))?.distractions).toEqual([
+      { at: T0 + MIN, durationMs: 15_000, reason: 'study' },
+      { at: T0 + 2 * MIN, durationMs: 5_000 },
+    ]);
+  });
+
+  it('recent(10) przy 12 terminalnych i 1 running → 10 najnowszych, od najstarszej', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const at = T0 + i * 10 * MIN;
+      const s = await startAt(at, 25);
+      await repo.sessions.end(s.id, cmd(s, i % 2 === 0 ? 'finish' : 'abandon', at + MIN), at + MIN);
+      ids.push(s.id);
+    }
+    await startAt(T0 + 200 * MIN, 25);
+    const recent = await repo.sessions.recent(10);
+    expect(recent.map((s) => s.id)).toEqual(ids.slice(2));
   });
 });

@@ -6,6 +6,9 @@
 import type { Table } from 'dexie';
 import type { z } from 'zod';
 import { addDays, type DayKey } from '../domain/day';
+import { countedActiveMin, pickState } from '../domain/focus';
+import { onSessionEnded } from '../domain/plant';
+import { startSession, type SessionState } from '../domain/session';
 import type { RytmDB } from './db';
 import { deepEqual, newId, softDelete, touch, type FieldChanges } from './meta';
 import {
@@ -24,6 +27,7 @@ import {
   SettingsSchema,
   SyncOutboxEntrySchema,
   TaskSchema,
+  type FocusSession,
   type RecordMeta,
   type Task,
   type SyncedTable,
@@ -67,6 +71,20 @@ interface Ctx<T extends RecordMeta, I> {
 }
 
 const isLive = (r: RecordMeta): boolean => r.deletedAt === undefined;
+
+const isTerminal = (s: Pick<SessionState, 'status'>): boolean =>
+  s.status === 'completed' || s.status === 'abandoned';
+
+/** Wynik `sessions.end`. */
+export interface SessionEndResult {
+  session: FocusSession;
+  /** Rekord był już zakończony (inna karta, podwójne kliknięcie) — nic nie zapisano. */
+  alreadyEnded: boolean;
+  /** Sesja ≥ `MIN_COUNTED_MS`: dodano `actualMin` i uwzględniono roślinę. */
+  counted: boolean;
+  /** Roślina dostała punkt wzrostu. */
+  plantGrew: boolean;
+}
 
 /** Porównanie po jednostkach kodu (nie `localeCompare` — kolacja zależy od lokalizacji). */
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -234,6 +252,8 @@ export function createRepositories(db: RytmDB) {
   const sessions = entityRepo(c.sessions);
   const notes = entityRepo(c.notes);
   const deadlines = entityRepo(c.deadlines);
+  const active = (): Promise<FocusSession[]> =>
+    db.sessions.where('status').anyOf('running', 'paused').filter(isLive).toArray();
   return {
     categories: entityRepo(c.categories),
     tasks: {
@@ -293,8 +313,123 @@ export function createRepositories(db: RytmDB) {
     sessions: {
       ...sessions,
       /** Sesje w toku: `running` lub `paused`. */
-      active() {
-        return db.sessions.where('status').anyOf('running', 'paused').filter(isLive).toArray();
+      active,
+      /**
+       * Start sesji (Ruling 7): w jednej transakcji — gdy jest już sesja w toku, zwraca ją
+       * (`existing`, pierwsza) zamiast tworzyć drugą. Transakcje rw na `sessions` są
+       * szeregowane, więc dwie karty nie utworzą dwóch sesji.
+       */
+      start(
+        input: { taskId?: string; plannedMs: number; deviceId: string },
+        now: number,
+        perf: number,
+      ): Promise<{ kind: 'started' | 'existing'; session: FocusSession }> {
+        return rw(c.sessions, async () => {
+          const [cur] = await active();
+          if (cur !== undefined) return { kind: 'existing', session: cur };
+          const rec = {
+            ...startSession(input.plannedMs, now, perf),
+            deviceId: input.deviceId,
+            distractions: [],
+            ...(input.taskId !== undefined && { taskId: input.taskId }),
+          };
+          return { kind: 'started', session: await insertIn(c.sessions, rec, newId(), now) };
+        });
+      },
+      /**
+       * Zapis stanu sesji w toku (pauza, wznowienie, +5, `clockSuspect`). Zakończonej nie
+       * wskrzesza: zwraca zapisany rekord bez zapisu.
+       * @throws TypeError dla stanu terminalnego — koniec tylko przez `end` (actualMin, roślina).
+       */
+      async saveState(id: string, state: SessionState, now: number): Promise<FocusSession> {
+        if (isTerminal(state)) throw new TypeError('Stan terminalny zapisuje sessions.end');
+        return rw(c.sessions, async () => {
+          const cur = await db.sessions.get(id);
+          if (cur !== undefined && isLive(cur) && isTerminal(cur)) return cur;
+          return updateIn(c.sessions, id, pickState(state), now);
+        });
+      },
+      /**
+       * Koniec sesji (Ruling 9, 10) w jednej transakcji z zadaniem, rośliną i outboxem.
+       * Idempotentny: zapisany rekord już terminalny → `alreadyEnded`, nic nie zapisuje.
+       * Sesja ≥ 1 min: `task.actualMin += min` (żywe zadanie, 0,1 min) i `onSessionEnded`.
+       * @throws TypeError gdy `state` nie jest `completed|abandoned`; NotFoundError gdy brak sesji.
+       */
+      async end(id: string, state: SessionState, now: number): Promise<SessionEndResult> {
+        const status = state.status;
+        if (status !== 'completed' && status !== 'abandoned') {
+          throw new TypeError(`sessions.end wymaga stanu terminalnego, jest: ${status}`);
+        }
+        return db.transaction('rw', [db.sessions, db.tasks, db.plant, db.outbox], async () => {
+          const cur = await db.sessions.get(id);
+          if (cur === undefined || !isLive(cur)) throw new NotFoundError('sessions', id);
+          if (isTerminal(cur)) {
+            return { session: cur, alreadyEnded: true, counted: false, plantGrew: false };
+          }
+          const session = await updateIn(c.sessions, id, pickState(state), now);
+          const min = countedActiveMin(state.accumulatedActiveMs);
+          if (min <= 0) return { session, alreadyEnded: false, counted: false, plantGrew: false };
+
+          if (session.taskId !== undefined) {
+            const task = await db.tasks.get(session.taskId);
+            if (task !== undefined && isLive(task)) {
+              const actualMin = Math.round((task.actualMin + min) * 10) / 10;
+              await updateIn(c.tasks, task.id, { actualMin }, now);
+            }
+          }
+          let plantGrew = false;
+          const plant = await db.plant.get(PLANT_ID);
+          if (plant !== undefined && isLive(plant)) {
+            const next = onSessionEnded(plant, { status, activeMs: state.accumulatedActiveMs });
+            plantGrew = next.growthPoints > plant.growthPoints;
+            // updateIn bez zmian nie zapisuje (i nie dopisuje outboxu)
+            await updateIn(
+              c.plant,
+              PLANT_ID,
+              { growthPoints: next.growthPoints, health: next.health },
+              now,
+            );
+          }
+          return { session, alreadyEnded: false, counted: true, plantGrew };
+        });
+      },
+      /** Dopisuje rozproszenie (także do zakończonej sesji — nieobecność przycięta do końca). */
+      addDistraction(
+        id: string,
+        d: { at: number; durationMs: number },
+        now: number,
+      ): Promise<void> {
+        return rw(c.sessions, async () => {
+          const cur = await db.sessions.get(id);
+          if (cur === undefined || !isLive(cur)) throw new NotFoundError('sessions', id);
+          const entry = { at: d.at, durationMs: d.durationMs };
+          await updateIn(c.sessions, id, { distractions: [...cur.distractions, entry] }, now);
+        });
+      },
+      /** Odpowiedź na „To było do nauki?” dla rozproszenia o `at`; brak wpisu → bez zmian. */
+      setDistractionReason(
+        id: string,
+        at: number,
+        reason: 'study' | 'other',
+        now: number,
+      ): Promise<void> {
+        return rw(c.sessions, async () => {
+          const cur = await db.sessions.get(id);
+          if (cur === undefined || !isLive(cur)) throw new NotFoundError('sessions', id);
+          if (!cur.distractions.some((d) => d.at === at)) return;
+          const distractions = cur.distractions.map((d) => (d.at === at ? { ...d, reason } : d));
+          await updateIn(c.sessions, id, { distractions }, now);
+        });
+      },
+      /** `limit` ostatnich zakończonych sesji, od najstarszej (wejście `suggestSessionLength`). */
+      async recent(limit: number): Promise<FocusSession[]> {
+        const list = await db.sessions
+          .orderBy('startedAt')
+          .reverse()
+          .filter((s) => isLive(s) && isTerminal(s))
+          .limit(limit)
+          .toArray();
+        return list.reverse();
       },
     },
     notes: {
