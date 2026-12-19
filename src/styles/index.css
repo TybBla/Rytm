@@ -95,3 +95,82 @@ html[data-calm='true'] *::after {
     transition: none !important;
   }
 }
+
+/* Przejście między zakładkami po kliknięciu (Task 12): View Transition całej strony
+   (przesunięcie 24 px + przenikanie, 220 ms); pasek nawigacji ma własną nazwę `nav`,
+   więc stoi w miejscu. Kierunek z `html[data-tab-dir]` (ustawia NavBar przed nawigacją). */
+@keyframes rytm-tab-out-forward {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes rytm-tab-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes rytm-tab-out-back {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes rytm-tab-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+/* dotyk w trakcie przejścia trafia w żywą stronę (gest przesunięcia kończy przejście) */
+::view-transition {
+  pointer-events: none;
+}
+html[data-tab-dir]::view-transition-old(root),
+html[data-tab-dir]::view-transition-new(root),
+html[data-tab-dir]::view-transition-group(nav),
+html[data-tab-dir]::view-transition-old(nav),
+html[data-tab-dir]::view-transition-new(nav) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-fill-mode: both;
+}
+html[data-tab-dir='forward']::view-transition-old(root) {
+  animation-name: rytm-tab-out-forward;
+}
+html[data-tab-dir='forward']::view-transition-new(root) {
+  animation-name: rytm-tab-in-forward;
+}
+html[data-tab-dir='back']::view-transition-old(root) {
+  animation-name: rytm-tab-out-back;
+}
+html[data-tab-dir='back']::view-transition-new(root) {
+  animation-name: rytm-tab-in-back;
+}
+/* RTL: zakładka „dalej” leży po lewej — kierunek przesunięcia odwrócony */
+html[dir='rtl'][data-tab-dir='forward']::view-transition-old(root) {
+  animation-name: rytm-tab-out-back;
+}
+html[dir='rtl'][data-tab-dir='forward']::view-transition-new(root) {
+  animation-name: rytm-tab-in-back;
+}
+html[dir='rtl'][data-tab-dir='back']::view-transition-old(root) {
+  animation-name: rytm-tab-out-forward;
+}
+html[dir='rtl'][data-tab-dir='back']::view-transition-new(root) {
+  animation-name: rytm-tab-in-forward;
+}
+/* Zapas na wypadek przejścia mimo ograniczenia ruchu (NavBar wtedy go nie zleca) */
+html[data-calm='true']::view-transition-group(*),
+html[data-calm='true']::view-transition-old(*),
+html[data-calm='true']::view-transition-new(*) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

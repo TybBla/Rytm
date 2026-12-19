@@ -2,7 +2,6 @@ import { lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { ErrorScreen } from '@/screens/ErrorScreen';
 import { FocusScreen } from '@/screens/FocusScreen';
-import { NotesScreen } from '@/screens/NotesScreen';
 import { LazyRouteBoundary } from '@/screens/notes/LazyRouteBoundary';
 import { RouteLoading } from '@/screens/notes/RouteLoading';
 import { NotFoundScreen } from '@/screens/NotFoundScreen';
@@ -12,7 +11,11 @@ import { TodayScreen } from '@/screens/TodayScreen';
 import { AppLayout } from './AppLayout';
 import { ROUTES } from './routes';
 
-// edytor i druk ciągną TipTapa — osobne chunki (Ruling 30)
+// edytor i druk ciągną TipTapa — osobne chunki (Ruling 30); lista notatek też leniwa
+// (budżet głównego chunka ≤ 891 + 25 kB, Task 12)
+const NotesScreen = lazy(() =>
+  import('@/screens/NotesScreen').then((m) => ({ default: m.NotesScreen })),
+);
 const NoteEditorScreen = lazy(() =>
   import('@/screens/notes/NoteEditorScreen').then((m) => ({ default: m.NoteEditorScreen })),
 );
@@ -27,7 +30,16 @@ export const routes: RouteObject[] = [
     children: [
       { path: ROUTES.today, element: <TodayScreen /> },
       { path: ROUTES.focus, element: <FocusScreen /> },
-      { path: ROUTES.notes, element: <NotesScreen /> },
+      {
+        path: ROUTES.notes,
+        element: (
+          <LazyRouteBoundary>
+            <Suspense fallback={<RouteLoading />}>
+              <NotesScreen />
+            </Suspense>
+          </LazyRouteBoundary>
+        ),
+      },
       {
         path: ROUTES.note,
         element: (

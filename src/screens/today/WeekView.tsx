@@ -105,6 +105,8 @@ export function WeekView({ today }: { today: DayKey }) {
       <div
         role="group"
         aria-label={t('week.strip')}
+        // przesunięcie po pasku dni nie zmienia zakładki (Task 12)
+        data-no-swipe=""
         className="mt-1 grid grid-cols-[repeat(7,minmax(0,1fr))] gap-0.5"
       >
         {week.map((d) => {

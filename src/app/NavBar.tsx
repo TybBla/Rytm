@@ -1,32 +1,43 @@
 import { ChartColumn, FileText, Hourglass, SlidersHorizontal, Sunrise } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import { cn } from '@/lib/utils';
+import { useMotionReduced } from './motion';
 import { ROUTES } from './routes';
+import { TAB_PATHS, tabDirection, tabIndexOf, type TabPath } from './tabOrder';
 
 type NavKey = 'today' | 'focus' | 'notes' | 'stats' | 'settings';
 
-const ITEMS: readonly {
-  key: NavKey;
-  to: string;
-  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-}[] = [
-  { key: 'today', to: ROUTES.today, icon: Sunrise },
-  { key: 'focus', to: ROUTES.focus, icon: Hourglass },
-  { key: 'notes', to: ROUTES.notes, icon: FileText },
-  { key: 'stats', to: ROUTES.stats, icon: ChartColumn },
-  { key: 'settings', to: ROUTES.settings, icon: SlidersHorizontal },
-];
+const ITEM: Record<
+  TabPath,
+  { key: NavKey; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }> }
+> = {
+  [ROUTES.today]: { key: 'today', icon: Sunrise },
+  [ROUTES.focus]: { key: 'focus', icon: Hourglass },
+  [ROUTES.notes]: { key: 'notes', icon: FileText },
+  [ROUTES.stats]: { key: 'stats', icon: ChartColumn },
+  [ROUTES.settings]: { key: 'settings', icon: SlidersHorizontal },
+};
+
+/** Kolejność z `TAB_PATHS` (ta sama, której używa gest przesunięcia). */
+const ITEMS = TAB_PATHS.map((to) => ({ to, ...ITEM[to] }));
 
 // Etykiety mają stałe 13 px (bez skali tekstu): pasek nie może rosnąć razem ze skalą,
 // a 13 px to minimum czytelności.
+// Kliknięcie animuje View Transition (Task 12): kierunek w `html[data-tab-dir]` ustawiany
+// przed nawigacją; pasek ma własne `view-transition-name`, więc stoi w miejscu. Przy
+// „Spokojnym widoku”/`prefers-reduced-motion` i na bieżącej zakładce — bez przejścia.
 export function NavBar() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const reduced = useMotionReduced();
+  const current = tabIndexOf(pathname);
   return (
     <nav
       aria-label={t('nav.label')}
       className={cn(
+        '[view-transition-name:nav]',
         'bg-surface border-hairline fixed z-10 border shadow-sm',
         // mobile: pływający dolny pasek
         'right-1 bottom-[max(0.25rem,env(safe-area-inset-bottom))] left-1 rounded-nav p-0.5',
@@ -35,11 +46,15 @@ export function NavBar() {
       )}
     >
       <ul className="grid grid-cols-5 gap-0 min-[840px]:grid-cols-1 min-[840px]:content-start">
-        {ITEMS.map(({ key, to, icon: Icon }) => (
+        {ITEMS.map(({ key, to, icon: Icon }, i) => (
           <li key={key} className="min-w-0">
             <NavLink
               to={to}
               end={to === ROUTES.today}
+              viewTransition={!reduced && current !== i}
+              onClick={() => {
+                document.documentElement.dataset['tabDir'] = tabDirection(pathname, i);
+              }}
               className={({ isActive }) =>
                 cn(
                   'rounded-tab flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 px-0 py-1.5 text-center leading-tight font-medium',

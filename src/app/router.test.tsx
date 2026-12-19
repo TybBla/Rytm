@@ -95,3 +95,24 @@ describe('trasy notatek', () => {
     expect(screen.getByRole('heading', { name: pl.screens.notFound.emptyTitle })).toBeVisible();
   });
 });
+
+describe('AppLayout: gest przesunięcia (Task 12)', () => {
+  const main = () => screen.getByRole('main');
+
+  it('zakładka → touch-action pan-y i pinch-zoom', () => {
+    renderAt('/');
+    expect(main()).toHaveClass('touch-pan-y', 'touch-pinch-zoom');
+  });
+
+  it('podstrona notatki bez gestu', async () => {
+    renderAt('/notatki/abc');
+    expect(await screen.findByText('edytor-zaślepka')).toBeVisible();
+    expect(main()).not.toHaveClass('touch-pan-y');
+  });
+
+  it('pełny ekran sesji bez gestu', () => {
+    state.session = { status: 'running' };
+    renderAt('/fokus');
+    expect(main()).not.toHaveClass('touch-pan-y');
+  });
+});
