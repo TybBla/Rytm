@@ -18,6 +18,9 @@
  * BroadcastChannel `canTakeOver === false` (UI nie pokazuje „Przejmij tutaj”), a wywołane
  * mimo to `takeOver` po prostu kradnie po czasie.
  *
+ * Nazwy blokady i kanału są parametrami (`lockName`/`channelName`, domyślnie Fokusu): ten sam
+ * protokół pilnuje jednej karty-pisarza notatki (`rytm-note:<id>`, Ruling 12 etapu 1e).
+ *
  * Moduł nie zna sesji: blokadę bierze się tylko przy sesji `running|paused` i zwalnia po jej
  * końcu (Ruling 2), a po zdobyciu (także `'handoff'`) stan czyta się z Dexie przez
  * `recoverSession` (Ruling 3) — to robi wołający (FocusRuntime).
@@ -113,6 +116,10 @@ export interface TabCoordinatorDeps {
   openChannel: ((name: string) => BroadcastChannel) | undefined;
   tabId: string;
   setTimeout: typeof setTimeout;
+  /** Nazwa blokady Web Locks; domyślnie `LOCK_NAME` (Fokus). Notatki: `rytm-note:<id>`. */
+  lockName?: string;
+  /** Nazwa kanału BroadcastChannel; domyślnie `CHANNEL_NAME` (Fokus). */
+  channelName?: string;
   /**
    * Błąd rzucony przez słuchacza `onLost` (izolowany: nie blokuje zwolnienia ani `released`).
    * Domyślnie rzucany ponownie w `queueMicrotask` (trafia do `window.onerror`).
@@ -132,6 +139,8 @@ const toError = (err: unknown): Error => (err instanceof Error ? err : new Error
 
 export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   const { locks, tabId } = deps;
+  const lockName = deps.lockName ?? LOCK_NAME;
+  const channelName = deps.channelName ?? CHANNEL_NAME;
   const schedule = deps.setTimeout;
   const lostListeners = new Set<() => void>();
   const reportError =
@@ -158,7 +167,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
   let channel: BroadcastChannel | null = null;
   if (deps.openChannel !== undefined) {
     try {
-      channel = deps.openChannel(CHANNEL_NAME);
+      channel = deps.openChannel(channelName);
     } catch {
       channel = null;
     }
@@ -200,7 +209,7 @@ export function createTabCoordinator(deps: TabCoordinatorDeps): TabCoordinator {
       let token: { readonly release: () => void } | null = null;
       let request: Promise<unknown>;
       try {
-        request = lockManager.request(LOCK_NAME, options, (lock) => {
+        request = lockManager.request(lockName, options, (lock) => {
           if (lock === null || closed) {
             resolve(false);
             return undefined;

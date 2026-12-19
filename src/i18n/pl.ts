@@ -102,6 +102,12 @@ export const pl = {
       privacy: 'Twoje dane zostają na tym urządzeniu. Aplikacja działa bez konta i bez internetu.',
     },
   },
+  notes: {
+    editor: {
+      conflictCopyTitle: '{{title}} (wersja z innej karty, {{date}})',
+      draftCopyTitle: '{{title}} (niezapisana wersja, {{date}})',
+    },
+  },
   notify: {
     sessionEndTitle: 'Sesja skończona',
     sessionEndBody: 'Czas na chwilę oddechu.',

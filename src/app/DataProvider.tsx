@@ -5,9 +5,13 @@ import { createRepositories, seedDefaults } from '@/data/repositories';
 import { i18n, initI18n, resolveLanguage } from '@/i18n';
 import { ErrorScreen } from '@/screens/ErrorScreen';
 import { applySettingsToDocument } from './applySettings';
+import { createFlushRegistry } from './flushRegistry';
 import { DataContext, useSettings } from './hooks';
 
 type Phase = 'loading' | 'ready' | 'error' | 'outdated';
+
+/** Najdłuższe czekanie na haki opróżniania przed zamknięciem bazy (Ruling 15 etapu 1e). */
+export const FLUSH_TIMEOUT_MS = 1000;
 
 /** Utrzymuje `<html>` i język i18n zgodne z zapisanymi ustawieniami. */
 function SettingsEffects() {
@@ -53,6 +57,8 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
   const [phase, setPhase] = useState<Phase>('loading');
   const [blocked, setBlocked] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // jeden rejestr na życie providera — haki przeżywają ponowienie otwarcia bazy
+  const [flush] = useState(createFlushRegistry);
   const db = injected ?? owned;
   const repos = useMemo(() => (db === undefined ? undefined : createRepositories(db)), [db]);
 
@@ -64,10 +70,16 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
     let outdated = false;
     // Inna karta podnosi wersję schematu: zamykamy połączenie (inaczej jej aktualizacja
     // wisi), a użytkownik odświeża. Zwrócenie false wyłącza domyślną obsługę Dexie.
+    // Przedtem haki opróżniania: `sync` (szkic awaryjny) od razu, `async` (zapis w toku do tego
+    // połączenia) najwyżej FLUSH_TIMEOUT_MS — inaczej debounce w toku zginąłby z bazą.
     const onVersionChange = (): boolean => {
       outdated = true;
-      db.close();
-      if (!cancelled) setPhase('outdated');
+      const finish = (): void => {
+        db.close();
+        if (!cancelled) setPhase('outdated');
+      };
+      if (flush.size === 0) finish();
+      else void flush.flushAll(FLUSH_TIMEOUT_MS).finally(finish);
       return false;
     };
     const onBlocked = (): void => {
@@ -117,11 +129,11 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
           db.close();
         }, 0);
     };
-  }, [db, repos, injected, attempt]);
+  }, [db, repos, injected, attempt, flush]);
 
   const value = useMemo(
-    () => (db === undefined || repos === undefined ? undefined : { db, repos }),
-    [db, repos],
+    () => (db === undefined || repos === undefined ? undefined : { db, repos, flush }),
+    [db, repos, flush],
   );
 
   if (phase === 'error') {

@@ -29,6 +29,8 @@ afterEach(() => {
 interface TabOpts {
   locks?: LockManager | undefined;
   openChannel?: ((name: string) => BroadcastChannel) | undefined;
+  lockName?: string;
+  channelName?: string;
 }
 
 /** Karta z własnym klientem blokad i kanałem; `channels` pozwala „zamrozić” kartę (zamknąć jej kanał). */
@@ -43,7 +45,14 @@ function tab(tabId: string, opts: TabOpts = {}) {
           channels.push(ch);
           return ch;
         };
-  const coordinator = createTabCoordinator({ locks, openChannel, tabId, setTimeout });
+  const coordinator = createTabCoordinator({
+    locks,
+    openChannel,
+    tabId,
+    setTimeout,
+    ...(opts.lockName !== undefined && { lockName: opts.lockName }),
+    ...(opts.channelName !== undefined && { channelName: opts.channelName }),
+  });
   made.push(coordinator);
   const lost = vi.fn();
   coordinator.onLost(lost);
@@ -568,6 +577,52 @@ describe('createTabCoordinator', () => {
       const a = tab('A', { locks: broken });
       expect(await a.coordinator.tryAcquire()).toBe(false);
     });
+  });
+});
+
+describe('createTabCoordinator: własne nazwy blokady i kanału', () => {
+  const note = (tabId: string, id: string) =>
+    tab(tabId, { lockName: 'rytm-note:' + id, channelName: 'rytm-note:' + id });
+
+  it('różne nazwy → niezależne blokady (obie karty właścicielami)', async () => {
+    const a = note('A', 'a');
+    const b = note('B', 'b');
+    expect(await a.coordinator.tryAcquire()).toBe(true);
+    expect(await b.coordinator.tryAcquire()).toBe(true);
+    expect(core.holder('rytm-note:a')).toBe(a.locks);
+    expect(core.holder('rytm-note:b')).toBe(b.locks);
+    expect(core.holder(LOCK_NAME)).toBeNull();
+  });
+
+  it('ta sama nazwa → druga false; takeOver → handoff, pierwsza onLost', async () => {
+    const a = note('A', 'a');
+    const b = note('B', 'a');
+    expect(await a.coordinator.tryAcquire()).toBe(true);
+    expect(await b.coordinator.tryAcquire()).toBe(false);
+    expect(await b.coordinator.takeOver()).toBe('handoff');
+    expect(a.lost).toHaveBeenCalledTimes(1);
+    expect(core.holder('rytm-note:a')).toBe(b.locks);
+  });
+
+  it('kanał o własnej nazwie: Fokus nie słyszy wiadomości notatki i odwrotnie', async () => {
+    const focusOwner = tab('F');
+    const noteOwner = note('A', 'a');
+    await focusOwner.coordinator.tryAcquire();
+    await noteOwner.coordinator.tryAcquire();
+    expect(bus.openCount('rytm-note:a')).toBe(1);
+    const other = note('B', 'a');
+    expect(await other.coordinator.takeOver()).toBe('handoff');
+    await flush();
+    expect(noteOwner.lost).toHaveBeenCalledTimes(1);
+    expect(focusOwner.lost).not.toHaveBeenCalled();
+    expect(core.holder(LOCK_NAME)).toBe(focusOwner.locks);
+  });
+
+  it('brak nazw → domyślne nazwy Fokusu', async () => {
+    const a = tab('A');
+    await a.coordinator.tryAcquire();
+    expect(core.holder(LOCK_NAME)).toBe(a.locks);
+    expect(bus.openCount(CHANNEL_NAME)).toBe(1);
   });
 });
 

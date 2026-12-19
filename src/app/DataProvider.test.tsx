@@ -1,13 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Dexie from 'dexie';
-import { StrictMode } from 'react';
+import { StrictMode, useMemo } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, RytmDB } from '@/data/db';
 import * as repositories from '@/data/repositories';
 import { pl } from '@/i18n';
 import { DataProvider } from './DataProvider';
-import { useActiveSession, useSettings } from './hooks';
+import type { FlushHook } from './flushRegistry';
+import { useActiveSession, useRegisterFlush, useRepos, useSettings } from './hooks';
 
 let n = 0;
 const freshDb = () => createDb('dp-test-' + String(n++));
@@ -261,5 +262,104 @@ describe('DataProvider', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
     newer.close();
+  });
+
+  describe('opróżnianie przed versionchange', () => {
+    /** Komponent z hakiem: `async` zapisuje notatkę w bazie tej karty. */
+    function FlushProbe({ order, hang = false }: { order: string[]; hang?: boolean }) {
+      const repos = useRepos();
+      const hook = useMemo<FlushHook>(
+        () => ({
+          sync: () => {
+            order.push('sync');
+          },
+          async: async () => {
+            order.push('async');
+            if (hang) return new Promise<void>(() => undefined);
+            await repos.notes.create({ id: 'note-flush', title: 'Notatka A' }, Date.now());
+            order.push('saved');
+          },
+        }),
+        [repos, order, hang],
+      );
+      useRegisterFlush(hook);
+      return <p>gotowe</p>;
+    }
+
+    it('zarejestrowany hak zapisuje rekord przed zamknięciem bazy, potem ekran odświeżenia', async () => {
+      const name = 'rytm-test-vc-flush';
+      const db = createDb(name);
+      const order: string[] = [];
+      render(
+        <StrictMode>
+          <DataProvider db={db}>
+            <FlushProbe order={order} />
+          </DataProvider>
+        </StrictMode>,
+      );
+      expect(await screen.findByText('gotowe')).toBeInTheDocument();
+
+      // druga instancja (nowsza wersja); tabela `notes` zadeklarowana, żeby przeżyła aktualizację
+      const newer = new Dexie(name);
+      newer.version(3).stores({ notes: 'id, title, *linkedNoteIds, updatedAt' });
+      await newer.open();
+
+      expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+      expect(order).toEqual(['sync', 'async', 'saved']);
+      expect(db.isOpen()).toBe(false);
+      expect(await newer.table('notes').get('note-flush')).toMatchObject({
+        id: 'note-flush',
+        title: 'Notatka A',
+      });
+      newer.close();
+    });
+
+    it('wiszący hak → baza zamknięta po limicie 1 s, ekran odświeżenia', async () => {
+      const name = 'rytm-test-vc-hang';
+      const db = createDb(name);
+      const order: string[] = [];
+      render(
+        <DataProvider db={db}>
+          <FlushProbe order={order} hang />
+        </DataProvider>,
+      );
+      expect(await screen.findByText('gotowe')).toBeInTheDocument();
+      const started = Date.now();
+      const newer = new Dexie(name);
+      newer.version(3).stores({});
+      await newer.open();
+      expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+      expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+      expect(order).toEqual(['sync', 'async']);
+      newer.close();
+    });
+
+    it('odmontowany komponent odrejestrowuje hak; useRegisterFlush(null) nic nie rejestruje', async () => {
+      const name = 'rytm-test-vc-unreg';
+      const db = createDb(name);
+      const order: string[] = [];
+      function NullProbe() {
+        useRegisterFlush(null);
+        return <p>pusty</p>;
+      }
+      const view = render(
+        <DataProvider db={db}>
+          <FlushProbe order={order} />
+          <NullProbe />
+        </DataProvider>,
+      );
+      expect(await screen.findByText('gotowe')).toBeInTheDocument();
+      view.rerender(
+        <DataProvider db={db}>
+          <NullProbe />
+        </DataProvider>,
+      );
+      const newer = new Dexie(name);
+      newer.version(3).stores({});
+      await newer.open();
+      expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+      expect(order).toEqual([]);
+      newer.close();
+    });
   });
 });

@@ -1,12 +1,15 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { RytmDB } from '@/data/db';
 import type { Repositories } from '@/data/repositories';
 import type { FocusSession, Settings } from '@/data/schemas';
+import type { FlushHook, FlushRegistry } from './flushRegistry';
 
 export interface DataContextValue {
   db: RytmDB;
   repos: Repositories;
+  /** Haki opróżniania wołane przed zamknięciem bazy przy `versionchange` (Ruling 15 etapu 1e). */
+  flush: FlushRegistry;
 }
 
 export const DataContext = createContext<DataContextValue | undefined>(undefined);
@@ -35,4 +38,16 @@ export function useSettings(): Settings | undefined {
 export function useActiveSession(): FocusSession | null | undefined {
   const repos = useRepos();
   return useLiveQuery(async () => (await repos.sessions.active())[0] ?? null, [repos]);
+}
+
+/**
+ * Rejestruje hak opróżniania (np. autozapis notatki) na czas montażu; `null` = nic.
+ * Hak powinien być stabilny (`useMemo`) — zmiana obiektu to ponowna rejestracja.
+ */
+export function useRegisterFlush(hook: FlushHook | null): void {
+  const registry = useData().flush;
+  useEffect(() => {
+    if (hook === null) return;
+    return registry.register(hook);
+  }, [registry, hook]);
 }

@@ -105,6 +105,12 @@ export const en: Translation = {
         'Your data stays on this device. The app works without an account and without internet.',
     },
   },
+  notes: {
+    editor: {
+      conflictCopyTitle: '{{title}} (version from another tab, {{date}})',
+      draftCopyTitle: '{{title}} (unsaved version, {{date}})',
+    },
+  },
   notify: {
     sessionEndTitle: 'Session finished',
     sessionEndBody: 'Time for a moment to breathe.',
