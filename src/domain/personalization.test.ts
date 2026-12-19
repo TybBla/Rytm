@@ -56,9 +56,19 @@ describe('suggestSessionLength', () => {
   });
   it('ignores sessions shorter than MIN_COUNTED_MS (§7.1)', () => {
     const blip: Rec = { status: 'abandoned', plannedMs: 25 * MIN, accumulatedActiveMs: 59_999 };
-    expect(suggestSessionLength(Array.from({ length: 5 }, () => blip), 25)).toBeNull();
+    expect(
+      suggestSessionLength(
+        Array.from({ length: 5 }, () => blip),
+        25,
+      ),
+    ).toBeNull();
     const counted: Rec = { ...blip, accumulatedActiveMs: MIN };
-    expect(suggestSessionLength(Array.from({ length: 5 }, () => counted), 25)).toBe(20);
+    expect(
+      suggestSessionLength(
+        Array.from({ length: 5 }, () => counted),
+        25,
+      ),
+    ).toBe(20);
     // blips do not occupy slots in the 10-session window either
     expect(
       suggestSessionLength(
