@@ -10,12 +10,14 @@
  * - Zapisy szeregowane: nigdy dwa `persist` naraz; `flush()` w trakcie zapisu kolejkuje jeden
  *   następny (równoległe wywołania dostają tę samą obietnicę). Migawka czytana (`read`) dopiero
  *   w chwili startu zapisu; równa ostatnio zapisanej (`JSON.stringify`) → bez `persist`.
- * - Wyjątek `persist` (lub `read`) → `error`, szkic awaryjny (`writeDraft`, tylko gdy migawka
- *   inna niż ostatnio zapisana w szkicu) i ponowienie po `RETRY_MS` (potem co 10 s).
+ * - Odrzucenie `persist` (lub wyjątek `read`) → `error`, szkic awaryjny bieżącego stanu (nigdy
+ *   nadpisujący nowszego szkicu; pominięty, gdy szkic tej migawki już jest) i ponowienie po
+ *   `RETRY_MS` (potem co 10 s).
  * - `flushSync()` (ukrycie karty, `pagehide`, oddanie karty, `versionchange`): przy
  *   niezapisanych zmianach najpierw synchronicznie szkic, potem `void flush()`.
  * - Szkic usuwany (`clearDraft`) tylko po udanym zapisie migawki co najmniej tak nowej jak
  *   ostatni szkic — szkic z nowszą zmianą (doszłą w trakcie zapisu) zostaje.
+ * - Po `dispose()` publiczne `flush`/`flushSync` nic nie robią (sam `dispose` robi ostatni zapis).
  */
 import type { NoteStatus } from '@/data/schemas';
 import type { NoteDoc } from '@/domain/noteDoc';
@@ -51,9 +53,16 @@ export interface NoteSaver {
 
 export interface NoteSaverDeps {
   read: () => NoteSnapshot;
+  /**
+   * Zapis migawki do bazy. **Kontrakt:** rozwiązanie = migawka jest w bazie (saver uznaje ją za
+   * zapisaną i usuwa szkic awaryjny). Każdy wynik, który nie jest zapisem — notatka usunięta
+   * w innej karcie (`deleted`), brak rekordu (`missing`), błąd — MUSI odrzucić: szkic zostaje,
+   * stan `error`, ponowienie wg `RETRY_MS` (wołający może je zakończyć przez `dispose`).
+   */
   persist: (s: NoteSnapshot) => Promise<void>;
   isComposing: () => boolean;
-  writeDraft: (s: NoteSnapshot) => void;
+  /** Szkic awaryjny; `true` = zapisany. `false`/wyjątek (limit pamięci) = brak szkicu. */
+  writeDraft: (s: NoteSnapshot) => boolean;
   clearDraft: () => void;
   onState: (s: SaveState) => void;
   setTimeout: typeof setTimeout;
@@ -82,11 +91,17 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
 
   let running: Promise<void> | null = null;
   let queued: Promise<void> | null = null;
+  /** Pokolenie bazy porównania: `markSaved` w trakcie zapisu unieważnia jego księgowanie. */
+  let generation = 0;
 
   const setState = (s: SaveState): void => {
     if (state === s) return;
     state = s;
-    deps.onState(s);
+    try {
+      deps.onState(s);
+    } catch {
+      // słuchacz UI nie może zablokować kolejki zapisów (odrzucona `queued`)
+    }
   };
 
   const stopDebounce = (): void => {
@@ -123,7 +138,7 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
       deferredByComposition = true;
       return;
     }
-    void flush();
+    void flushNow();
   };
 
   const scheduleDebounce = (): void => {
@@ -137,11 +152,28 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
       return;
     }
     try {
-      deps.writeDraft(snap);
-      draft = { key, seq: atSeq };
+      // tylko udany zapis jest zapamiętany — po porażce (limit) następna okazja spróbuje znowu
+      if (deps.writeDraft(snap)) draft = { key, seq: atSeq };
     } catch {
       // szkic to zabezpieczenie — jego błąd (limit pamięci) nie może zatrzymać zapisu
     }
+  };
+
+  /**
+   * Szkic po nieudanym zapisie migawki z chwili `atSeq`: nigdy nie nadpisuje nowszego szkicu
+   * (np. z `flushSync` w trakcie zapisu). Szkic z bieżącego stanu edytora, gdy się da.
+   */
+  const draftAfterFailure = (snap: NoteSnapshot, key: string, atSeq: number): void => {
+    const now = seq;
+    if (draft !== null && draft.seq >= now) return;
+    try {
+      const cur = deps.read();
+      writeDraftOf(cur, JSON.stringify(cur), now);
+      return;
+    } catch {
+      // edytor niedostępny — zostaje migawka z chwili zapisu
+    }
+    if (draft === null || draft.seq < atSeq) writeDraftOf(snap, key, atSeq);
   };
 
   const scheduleRetry = (): void => {
@@ -151,12 +183,13 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
     retryCount += 1;
     retryTimer = deps.setTimeout(() => {
       retryTimer = undefined;
-      void flush();
+      void flushNow();
     }, delay);
   };
 
   const saveOnce = async (): Promise<void> => {
     const atSeq = seq;
+    const myGen = generation;
     let snap: NoteSnapshot;
     let key: string;
     try {
@@ -169,11 +202,17 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
     }
     if (key !== lastSavedKey) {
       setState('saving');
+      let failed = false;
       try {
         await deps.persist(snap);
       } catch {
+        failed = true;
+      }
+      // `markSaved` w trakcie: baza porównania jest nowsza — wynik tego zapisu nieistotny
+      if (myGen !== generation) return;
+      if (failed) {
         setState('error');
-        writeDraftOf(snap, key, atSeq);
+        draftAfterFailure(snap, key, atSeq);
         scheduleRetry();
         return;
       }
@@ -201,7 +240,8 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
     return p;
   };
 
-  function flush(): Promise<void> {
+  /** Zapis teraz (szeregowany) — wewnętrznie także po `dispose` (ostatni zapis). */
+  function flushNow(): Promise<void> {
     clearSaveTimers();
     if (queued !== null) return queued;
     if (running === null) return start();
@@ -229,8 +269,11 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
       deferredByComposition = false;
       scheduleDebounce();
     },
-    flush,
+    flush() {
+      return disposed ? Promise.resolve() : flushNow();
+    },
     flushSync() {
+      if (disposed) return;
       if (hasUnsaved()) {
         try {
           const snap = deps.read();
@@ -240,9 +283,10 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
           // edytor niedostępny — `flush` ustawi `error`
         }
       }
-      void flush();
+      void flushNow();
     },
     markSaved(s) {
+      generation += 1;
       lastSavedKey = JSON.stringify(s);
       savedSeq = seq;
       retryCount = 0;
@@ -252,7 +296,7 @@ export function createNoteSaver(deps: NoteSaverDeps): NoteSaver {
     async dispose() {
       disposed = true;
       try {
-        await flush();
+        await flushNow();
         // zapis kolejkowany w trakcie (np. `flushSync` z `pagehide`)
         while (queued !== null || running !== null) await (queued ?? running);
       } finally {

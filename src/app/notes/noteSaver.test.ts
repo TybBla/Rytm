@@ -22,7 +22,7 @@ interface Deferred {
 }
 
 /** Edytor + zależności zapisu; `persist` domyślnie rozwiązuje się od razu. */
-function setup(initial = 'Treść A') {
+function setup(initial = 'Treść A', onStateHook?: (s: SaveState) => void) {
   const editor = {
     title: 'Notatka A',
     text: initial,
@@ -54,7 +54,7 @@ function setup(initial = 'Treść A') {
       active -= 1;
     }
   });
-  const writeDraft = vi.fn<(s: NoteSnapshot) => void>();
+  const writeDraft = vi.fn<(s: NoteSnapshot) => boolean>(() => true);
   const clearDraft = vi.fn<() => void>();
   const states: SaveState[] = [];
   const saver = createNoteSaver({
@@ -65,6 +65,7 @@ function setup(initial = 'Treść A') {
     clearDraft,
     onState: (s) => {
       states.push(s);
+      onStateHook?.(s);
     },
     setTimeout,
     clearTimeout,
@@ -395,6 +396,112 @@ describe('createNoteSaver', () => {
     t.saver.change();
     await expect(t.saver.flush()).resolves.toBeUndefined();
     expect(t.saver.state).toBe('error');
+  });
+});
+
+describe('createNoteSaver: poprawki przeglądu', () => {
+  it('nieudany starszy zapis nie nadpisuje nowszego szkicu z flushSync', async () => {
+    const t = track(setup());
+    t.saver.markSaved(t.read());
+    t.setMode('manual');
+    t.type('Treść A2');
+    void t.saver.flush(); // zapis „A2” w toku
+    t.type('Treść B');
+    t.saver.flushSync(); // szkic „B”, zapis „B” w kolejce
+    expect(t.writeDraft.mock.calls.at(-1)?.[0].doc).toEqual(docOf('Treść B'));
+    t.pending.shift()?.reject(new Error('zapis nieudany')); // „A2” odrzucony
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.writeDraft).toHaveBeenCalledTimes(1);
+    expect(t.writeDraft.mock.calls.at(-1)?.[0].doc).toEqual(docOf('Treść B'));
+    t.pending.shift()?.resolve(); // „B” zapisany
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.saved.at(-1)?.doc).toEqual(docOf('Treść B'));
+    expect(t.clearDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('nieudany zapis bez szkicu → szkic bieżącego stanu edytora (nowszego niż migawka)', async () => {
+    const t = track(setup());
+    t.saver.markSaved(t.read());
+    t.setMode('manual');
+    t.type('Treść A2');
+    void t.saver.flush();
+    t.type('Treść B'); // bez flushSync
+    t.pending.shift()?.reject(new Error('zapis nieudany'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.writeDraft).toHaveBeenCalledTimes(1);
+    expect(t.writeDraft.mock.calls[0]?.[0].doc).toEqual(docOf('Treść B'));    t.setMode('instant');
+  });
+
+  it('odrzucony persist (np. notatka usunięta) → szkic zostaje, stan error', async () => {
+    const t = track(setup());
+    t.saver.markSaved(t.read());
+    t.persist.mockRejectedValue(new Error('deleted'));
+    t.type('Treść B');
+    t.saver.flushSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.writeDraft).toHaveBeenCalledTimes(1);
+    expect(t.clearDraft).not.toHaveBeenCalled();
+    expect(t.saver.state).toBe('error');
+  });
+
+  it('markSaved w trakcie zapisu → kończący się zapis nie zmienia bazy porównania ani stanu', async () => {
+    const t = track(setup());
+    t.saver.markSaved(t.read());
+    t.setMode('manual');
+    t.type('Treść B');
+    void t.saver.flush();
+    t.editor.text = 'Treść C';
+    t.saver.markSaved(t.read()); // np. przywrócenie: w bazie jest „C”
+    t.pending.shift()?.resolve(); // spóźnione „B”
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.saver.state).toBe('saved');
+    t.saver.change(); // bez zmiany treści względem „C”
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(t.persist).toHaveBeenCalledTimes(1);
+  });
+
+  it('writeDraft → false (limit pamięci) nie jest zapamiętany jako szkic; następna okazja próbuje znowu', async () => {
+    const t = track(setup());
+    t.saver.markSaved(t.read());
+    t.writeDraft.mockReturnValue(false);
+    t.setMode('fail');
+    t.type('Treść B');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(t.writeDraft).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(RETRY_MS[0]);
+    expect(t.writeDraft).toHaveBeenCalledTimes(2);
+    t.writeDraft.mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(RETRY_MS[1]);
+    expect(t.writeDraft).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(RETRY_MS[2]);
+    expect(t.writeDraft).toHaveBeenCalledTimes(3);
+  });
+
+  it('rzucający słuchacz onState nie blokuje kolejki zapisów', async () => {
+    const t = track(
+      setup('Treść A', () => {
+        throw new Error('słuchacz');
+      }),
+    );
+    t.saver.markSaved(t.read());
+    t.type('Treść B');
+    await expect(t.saver.flush()).resolves.toBeUndefined();
+    t.type('Treść C');
+    await expect(t.saver.flush()).resolves.toBeUndefined();
+    expect(t.persist).toHaveBeenCalledTimes(2);
+    expect(t.saver.state).toBe('saved');
+  });
+
+  it('po dispose flush i flushSync nic nie robią', async () => {
+    const t = setup();
+    t.saver.markSaved(t.read());
+    await t.saver.dispose();
+    t.editor.text = 'Treść B'; // np. edytor jeszcze żyje
+    t.saver.flushSync();
+    await t.saver.flush();
+    expect(t.writeDraft).not.toHaveBeenCalled();
+    expect(t.persist).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

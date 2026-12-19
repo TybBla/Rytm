@@ -67,6 +67,7 @@ describe('createNoteCoordinator', () => {
       isComposing: () => false,
       writeDraft: () => {
         order.push('draft:' + String(core.holder('rytm-note:n1') === a.locks));
+        return true;
       },
       clearDraft: () => undefined,
       onState: () => undefined,
