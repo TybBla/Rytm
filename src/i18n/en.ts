@@ -12,7 +12,7 @@ export const en: Translation = {
     today: {
       title: 'Today',
       emptyTitle: 'A calm day',
-      emptyBody: 'Nothing is planned for today. Adding tasks will arrive soon.',
+      emptyBody: 'Nothing is planned for today. Adding tasks is coming soon.',
       emptyAction: 'Open settings',
     },
     focus: {
@@ -53,9 +53,7 @@ export const en: Translation = {
       'The browser has blocked local storage (for example in private mode), so your data cannot be saved. You can try again.',
     retry: 'Try again',
     routeTitle: 'Something went wrong',
-    routeBody: 'This screen could not be shown. Your data is safe.',
+    routeBody: 'This screen could not be shown.',
     goHome: 'Back to Today',
-    notFoundTitle: 'No such page',
-    notFoundBody: 'There is nothing at this address. You can go back to Today.',
   },
 };

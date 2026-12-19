@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { en } from './en';
 import { pl } from './pl';
 
@@ -27,5 +27,16 @@ describe('zasoby i18n', () => {
   });
   it('zmienne {{...}} w PL i EN są te same', () => {
     for (const [p, s] of plFlat) expect(vars(enFlat.get(p) ?? ''), p).toEqual(vars(s));
+  });
+});
+
+describe('initI18n', () => {
+  it('równoległe wywołania inicjalizują raz; wygrywa ostatni język', async () => {
+    const { i18n, initI18n } = await import('./index');
+    const spy = vi.spyOn(i18n, 'init');
+    await Promise.all([initI18n('pl'), initI18n('en')]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(i18n.language).toBe('en');
+    expect(i18n.t('nav.today')).toBe('Today');
   });
 });

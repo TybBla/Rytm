@@ -37,7 +37,7 @@ export const pl = {
     notFound: {
       title: 'Nie ma takiej strony',
       emptyTitle: 'Nie ma takiej strony',
-      emptyBody: 'Ten adres nic nie zawiera. Możesz wrócić do ekranu Dziś.',
+      emptyBody: 'Pod tym adresem nic nie ma. Możesz wrócić do ekranu Dziś.',
       emptyAction: 'Wróć do Dziś',
     },
   },
@@ -52,10 +52,8 @@ export const pl = {
       'Przeglądarka zablokowała pamięć lokalną (np. w trybie prywatnym), więc dane nie mogą zostać zapisane. Możesz spróbować ponownie.',
     retry: 'Spróbuj ponownie',
     routeTitle: 'Coś poszło nie tak',
-    routeBody: 'Ten ekran nie mógł się wyświetlić. Twoje dane są bezpieczne.',
+    routeBody: 'Ten ekran nie mógł się wyświetlić.',
     goHome: 'Wróć do Dziś',
-    notFoundTitle: 'Nie ma takiej strony',
-    notFoundBody: 'Ten adres nic nie zawiera. Możesz wrócić do ekranu Dziś.',
   },
 } as const;
 

@@ -17,6 +17,9 @@ describe('resolveLanguage', () => {
   it('system + pusta lista → en', () => {
     expect(resolveLanguage('system', [])).toBe('en');
   });
+  it('wielkie litery w tagu', () => {
+    expect(resolveLanguage('system', ['PL'])).toBe('pl');
+  });
   it('jawny wybór wygrywa z przeglądarką', () => {
     expect(resolveLanguage('pl', ['en-US'])).toBe('pl');
   });
