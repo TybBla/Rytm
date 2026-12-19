@@ -222,12 +222,12 @@ function PlanBars({
     },
   ];
   return (
-    <dl className="flex flex-col gap-4">
+    <ul className="flex flex-col gap-4">
       {rows.map((r) => (
-        <div key={r.key} data-row={r.key}>
+        <li key={r.key} data-row={r.key}>
           <div className="text-lg flex flex-wrap items-baseline justify-between gap-x-3">
-            <dt>{r.label}</dt>
-            <dd className="font-semibold tabular-nums">{t('units.min', { n: r.min })}</dd>
+            <span>{r.label}</span>
+            <span className="font-semibold tabular-nums">{t('units.min', { n: r.min })}</span>
           </div>
           <div aria-hidden="true" className="bg-on-field/25 rounded-pill mt-2 h-3">
             <div
@@ -235,8 +235,8 @@ function PlanBars({
               style={{ width: `${String(Math.round((r.min / max) * 100))}%` }}
             />
           </div>
-        </div>
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }
