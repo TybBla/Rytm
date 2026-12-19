@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DayKey } from '../domain/day';
+import { emptyDoc, type NoteDoc } from '../domain/noteDoc';
 import { applyCommand, type SessionState } from '../domain/session';
 import { buildFixtures, loadFixtures } from '../test/fixtures';
 import { createDb, PLANT_ID, type RytmDB } from './db';
 import { newId } from './meta';
 import type { z } from 'zod';
+import type { FieldChanges } from './meta';
 import {
+  AlreadyExistsError,
   createRepositories,
   NotFoundError,
+  type NoteSaveResult,
   seedDefaults,
   type CreateInput,
   type Repositories,
@@ -20,6 +24,7 @@ import {
   SETTINGS_ID,
   SyncOutboxEntrySchema,
   TaskSchema,
+  type Note,
 } from './schemas';
 
 const T0 = 1_766_000_000_000;
@@ -50,6 +55,26 @@ const taskInput = (over: Partial<TaskInput> = {}): TaskInput => ({
   ...over,
 });
 const unplanned = (): TaskInput => ({ title: 'Bez dnia', done: false, source: 'user' });
+
+/** Dokument z akapitem tekstu i linkami `wikiLink` do podanych notatek. */
+function linksDoc(...ids: string[]): NoteDoc {
+  return {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'Treść ' },
+          ...ids.map((noteId) => ({ type: 'wikiLink', attrs: { noteId, label: 'Notatka' } })),
+        ],
+      },
+    ],
+  };
+}
+const textDoc = (text: string): NoteDoc => ({
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
 
 describe('create', () => {
   it('zapisuje rekord z metadanymi, który przetrwa ponowne otwarcie bazy (FR1)', async () => {
@@ -280,24 +305,11 @@ describe('zapytania', () => {
     expect(ids).toEqual(new Set([running.id, paused.id]));
   });
 
-  it('notes.backlinks(B) zwraca A, gdy A.linkedNoteIds zawiera B', async () => {
-    const doc = { type: 'doc' as const };
-    const b = await repo.notes.create(
-      { title: 'B', doc, status: 'seedling', linkedNoteIds: [] },
-      T0,
-    );
-    const a = await repo.notes.create(
-      { title: 'A', doc, status: 'seedling', linkedNoteIds: [b.id, b.id] },
-      T0,
-    );
-    const c = await repo.notes.create(
-      { title: 'C', doc, status: 'tree', linkedNoteIds: [a.id] },
-      T0,
-    );
-    const gone = await repo.notes.create(
-      { title: 'D', doc, status: 'shrub', linkedNoteIds: [b.id] },
-      T0,
-    );
+  it('notes.backlinks(B) zwraca A, gdy A linkuje do B (bez usuniętych)', async () => {
+    const b = await repo.notes.create({ title: 'B' }, T0);
+    const a = await repo.notes.create({ title: 'A', doc: linksDoc(b.id, b.id) }, T0);
+    const c = await repo.notes.create({ title: 'C', doc: linksDoc(a.id), status: 'tree' }, T0);
+    const gone = await repo.notes.create({ title: 'D', doc: linksDoc(b.id) }, T0);
     await repo.notes.remove(gone.id, T0 + 1);
     expect((await repo.notes.backlinks(b.id)).map((n) => n.id)).toEqual([a.id]);
     expect((await repo.notes.backlinks(a.id)).map((n) => n.id)).toEqual([c.id]);
@@ -670,5 +682,337 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     await startAt(T0 + 200 * MIN, 25);
     const recent = await repo.sessions.recent(10);
     expect(recent.map((s) => s.id)).toEqual(ids.slice(2));
+  });
+});
+
+describe('notes: create, saveContent (CAS + kopia), restore, removeIfEmpty, forSession', () => {
+  const copyTitle = (t: string): string => `${t} (kopia)`;
+  const opts = { createIfMissing: false, copyTitle };
+  const docClock = (n: Note): number | null => n.fieldClock['doc'] ?? null;
+  const saved = (r: NoteSaveResult): Note => {
+    if (r.kind !== 'saved') throw new Error(`oczekiwano saved, jest ${r.kind}`);
+    return r.note;
+  };
+
+  it('create: linkedNoteIds bez duplikatów i bez siebie, status seedling, outbox z doc i linkami', async () => {
+    const aId = newId();
+    const a = await repo.notes.create(
+      { id: aId, title: 'Notatka A', doc: linksDoc('B', 'B', aId) },
+      T0,
+    );
+    expect(a).toMatchObject({ id: aId, linkedNoteIds: ['B'], status: 'seedling' });
+    const [entry] = await db.outbox.toArray();
+    expect(entry).toMatchObject({ table: 'notes', recordId: aId });
+    expect(entry?.changedFields).toEqual(expect.arrayContaining(['doc', 'linkedNoteIds']));
+    expect(a.fieldClock['doc']).toBe(T0);
+  });
+
+  it('create bez doc → pusty dokument; istniejące id → AlreadyExistsError', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    expect(a.doc).toEqual(emptyDoc());
+    expect(a.linkedNoteIds).toEqual([]);
+    await repo.notes.remove(a.id, T0 + 1);
+    await expect(
+      repo.notes.create({ id: a.id, title: 'Notatka B' }, T0 + 2),
+    ).rejects.toBeInstanceOf(AlreadyExistsError);
+  });
+
+  it('create normalizuje dokument (nieznany węzeł → jego tekst)', async () => {
+    const raw: NoteDoc = {
+      type: 'doc',
+      content: [{ type: 'image', content: [{ type: 'text', text: 'x' }] }],
+    };
+    const a = await repo.notes.create({ title: 'Notatka A', doc: raw }, T0);
+    expect(JSON.stringify(a.doc)).not.toContain('image');
+    expect(JSON.stringify(a.doc)).toContain('"x"');
+  });
+
+  it('update z doc lub linkedNoteIds → TypeError, nic nie zapisane; title działa', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    const before = await db.outbox.count();
+    const withDoc: FieldChanges<Note> = { doc: { ...textDoc('x') } };
+    const withLinks: FieldChanges<Note> = { linkedNoteIds: ['B'] };
+    await expect(repo.notes.update(a.id, withDoc, T0 + 1)).rejects.toBeInstanceOf(TypeError);
+    await expect(repo.notes.update(a.id, withLinks, T0 + 1)).rejects.toBeInstanceOf(TypeError);
+    expect(await db.outbox.count()).toBe(before);
+    expect((await repo.notes.update(a.id, { title: 'Notatka B' }, T0 + 2)).title).toBe('Notatka B');
+  });
+
+  it('backlinks aktualne po saveContent bez linku (indeks multiEntry)', async () => {
+    const b = await repo.notes.create({ title: 'B' }, T0);
+    const a = await repo.notes.create({ title: 'Notatka A', doc: linksDoc(b.id) }, T0);
+    expect((await repo.notes.backlinks(b.id)).map((n) => n.id)).toEqual([a.id]);
+    const r = saved(
+      await repo.notes.saveContent(
+        a.id,
+        { doc: textDoc('bez linku') },
+        { docClock: T0 },
+        T0 + 1,
+        opts,
+      ),
+    );
+    expect(r.linkedNoteIds).toEqual([]);
+    expect(await repo.notes.backlinks(b.id)).toEqual([]);
+  });
+
+  it('saveContent z aktualną bazą → saved; z nieaktualną → savedWithCopy, nic nie ginie', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A', status: 'shrub' }, T0);
+    const first = saved(
+      await repo.notes.saveContent(
+        a.id,
+        { doc: textDoc('pierwsza') },
+        { docClock: T0 },
+        T0 + 10,
+        opts,
+      ),
+    );
+    expect(docClock(first)).toBe(T0 + 10);
+    const outboxBefore = await db.outbox.count();
+
+    const r = await repo.notes.saveContent(
+      a.id,
+      { doc: textDoc('druga') },
+      { docClock: T0 }, // nieaktualna — inna karta zapisała „pierwsza”
+      T0 + 20,
+      opts,
+    );
+    if (r.kind !== 'savedWithCopy') throw new Error(`oczekiwano savedWithCopy, jest ${r.kind}`);
+    const all = await repo.notes.all();
+    expect(all).toHaveLength(2);
+    expect(r.copy).toMatchObject({ title: 'Notatka A (kopia)', status: 'shrub', doc: first.doc });
+    expect(r.copy.id).not.toBe(a.id);
+    expect(await repo.notes.get(r.copy.id)).toEqual(r.copy);
+    expect(r.note.doc).toEqual(textDoc('druga'));
+    expect(docClock(r.note)).toBe(T0 + 20);
+    expect((await repo.notes.get(a.id))?.doc).toEqual(textDoc('druga'));
+    const entries = (await db.outbox.toArray()).slice(outboxBefore);
+    expect(new Set(entries.map((e) => e.recordId))).toEqual(new Set([a.id, r.copy.id]));
+  });
+
+  it('kopia konfliktowa ma przeliczone linkedNoteIds (link do oryginału się liczy)', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    const aId = a.id;
+    await repo.notes.saveContent(aId, { doc: linksDoc('B', aId) }, { docClock: T0 }, T0 + 1, opts);
+    const r = await repo.notes.saveContent(
+      aId,
+      { doc: textDoc('y') },
+      { docClock: T0 },
+      T0 + 2,
+      opts,
+    );
+    if (r.kind !== 'savedWithCopy') throw new Error(r.kind);
+    expect(r.copy.linkedNoteIds).toEqual(['B', aId]);
+  });
+
+  it('nieaktualna baza, ale treść identyczna z zapisaną → saved bez kopii', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    await repo.notes.saveContent(a.id, { doc: textDoc('to samo') }, { docClock: T0 }, T0 + 1, opts);
+    const r = await repo.notes.saveContent(
+      a.id,
+      { doc: textDoc('to samo') },
+      { docClock: T0 },
+      T0 + 2,
+      opts,
+    );
+    expect(r.kind).toBe('saved');
+    expect(await repo.notes.all()).toHaveLength(1);
+  });
+
+  it('niemal identyczna treść (inna kolejność znaczników, niescalone teksty) nie daje zapisu', async () => {
+    const marked = (marks: { type: string }[], parts: string[]): NoteDoc => ({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: parts.map((text) => ({ type: 'text', text, marks })) },
+      ],
+    });
+    const a = await repo.notes.create(
+      { title: 'Notatka A', doc: marked([{ type: 'bold' }, { type: 'italic' }], ['ab']) },
+      T0,
+    );
+    const outbox = await db.outbox.count();
+    const r = await repo.notes.saveContent(
+      a.id,
+      { doc: marked([{ type: 'italic' }, { type: 'bold' }], ['a', 'b']) },
+      { docClock: T0 },
+      T0 + 5,
+      opts,
+    );
+    expect(saved(r).updatedAt).toBe(T0);
+    expect(docClock(saved(r))).toBe(T0);
+    expect(await db.outbox.count()).toBe(outbox);
+  });
+
+  it('saveContent tylko z tytułem i nieaktualną bazą → saved bez kopii (LWW tytułu)', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    await repo.notes.saveContent(a.id, { doc: textDoc('x') }, { docClock: T0 }, T0 + 1, opts);
+    const r = saved(
+      await repo.notes.saveContent(a.id, { title: 'Nowa' }, { docClock: T0 }, T0 + 2, opts),
+    );
+    expect(r.title).toBe('Nowa');
+    expect(r.doc).toEqual(textDoc('x'));
+    expect(await repo.notes.all()).toHaveLength(1);
+  });
+
+  it('Promise.all dwóch saveContent z tą samą bazą → saved + savedWithCopy, obie treści w bazie', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    const results = await Promise.all([
+      repo.notes.saveContent(a.id, { doc: textDoc('karta 1') }, { docClock: T0 }, T0 + 1, opts),
+      repo.notes.saveContent(a.id, { doc: textDoc('karta 2') }, { docClock: T0 }, T0 + 1, opts),
+    ]);
+    expect(results.map((r) => r.kind).sort()).toEqual(['saved', 'savedWithCopy']);
+    const docs = (await repo.notes.all()).map((n) => JSON.stringify(n.doc));
+    expect(docs).toHaveLength(2);
+    expect(docs).toEqual(
+      expect.arrayContaining([
+        JSON.stringify(textDoc('karta 1')),
+        JSON.stringify(textDoc('karta 2')),
+      ]),
+    );
+  });
+
+  it('zapis w tej samej ms co poprzedni (lub przy zegarze cofniętym) daje nowy, większy zegar doc', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0 + 100);
+    const first = saved(
+      await repo.notes.saveContent(
+        a.id,
+        { doc: textDoc('x') },
+        { docClock: T0 + 100 },
+        T0 + 100,
+        opts,
+      ),
+    );
+    expect(docClock(first)).toBeGreaterThan(T0 + 100);
+    const second = saved(
+      await repo.notes.saveContent(
+        a.id,
+        { doc: textDoc('y') },
+        { docClock: docClock(first) },
+        T0,
+        opts,
+      ),
+    );
+    expect(docClock(second)).toBeGreaterThan(docClock(first) ?? Infinity);
+    // stara baza nadal wykrywa konflikt
+    const r = await repo.notes.saveContent(
+      a.id,
+      { doc: textDoc('z') },
+      { docClock: docClock(first) },
+      T0,
+      opts,
+    );
+    expect(r.kind).toBe('savedWithCopy');
+  });
+
+  it('szkic: brak rekordu + createIfMissing → rekord o tym id; bez createIfMissing → missing', async () => {
+    const id = newId();
+    const r = saved(
+      await repo.notes.saveContent(id, { title: 'X', doc: linksDoc('B') }, { docClock: null }, T0, {
+        createIfMissing: true,
+        copyTitle,
+      }),
+    );
+    expect(r).toMatchObject({ id, title: 'X', status: 'seedling', linkedNoteIds: ['B'] });
+    expect(docClock(r)).toBe(T0);
+    const outbox = await db.outbox.count();
+    const other = newId();
+    expect(
+      await repo.notes.saveContent(other, { title: 'Y' }, { docClock: null }, T0, opts),
+    ).toEqual({ kind: 'missing' });
+    expect(await db.notes.get(other)).toBeUndefined();
+    expect(await db.outbox.count()).toBe(outbox);
+  });
+
+  it('szkic z bazą null, a rekord już istnieje (inna karta) → kopia zamiast nadpisania', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A', doc: textDoc('z innej karty') }, T0);
+    const r = await repo.notes.saveContent(
+      a.id,
+      { doc: textDoc('szkic') },
+      { docClock: null },
+      T0 + 1,
+      { createIfMissing: true, copyTitle },
+    );
+    if (r.kind !== 'savedWithCopy') throw new Error(r.kind);
+    expect(r.copy.doc).toEqual(textDoc('z innej karty'));
+  });
+
+  it('usunięta → saveContent zwraca deleted bez zapisu; restore → żywa, backlinks wracają', async () => {
+    const b = await repo.notes.create({ title: 'B' }, T0);
+    const a = await repo.notes.create({ title: 'Notatka A', doc: linksDoc(b.id) }, T0);
+    await repo.notes.remove(a.id, T0 + 1);
+    expect(await repo.notes.backlinks(b.id)).toEqual([]);
+    const outbox = await db.outbox.count();
+    const r = await repo.notes.saveContent(a.id, { doc: textDoc('x') }, { docClock: T0 }, T0 + 2, {
+      createIfMissing: true,
+      copyTitle,
+    });
+    expect(r.kind).toBe('deleted');
+    if (r.kind === 'deleted') expect(r.note.deletedAt).toBe(T0 + 1);
+    expect((await db.notes.get(a.id))?.deletedAt).toBe(T0 + 1);
+    expect(await db.outbox.count()).toBe(outbox);
+
+    const back = await repo.notes.restore(a.id, T0 + 3);
+    expect(back.deletedAt).toBeUndefined();
+    expect(back).not.toHaveProperty('deletedAt');
+    expect(back).toMatchObject({ updatedAt: T0 + 3, doc: linksDoc(b.id) });
+    expect(back.fieldClock['deletedAt']).toBe(T0 + 3);
+    const last = await db.outbox.orderBy('at').last();
+    expect(last).toMatchObject({ recordId: a.id, changedFields: ['deletedAt'], at: T0 + 3 });
+    expect((await repo.notes.backlinks(b.id)).map((n) => n.id)).toEqual([a.id]);
+  });
+
+  it('restore żywej → bez zmian i bez outbox; brakującej → NotFoundError', async () => {
+    const a = await repo.notes.create({ title: 'Notatka A' }, T0);
+    const outbox = await db.outbox.count();
+    expect(await repo.notes.restore(a.id, T0 + 1)).toEqual(a);
+    expect(await db.outbox.count()).toBe(outbox);
+    await expect(repo.notes.restore('nope', T0)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('removeIfEmpty: pusta bez backlinków → true; z backlinkiem, z tytułem, z treścią → false', async () => {
+    const empty = await repo.notes.create({ title: '  ' }, T0);
+    expect(await repo.notes.removeIfEmpty(empty.id, T0 + 1)).toBe(true);
+    expect((await db.notes.get(empty.id))?.deletedAt).toBe(T0 + 1);
+    expect(await repo.notes.removeIfEmpty(empty.id, T0 + 2)).toBe(false); // już usunięta
+
+    const target = await repo.notes.create({ title: '' }, T0);
+    await repo.notes.create({ title: 'Źródło', doc: linksDoc(target.id) }, T0);
+    expect(await repo.notes.removeIfEmpty(target.id, T0 + 1)).toBe(false);
+
+    const titled = await repo.notes.create({ title: 'Notatka A' }, T0);
+    expect(await repo.notes.removeIfEmpty(titled.id, T0 + 1)).toBe(false);
+    const withText = await repo.notes.create({ title: '', doc: textDoc('treść') }, T0);
+    expect(await repo.notes.removeIfEmpty(withText.id, T0 + 1)).toBe(false);
+    expect(await repo.notes.removeIfEmpty('nope', T0 + 1)).toBe(false);
+    expect((await repo.notes.all()).map((n) => n.id).sort()).toHaveLength(4);
+  });
+
+  it('forSession: tworzy i ustawia noteId; drugie wywołanie zwraca tę samą; po usunięciu nową', async () => {
+    const { session } = await repo.sessions.start(
+      { plannedMs: 1_500_000, deviceId: 'dev-1' },
+      T0,
+      0,
+    );
+    const first = await repo.notes.forSession(session.id, 'Zadanie A', T0 + 1);
+    expect(first.created).toBe(true);
+    expect(first.note).toMatchObject({ title: 'Zadanie A', status: 'seedling' });
+    expect((await repo.sessions.get(session.id))?.noteId).toBe(first.note.id);
+
+    const second = await repo.notes.forSession(session.id, 'Inny tytuł', T0 + 2);
+    expect(second).toEqual({ note: first.note, created: false });
+
+    await repo.notes.remove(first.note.id, T0 + 3);
+    const third = await repo.notes.forSession(session.id, 'Zadanie A', T0 + 4);
+    expect(third.created).toBe(true);
+    expect(third.note.id).not.toBe(first.note.id);
+    expect((await repo.sessions.get(session.id))?.noteId).toBe(third.note.id);
+    const entries = (await db.outbox.toArray()).filter((e) => e.at === T0 + 4);
+    expect(entries.map((e) => e.table).sort()).toEqual(['notes', 'sessions']);
+  });
+
+  it('forSession nieistniejącej sesji → NotFoundError, bez notatki', async () => {
+    await expect(repo.notes.forSession('nope', 'Zadanie A', T0)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(await db.notes.count()).toBe(0);
   });
 });

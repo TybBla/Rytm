@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DayKey } from '../domain/day';
+import { normalizeDoc, type NoteDoc, type NoteNode } from '../domain/noteDoc';
 import { BackupFileSchema, exportBackup, importBackup, type BackupFile } from './backup';
 import { createDb, type RytmDB } from './db';
 import { newId } from './meta';
@@ -40,10 +41,7 @@ async function populate(): Promise<void> {
     T0,
   );
   await repo.tasks.remove(gone.id, T0 + 1);
-  await repo.notes.create(
-    { title: 'Notatka', doc: { type: 'doc' }, status: 'seedling', linkedNoteIds: [] },
-    T0,
-  );
+  await repo.notes.create({ title: 'Notatka A' }, T0);
 }
 
 async function snapshot(d: RytmDB) {
@@ -178,6 +176,46 @@ describe('importBackup — sukces', () => {
     const target = await freshDb();
     expect(await importBackup(target, fromDisk)).toMatchObject({ ok: true });
     expect((await exportBackup(target, T0 + 5)).tables).toEqual(file.tables);
+  });
+
+  it('notatka z tabelą, calloutem, wikiLink i noteColor → eksport → import: doc i linkedNoteIds bez zmian', async () => {
+    const b = await repo.notes.create({ title: 'Notatka B' }, T0);
+    const p = (...content: NoteNode[]): NoteNode => ({ type: 'paragraph', content });
+    const t = (text: string, marks?: NoteNode['marks']): NoteNode =>
+      marks === undefined ? { type: 'text', text } : { type: 'text', text, marks };
+    const cell = (text: string): NoteNode => ({ type: 'tableCell', content: [p(t(text))] });
+    const doc: NoteDoc = {
+      type: 'doc',
+      content: [
+        p(t('Kolor', [{ type: 'noteColor', attrs: { color: 'blue' } }]), t(' i link ')),
+        p({ type: 'wikiLink', attrs: { noteId: b.id, label: 'Notatka B' } }),
+        {
+          type: 'callout',
+          attrs: { emoji: '📌', color: 'sky' },
+          content: [p(t('Uwaga'))],
+        },
+        {
+          type: 'table',
+          content: [
+            { type: 'tableRow', content: [cell('a'), cell('b')] },
+            { type: 'tableRow', content: [cell('c'), cell('d')] },
+          ],
+        },
+      ],
+    };
+    const a = await repo.notes.create({ title: 'Notatka A', doc }, T0);
+    expect(a.linkedNoteIds).toEqual([b.id]);
+    expect(JSON.stringify(a.doc)).toContain('callout');
+    expect(JSON.stringify(a.doc)).toContain('noteColor');
+    expect(JSON.stringify(a.doc)).toContain('tableCell');
+
+    const fromDisk: unknown = JSON.parse(JSON.stringify(await exportBackup(db, T0 + 5)));
+    const target = await freshDb();
+    expect(await importBackup(target, fromDisk)).toMatchObject({ ok: true });
+    const got = await createRepositories(target).notes.get(a.id);
+    expect(got?.doc).toEqual(a.doc);
+    expect(got?.linkedNoteIds).toEqual(a.linkedNoteIds);
+    expect(normalizeDoc(got?.doc)).toEqual(a.doc);
   });
 
   it('kopia bez ustawień i rośliny → po imporcie istnieją rekordy domyślne', async () => {
