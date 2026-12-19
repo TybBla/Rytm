@@ -101,6 +101,10 @@ export const pl = {
     updateAction: 'Odśwież',
     offlineReady: 'Aplikacja jest gotowa do pracy bez internetu.',
   },
+  units: {
+    min: '{{n}} min',
+    h: '{{n}} h',
+  },
   errors: {
     storageTitle: 'Nie można zapisać danych',
     storageBody:

@@ -1,0 +1,69 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { DayKey } from '@/domain/day';
+import { i18n, initI18n } from '@/i18n';
+import {
+  formatDayHeader,
+  formatMinutes,
+  formatRelativeDay,
+  formatWeekday,
+  pluralKey,
+} from './format';
+
+const day = (s: string): DayKey => s as DayKey; // cast: literał testowy w poprawnym formacie
+
+describe('formatDayHeader', () => {
+  it('PL: dzień tygodnia wielką literą, dzień i miesiąc w dopełniaczu', () => {
+    expect(formatDayHeader(day('2026-12-18'), 'pl')).toBe('Piątek, 18 grudnia');
+  });
+  it('EN', () => {
+    expect(formatDayHeader(day('2026-12-18'), 'en')).toBe('Friday, December 18');
+  });
+  it('nie zależy od strefy procesu (31.12 zostaje 31.12)', () => {
+    expect(formatDayHeader(day('2026-12-31'), 'pl')).toBe('Czwartek, 31 grudnia');
+  });
+});
+
+describe('formatWeekday', () => {
+  it('krótko i wąsko', () => {
+    expect(formatWeekday(day('2026-12-18'), 'en', 'short')).toBe('Fri');
+    expect(formatWeekday(day('2026-12-18'), 'pl', 'short')).toBe('pt.');
+    expect(formatWeekday(day('2026-12-14'), 'pl', 'narrow')).toBe('P');
+  });
+});
+
+describe('pluralKey', () => {
+  it('PL: one / few / many', () => {
+    expect(pluralKey('pl', 1)).toBe('one');
+    expect(pluralKey('pl', 4)).toBe('few');
+    expect(pluralKey('pl', 5)).toBe('many');
+    expect(pluralKey('pl', 22)).toBe('few');
+  });
+  it('EN: one / other', () => {
+    expect(pluralKey('en', 1)).toBe('one');
+    expect(pluralKey('en', 4)).toBe('other');
+  });
+  it('kategorie spoza zbioru (np. ułamki w PL → other)', () => {
+    expect(pluralKey('pl', 1.5)).toBe('other');
+  });
+});
+
+describe('formatRelativeDay', () => {
+  it('PL i EN, numeric: auto', () => {
+    expect(formatRelativeDay(3, 'pl')).toBe('za 3 dni');
+    expect(formatRelativeDay(1, 'pl')).toBe('jutro');
+    expect(formatRelativeDay(0, 'en')).toBe('today');
+  });
+});
+
+describe('formatMinutes', () => {
+  beforeAll(async () => {
+    await initI18n('pl');
+  });
+  const t = (): typeof i18n.t => i18n.t;
+  it('minuty, pełne godziny i mieszane', () => {
+    expect(formatMinutes(50, t())).toBe('50 min');
+    expect(formatMinutes(60, t())).toBe('1 h');
+    expect(formatMinutes(100, t())).toBe('1 h 40 min');
+    expect(formatMinutes(0, t())).toBe('0 min');
+  });
+});

@@ -104,6 +104,10 @@ export const en: Translation = {
     updateAction: 'Refresh',
     offlineReady: 'The app is ready to work offline.',
   },
+  units: {
+    min: '{{n}} min',
+    h: '{{n}} h',
+  },
   errors: {
     storageTitle: 'Your data cannot be saved',
     storageBody:
