@@ -447,6 +447,29 @@ e2e/notes.spec.ts, e2e/fixtures/notes500.ts
 
 ---
 
+### Task 12: Animacje przejść między zakładkami i gest przesunięcia (decyzja autora 19.12)
+**Model:** Sonnet 5.5 (wykonywane po Task 5, przed Task 6; e2e w Task 11)
+
+**Files:** Create `src/domain/tabSwipe.ts`, `src/domain/tabSwipe.test.ts`, `src/app/useTabSwipe.ts`, `src/app/useTabSwipe.test.tsx`, `src/app/tabOrder.ts`; Modify `src/app/NavBar.tsx` (+ `NavBar.test.tsx`), `src/app/AppLayout.tsx`, `src/styles/index.css` (reguły `::view-transition-*`), `src/i18n/{pl,en}.ts` (tylko jeśli potrzebny tekst).
+
+**Interfaces:**
+- Consumes: `ROUTES`, `NavBar` `ITEMS` (kolejność zakładek: Dziś, Fokus, Notatki, Statystyki, Ustawienia), `settings.calmView` (`html[data-calm]`), `useFocusStore` (rola/aktywna sesja), istniejące arkusze/dialogi Radix (atrybut `data-state="open"` / `[role=dialog]`).
+- Produces:
+  - `src/app/tabOrder.ts`: `TAB_PATHS` (jedno źródło kolejności dla `NavBar` i gestu), `tabIndexOf(pathname): number | null` — tylko dokładne ścieżki zakładek (`/`, `/fokus`, `/notatki`, `/statystyki`, `/ustawienia`); podstrony (`/notatki/:id`, `/notatki/:id/druk`, 404) → `null`.
+  - `src/domain/tabSwipe.ts` (czysta logika, czas parametrem): `decideSwipe({ dx, dy, dtMs, width, startX }): 'next' | 'prev' | 'cancel' | 'none'` — `'none'` gdy ruch pionowy (|dy| > |dx| po pierwszych 10 px — zablokowanie osi), start w pasie 24 px od lewej/prawej krawędzi (systemowy gest „wstecz” iOS/Android); `'next'`/`'prev'` gdy |dx| ≥ 30% szerokości **albo** prędkość ≥ 0,5 px/ms przy |dx| ≥ 40 px; inaczej `'cancel'`. `dx < 0` → `'next'`. `clampDrag(dx, isFirst, isLast): number` — opór (×0,3) przy przeciąganiu poza pierwszą/ostatnią zakładkę.
+  - `useTabSwipe(ref)`: Pointer Events (`pointerType === 'touch'` lub `'pen'`; mysz bez gestu), `touch-action: pan-y` na kontenerze treści; podczas przeciągania `transform: translateX` treści (bez animacji React, `requestAnimationFrame`); po puszczeniu dociągnięcie (≤ 180 ms) + `navigate(TAB_PATHS[i±1])` albo powrót.
+- **Kiedy gest jest wyłączony** (wszystkie testowane): ścieżka spoza `TAB_PATHS`; aktywna sesja Fokus w widoku sesji (pełny ekran, NavBar ukryty) i widok przerwy; otwarty dialog/arkusz (`document.querySelector('[role=dialog][data-state=open], [role=alertdialog]')`); start dotyku w elemencie z `[data-no-swipe]`, `[contenteditable]`, `input`, `textarea`, `select`, `[role=slider]` albo w przodku przewijalnym poziomo (`scrollWidth > clientWidth` i `overflow-x` ≠ `visible`/`hidden`) — pasek dni tygodnia, paski edytora, tabele; niepuste zaznaczenie tekstu; drugi palec (pinch); szerokość ≥ 840 px (pasek boczny, komputer).
+- **Animacja kliknięcia:** `NavLink viewTransition` (React Router 7) + atrybut `html[data-tab-dir="forward|back"]` ustawiany przed nawigacją z porównania indeksów; CSS: `::view-transition-old(root)`/`new(root)` przesunięcie 24 px + przenikanie, 220 ms, `cubic-bezier(.2,.8,.2,1)`; NavBar z `view-transition-name: nav` (stoi w miejscu). Po przesunięciu palcem nawigacja **bez** View Transition (treść już przesunięta, unikamy podwójnej animacji). Brak `document.startViewTransition` → zwykłe przełączenie.
+- **Dostępność:** `prefers-reduced-motion: reduce` lub `html[data-calm=true]` → bez animacji View Transition i bez śledzenia palcem (gest nadal zmienia zakładkę po puszczeniu); fokus po zmianie zakładki zachowuje istniejące zachowanie routera (nie przenosić fokusu na treść bez potrzeby); żadnego wpływu na czytniki ekranu (brak nowych komunikatów).
+- **Przypadki brzegowe:** szybkie wielokrotne przesunięcia (zablokuj nowy gest do końca dociągnięcia); `pointercancel` (przewijanie przejęte przez przeglądarkę) → powrót bez nawigacji; zmiana orientacji w trakcie → anuluj; przesunięcie w trakcie trwającego View Transition → `skipTransition()`; wstecz/dalej przeglądarki działa jak dotąd.
+- [ ] **Step 1: Testy domeny** (`tabSwipe.test.ts`): progi 30% i prędkości; oś pionowa → `'none'`; pas krawędzi 24 px → `'none'`; kierunek; `clampDrag` na krańcach; fast-check: wynik nigdy `'next'` gdy `dx > 0`, `clampDrag` monotoniczne.
+- [ ] **Step 2: Testy hooka/NavBar** (jsdom, fałszywy tylko `Date`): `tabIndexOf` dla zakładek i podstron; wyłączenie przy dialogu, `[data-no-swipe]`, `contenteditable`, poziomo przewijalnym przodku, aktywnej sesji, ≥ 840 px; `NavLink` ma `viewTransition`; `data-tab-dir` ustawiane poprawnie.
+- [ ] **Step 3:** Run focused → FAIL; implementacja; oznacz `data-no-swipe` na pasku dni tygodnia (`WeekView`) i innych istniejących elementach przewijanych poziomo, jeśli wykrywanie przewijalności nie wystarcza.
+- [ ] **Step 4:** Zrzuty/nagrania nie wymagane; e2e (w Task 11): przesunięcie na Dziś → `/fokus`; przesunięcie na pasku dni tygodnia nie zmienia zakładki; przy `calmView` brak `::view-transition` (sprawdzenie `document.documentElement.getAnimations()` pustych po kliknięciu).
+- [ ] **Step 5:** `npx vitest run`, typecheck, lint, build → PASS; commit „Nawigacja: animacje przejść i gest przesunięcia między zakładkami”.
+
+---
+
 ## Do decyzji autora / promotora
 
 - **Ruling 3 (paleta)** — wartości kolorów tekstu, zakreślaczy i calloutów dobrane pod próg AA bez oceny wizualnej autora.
