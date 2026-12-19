@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
+import { RouterProvider } from 'react-router';
 import { DataProvider } from './app/DataProvider.tsx';
+import { router } from './app/router.tsx';
 import './styles/index.css';
 
 const root = document.getElementById('root');
@@ -11,7 +12,7 @@ if (root === null) {
 createRoot(root).render(
   <StrictMode>
     <DataProvider>
-      <App />
+      <RouterProvider router={router} />
     </DataProvider>
   </StrictMode>,
 );

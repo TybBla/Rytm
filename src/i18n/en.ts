@@ -2,6 +2,7 @@ import type { Translation } from './pl';
 
 export const en: Translation = {
   nav: {
+    label: 'Main navigation',
     today: 'Today',
     focus: 'Focus',
     notes: 'Notes',

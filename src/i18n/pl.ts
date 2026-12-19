@@ -1,6 +1,7 @@
 /** Polski — źródło kształtu kluczy. Task 6 dopisuje sekcję `settings`. */
 export const pl = {
   nav: {
+    label: 'Główna nawigacja',
     today: 'Dziś',
     focus: 'Fokus',
     notes: 'Notatki',
