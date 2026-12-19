@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createDb, type RytmDB } from '@/data/db';
 import { createRepositories, seedDefaults } from '@/data/repositories';
 import { i18n, initI18n, resolveLanguage } from '@/i18n';
@@ -6,7 +7,7 @@ import { ErrorScreen } from '@/screens/ErrorScreen';
 import { applySettingsToDocument } from './applySettings';
 import { DataContext, useSettings } from './hooks';
 
-type Phase = 'loading' | 'ready' | 'error';
+type Phase = 'loading' | 'ready' | 'error' | 'outdated';
 
 /** Utrzymuje `<html>` i język i18n zgodne z zapisanymi ustawieniami. */
 function SettingsEffects() {
@@ -27,6 +28,18 @@ function SettingsEffects() {
   return null;
 }
 
+/** Ekran ładowania, gdy starsza karta wstrzymuje aktualizację schematu. */
+function BlockedScreen() {
+  const { t } = useTranslation();
+  return (
+    <main className="bg-paper text-ink flex min-h-dvh items-center justify-center p-6 text-center">
+      <p role="status" className="max-w-prose">
+        {t('errors.dbBlocked')}
+      </p>
+    </main>
+  );
+}
+
 /**
  * Otwiera bazę, zakłada dane startowe, inicjalizuje i18n i dopiero wtedy renderuje dzieci.
  * Błąd pamięci → ekran z „Spróbuj ponownie”. `db` można wstrzyknąć (testy).
@@ -38,6 +51,7 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
   );
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>('loading');
+  const [blocked, setBlocked] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const db = injected ?? owned;
   const repos = useMemo(() => (db === undefined ? undefined : createRepositories(db)), [db]);
@@ -47,6 +61,18 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
     // Ponowny start efektu (StrictMode) anuluje zaplanowane zamknięcie własnej bazy.
     clearTimeout(closeTimer.current);
     let cancelled = false;
+    // Inna karta podnosi wersję schematu: zamykamy połączenie (inaczej jej aktualizacja
+    // wisi), a użytkownik odświeża. Zwrócenie false wyłącza domyślną obsługę Dexie.
+    const onVersionChange = (): boolean => {
+      db.close();
+      if (!cancelled) setPhase('outdated');
+      return false;
+    };
+    const onBlocked = (): void => {
+      if (!cancelled) setBlocked(true);
+    };
+    db.on('versionchange', onVersionChange);
+    db.on('blocked', onBlocked);
     const run = async (): Promise<void> => {
       try {
         if (injected !== undefined && attempt > 0) db.close();
@@ -67,7 +93,10 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
         } catch {
           // ignorujemy
         }
-        if (!cancelled) setPhase('ready');
+        if (!cancelled) {
+          setBlocked(false);
+          setPhase('ready');
+        }
       } catch {
         await initI18n(resolveLanguage('system', navigator.languages)).catch(() => undefined);
         if (!cancelled) setPhase('error');
@@ -76,6 +105,8 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
     void run();
     return () => {
       cancelled = true;
+      db.on('versionchange').unsubscribe(onVersionChange);
+      db.on('blocked').unsubscribe(onBlocked);
       if (injected === undefined)
         closeTimer.current = setTimeout(() => {
           db.close();
@@ -105,6 +136,8 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
       />
     );
   }
+  if (phase === 'outdated') return <ErrorScreen kind="outdated" />;
+  if (phase === 'loading' && blocked) return <BlockedScreen />;
   if (phase === 'loading' || value === undefined) return <div className="bg-paper min-h-dvh" />;
   return (
     <DataContext.Provider value={value}>

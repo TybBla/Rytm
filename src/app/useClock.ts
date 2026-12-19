@@ -48,10 +48,16 @@ export function useClock(timeZone: string): Clock {
     timer = setTimeout(refresh, msToNextMinute(Date.now()));
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', refresh);
+    // Powrót z bfcache: strona wraca bez ponownego montowania, a timery stały.
+    const onPageShow = (e: PageTransitionEvent): void => {
+      if (e.persisted) refresh();
+    };
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, []);
 

@@ -1,8 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useClock } from '@/app/useClock';
+import { useKeyedLiveQuery } from '@/app/useKeyedLiveQuery';
 import { useDb, useRepos } from '@/app/hooks';
 import { parseSearch, TodaySearchSchema } from '@/app/routes';
 import { addDays } from '@/domain/day';
@@ -36,7 +36,7 @@ export function TodayView({ settings }: { settings: Settings }) {
   const { widok } = parseSearch(TodaySearchSchema, params);
   const { nowMs, nowMin, today } = useClock(settings.timeZone);
 
-  const data = useLiveQuery(async () => {
+  const data = useKeyedLiveQuery(today, async () => {
     const [tasks, overdue, deadline, categories, research, plant, history, sessions] =
       await Promise.all([
         repos.tasks.byDay(today),
@@ -54,7 +54,7 @@ export function TodayView({ settings }: { settings: Settings }) {
           .toArray(),
       ]);
     return { tasks, overdue, deadline, categories, research, plant, history, sessions };
-  }, [repos, db, today]);
+  }, [repos, db]);
 
   const setMode = (m: TodayMode): void => {
     setParams(

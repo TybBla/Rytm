@@ -74,6 +74,22 @@ describe('useClock', () => {
     expect(result.current.today).toBe('2026-12-19');
   });
 
+  it('pageshow z persisted (powrót z bfcache) czyta czas od nowa; bez persisted — nie', () => {
+    const pageshow = (persisted: boolean): Event =>
+      Object.assign(new Event('pageshow'), { persisted });
+    const { result } = renderHook(() => useClock('Europe/Warsaw'));
+    vi.setSystemTime(new Date('2026-12-19T01:00:00Z'));
+    act(() => {
+      window.dispatchEvent(pageshow(false));
+    });
+    expect(result.current.today).toBe('2026-12-18');
+    act(() => {
+      window.dispatchEvent(pageshow(true));
+    });
+    expect(result.current.today).toBe('2026-12-19');
+    expect(result.current.nowMin).toBe(2 * 60);
+  });
+
   it('strefa ustawień ≠ strefa procesu', () => {
     vi.setSystemTime(new Date('2026-12-18T12:00:00Z'));
     const { result } = renderHook(() => useClock('Pacific/Auckland'));

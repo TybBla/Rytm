@@ -228,6 +228,10 @@ export const pl = {
     routeTitle: 'Coś poszło nie tak',
     routeBody: 'Ten ekran nie mógł się wyświetlić.',
     goHome: 'Wróć do Dziś',
+    dbOutdatedTitle: 'Rytm został zaktualizowany w innej karcie',
+    dbOutdatedBody: 'Odśwież, aby dalej pracować. Trwająca sesja zostanie zachowana.',
+    reload: 'Odśwież',
+    dbBlocked: 'Zamknij inne karty Rytmu, aby dokończyć aktualizację.',
   },
 } as const;
 

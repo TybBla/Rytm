@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import Dexie from 'dexie';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, RytmDB } from '@/data/db';
@@ -125,5 +126,48 @@ describe('DataProvider', () => {
     expect(close.mock.contexts.length).toBeGreaterThan(firstCalls);
     // pierwsza instancja (ta, która dostała błąd seed) została zamknięta
     expect(close.mock.contexts[firstCalls]).toBeInstanceOf(RytmDB);
+  });
+
+  it('versionchange z innej karty zamyka bazę i pokazuje ekran odświeżenia', async () => {
+    const db = createDb('rytm-test-vc');
+    render(
+      <DataProvider db={db}>
+        <Probe />
+      </DataProvider>,
+    );
+    expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
+
+    const newer = new Dexie('rytm-test-vc');
+    newer.version(3).stores({});
+    const blocked = vi.fn();
+    newer.on('blocked', blocked);
+    await newer.open();
+
+    expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: pl.errors.reload })).toBeInTheDocument();
+    expect(db.isOpen()).toBe(false);
+    expect(blocked).not.toHaveBeenCalled();
+    newer.close();
+  });
+
+  it('blocked pokazuje na ekranie ładowania prośbę o zamknięcie innych kart', async () => {
+    // Stare połączenie bez obsługi versionchange blokuje otwarcie nowszego schematu.
+    const holder = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('rytm-test-blocked', 1);
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        reject(new Error('open'));
+      };
+    });
+    render(
+      <DataProvider db={createDb('rytm-test-blocked')}>
+        <Probe />
+      </DataProvider>,
+    );
+    expect(await screen.findByText(pl.errors.dbBlocked)).toBeInTheDocument();
+    holder.close();
+    expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
   });
 });

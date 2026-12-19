@@ -231,5 +231,9 @@ export const en: Translation = {
     routeTitle: 'Something went wrong',
     routeBody: 'This screen could not be shown.',
     goHome: 'Back to Today',
+    dbOutdatedTitle: 'Rytm was updated in another tab',
+    dbOutdatedBody: 'Reload to keep working. Your current session is kept.',
+    reload: 'Reload',
+    dbBlocked: 'Close other Rytm tabs to finish the update.',
   },
 };
