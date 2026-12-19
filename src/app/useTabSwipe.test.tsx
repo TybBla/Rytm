@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -239,11 +239,17 @@ describe('useTabSwipe: kiedy gest jest wyłączony', () => {
     expect(path()).toBe('/fokus');
   });
 
-  it('widok przerwy na /fokus', () => {
+  it('widok przerwy na /fokus; z ?zadanie= (ustawienie sesji) gest działa', () => {
     useFocusStore.setState({ breakEndsAt: 1_000_000 });
-    renderAt('/fokus');
+    const router = renderAt('/fokus');
     swipe({ dx: -150 });
     expect(path()).toBe('/fokus');
+    act(() => {
+      void router.navigate('/fokus?zadanie=a');
+    });
+    expect(screen.getByTestId('main')).toHaveAttribute('data-enabled', 'true');
+    swipe({ dx: -150 });
+    expect(path()).toBe('/notatki');
   });
 
   it('szerokość ≥ 840 px (pasek boczny)', () => {
@@ -265,44 +271,75 @@ describe('useTabSwipe: kiedy gest jest wyłączony', () => {
 });
 
 describe('useTabSwipe: z animacją', () => {
-  it('treść idzie za palcem, po puszczeniu dociągnięcie i nawigacja', async () => {
+  // bez IndexedDB (useActiveSession zamockowany) — pełne fałszywe timery i rAF
+  beforeEach(() => {
+    vi.useFakeTimers();
     delete document.documentElement.dataset['calm'];
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const tick = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  function drag(pointerId: number, x0: number, xs: number[]) {
+    const el = screen.getByTestId('plain');
+    const base = { pointerId, pointerType: 'touch' };
+    fireEvent.pointerDown(el, { ...base, clientX: x0, clientY: 300 });
+    for (const x of xs) fireEvent.pointerMove(el, { ...base, clientX: x, clientY: 300 });
+    return (x: number) => {
+      fireEvent.pointerUp(el, { ...base, clientX: x, clientY: 300 });
+    };
+  }
+
+  it('treść idzie za palcem, po puszczeniu dociągnięcie i nawigacja', async () => {
     renderAt('/');
     const main = screen.getByTestId('main');
-    const el = screen.getByTestId('plain');
-    const base = { pointerId: 301, pointerType: 'touch' };
-    fireEvent.pointerDown(el, { ...base, clientX: 300, clientY: 300 });
-    fireEvent.pointerMove(el, { ...base, clientX: 250, clientY: 300 });
-    fireEvent.pointerMove(el, { ...base, clientX: 150, clientY: 300 });
-    await waitFor(() => {
-      expect(main.style.transform).toBe('translate3d(-150px, 0px, 0px)');
-    });
-    fireEvent.pointerUp(el, { ...base, clientX: 150, clientY: 300 });
+    const up = drag(301, 300, [250, 150]);
+    await tick(20);
+    expect(main.style.transform).toBe('translate3d(-150px, 0px, 0px)');
+    up(150);
     // dociągnięcie (180 ms) przed nawigacją
+    await tick(100);
     expect(path()).toBe('/');
-    await waitFor(() => {
-      expect(path()).toBe('/fokus');
-    });
-    await waitFor(() => {
-      expect(main.style.transform).toBe('');
-    });
+    await tick(100);
+    expect(path()).toBe('/fokus');
+    await tick(200);
+    expect(main.style.transform).toBe('');
+    expect(main.style.opacity).toBe('');
   });
 
   it('opór na pierwszej zakładce i powrót', async () => {
-    delete document.documentElement.dataset['calm'];
     renderAt('/');
     const main = screen.getByTestId('main');
-    const el = screen.getByTestId('plain');
-    const base = { pointerId: 302, pointerType: 'touch' };
-    fireEvent.pointerDown(el, { ...base, clientX: 100, clientY: 300 });
-    fireEvent.pointerMove(el, { ...base, clientX: 200, clientY: 300 });
-    await waitFor(() => {
-      expect(main.style.transform).toBe('translate3d(30px, 0px, 0px)');
-    });
-    fireEvent.pointerUp(el, { ...base, clientX: 200, clientY: 300 });
-    await waitFor(() => {
-      expect(main.style.transform).toBe('');
-    });
+    const up = drag(302, 100, [200]);
+    await tick(20);
+    expect(main.style.transform).toBe('translate3d(30px, 0px, 0px)');
+    up(200);
+    await tick(200);
+    expect(main.style.transform).toBe('');
     expect(path()).toBe('/');
+  });
+
+  it('cudza nawigacja w trakcie dociągnięcia wygrywa i czyści style', async () => {
+    const router = renderAt('/');
+    const main = screen.getByTestId('main');
+    const up = drag(303, 300, [250, 150]);
+    await tick(20);
+    up(150);
+    await tick(50);
+    expect(main.style.opacity).toBe('0');
+    // np. stuknięcie w NavBar albo „wstecz” przeglądarki
+    await act(async () => {
+      await router.navigate('/statystyki');
+    });
+    expect(main.style.opacity).toBe('');
+    expect(main.style.transform).toBe('');
+    await tick(1500);
+    expect(path()).toBe('/statystyki');
+    expect(main.style.opacity).toBe('');
   });
 });

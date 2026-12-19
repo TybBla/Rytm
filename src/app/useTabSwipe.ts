@@ -113,13 +113,15 @@ interface Live {
  * się od razu po puszczeniu. Zwraca `enabled` — kontener ustawia wtedy `touch-action: pan-y`.
  */
 export function useTabSwipe(ref: RefObject<HTMLElement | null>): { enabled: boolean } {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const session = useActiveSession();
   const breakEndsAt = useFocusStore((s) => s.breakEndsAt);
   const index = tabIndexOf(pathname);
-  // pełny ekran sesji i widok przerwy (także zanim sesja się wczyta: `undefined`)
-  const focusLocked = pathname === ROUTES.focus && (session !== null || breakEndsAt !== null);
+  // pełny ekran sesji (także zanim się wczyta: `undefined`) i widok przerwy — jak FocusScreen:
+  // z `?zadanie=` przerwa ustępuje ustawieniu sesji
+  const onBreak = breakEndsAt !== null && !new URLSearchParams(search).has('zadanie');
+  const focusLocked = pathname === ROUTES.focus && (session !== null || onBreak);
   const enabled = index !== null && !focusLocked;
 
   const live = useRef<Live>({ enabled, index, navigate });
@@ -155,10 +157,8 @@ export function useTabSwipe(ref: RefObject<HTMLElement | null>): { enabled: bool
       timers.push(setTimeout(fn, ms));
     };
     const frame = (fn: () => void): void => {
-      if ('requestAnimationFrame' in window) {
-        cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(fn);
-      } else fn();
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(fn);
     };
     const clearStyles = (): void => {
       const c = el();
@@ -222,10 +222,18 @@ export function useTabSwipe(ref: RefObject<HTMLElement | null>): { enabled: bool
       }, SETTLE_MS);
     };
 
-    /** Po zatwierdzeniu nowej trasy w DOM (`useLayoutEffect`): wejście nowej zakładki. */
+    /**
+     * Po zatwierdzeniu nowej trasy w DOM (`useLayoutEffect`): wejście nowej zakładki. Cudza
+     * zmiana trasy (NavBar, „wstecz”) w trakcie dociągnięcia/powrotu wygrywa: porzucamy
+     * odroczone `navigate` i czyścimy style (inaczej `<main>` zostałby przezroczysty).
+     */
     enterRef.current = () => {
       const c = el();
-      if (pendingEnter === null || c === null) return;
+      if (pendingEnter === null) {
+        if (settling) reset();
+        return;
+      }
+      if (c === null) return;
       const sign = pendingEnter;
       pendingEnter = null;
       c.style.transition = 'none';

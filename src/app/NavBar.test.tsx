@@ -88,6 +88,13 @@ describe('NavBar: animacja przejścia (View Transition)', () => {
       expect(router.state.location.pathname).toBe('/ustawienia');
     });
     expect(startViewTransition).toHaveBeenCalledTimes(1);
+    // kierunek znika po przejściu (300 ms)
+    await waitFor(
+      () => {
+        expect(document.documentElement.dataset['tabDir']).toBeUndefined();
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('klik w zakładkę wcześniej → „back”; z podstrony do jej zakładki też „back”', async () => {

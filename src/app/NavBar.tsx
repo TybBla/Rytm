@@ -1,5 +1,5 @@
 import { ChartColumn, FileText, Hourglass, SlidersHorizontal, Sunrise } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { useEffect, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation } from 'react-router';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,8 @@ const ITEM: Record<
   [ROUTES.settings]: { key: 'settings', icon: SlidersHorizontal },
 };
 
+const TAB_DIR_CLEAR_MS = 300;
+
 /** Kolejność z `TAB_PATHS` (ta sama, której używa gest przesunięcia). */
 const ITEMS = TAB_PATHS.map((to) => ({ to, ...ITEM[to] }));
 
@@ -33,6 +35,15 @@ export function NavBar() {
   const { pathname } = useLocation();
   const reduced = useMotionReduced();
   const current = tabIndexOf(pathname);
+  // po przejściu (220 ms) kierunek znika — inne View Transition nie dziedziczą przesunięcia
+  useEffect(() => {
+    const t = setTimeout(() => {
+      delete document.documentElement.dataset['tabDir'];
+    }, TAB_DIR_CLEAR_MS);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [pathname]);
   return (
     <nav
       aria-label={t('nav.label')}
