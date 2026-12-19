@@ -61,9 +61,11 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
     // Ponowny start efektu (StrictMode) anuluje zaplanowane zamknięcie własnej bazy.
     clearTimeout(closeTimer.current);
     let cancelled = false;
+    let outdated = false;
     // Inna karta podnosi wersję schematu: zamykamy połączenie (inaczej jej aktualizacja
     // wisi), a użytkownik odświeża. Zwrócenie false wyłącza domyślną obsługę Dexie.
     const onVersionChange = (): boolean => {
+      outdated = true;
       db.close();
       if (!cancelled) setPhase('outdated');
       return false;
@@ -75,6 +77,8 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
     db.on('blocked', onBlocked);
     const run = async (): Promise<void> => {
       try {
+        // Język systemowy od razu: ekran „blocked” pojawia się, zanim ustawienia są wczytane.
+        await initI18n(resolveLanguage('system', navigator.languages));
         if (injected !== undefined && attempt > 0) db.close();
         await db.open();
         await seedDefaults(db, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -93,13 +97,14 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
         } catch {
           // ignorujemy
         }
-        if (!cancelled) {
+        // versionchange w trakcie startu: ekran „outdated” ma pierwszeństwo.
+        if (!cancelled && !outdated) {
           setBlocked(false);
           setPhase('ready');
         }
       } catch {
         await initI18n(resolveLanguage('system', navigator.languages)).catch(() => undefined);
-        if (!cancelled) setPhase('error');
+        if (!cancelled && !outdated) setPhase('error');
       }
     };
     void run();
@@ -125,6 +130,7 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
         kind="storage"
         onRetry={() => {
           setPhase('loading');
+          setBlocked(false);
           if (injected === undefined) {
             // run() już się zakończył; zamykamy poprzednią instancję tu, bo timer z cleanupu
             // zostałby anulowany przez start nowego efektu.

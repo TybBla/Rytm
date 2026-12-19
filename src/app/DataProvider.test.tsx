@@ -170,4 +170,96 @@ describe('DataProvider', () => {
     holder.close();
     expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
   });
+
+  it('blocked pokazuje polski tekst także przy pierwszej inicjalizacji i18n', async () => {
+    vi.resetModules();
+    const { DataProvider: FreshProvider } = await import('./DataProvider');
+    const { createDb: freshCreateDb } = await import('@/data/db');
+    const { pl: freshPl, i18n: freshI18n } = await import('@/i18n');
+    const holder = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('rytm-test-blocked-fresh', 1);
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        reject(new Error('open'));
+      };
+    });
+    render(
+      <FreshProvider db={freshCreateDb('rytm-test-blocked-fresh')}>
+        <p>gotowe</p>
+      </FreshProvider>,
+    );
+    expect(await screen.findByText(freshPl.errors.dbBlocked)).toBeInTheDocument();
+    // Świeży moduł: i18n zainicjowane jeszcze przed otwarciem bazy, z językiem systemu.
+    expect(freshI18n.isInitialized).toBe(true);
+    expect(freshI18n.language).toBe('pl');
+    holder.close();
+    expect(await screen.findByText('gotowe')).toBeInTheDocument();
+  });
+
+  it('versionchange w trakcie startu pokazuje ekran odświeżenia, nie błąd pamięci', async () => {
+    const db = createDb('rytm-test-vc-mid');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const realOpen = db.open.bind(db);
+    // Otwarcie kończy się, ale start czeka — seed trafi już na zamkniętą bazę.
+    vi.spyOn(db, 'open').mockImplementation(() =>
+      realOpen().then(async (opened) => {
+        await gate;
+        return opened;
+      }),
+    );
+    render(
+      <DataProvider db={db}>
+        <Probe />
+      </DataProvider>,
+    );
+    await vi.waitFor(() => {
+      expect(db.isOpen()).toBe(true);
+    });
+    const newer = new Dexie('rytm-test-vc-mid');
+    newer.version(3).stores({});
+    await newer.open();
+    release();
+    expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+    expect(screen.queryByText(pl.errors.storageTitle)).not.toBeInTheDocument();
+    newer.close();
+  });
+
+  it('versionchange podczas persist() nie nadpisuje ekranu odświeżenia stanem ready', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let persistCalled = false;
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: {
+        persist: async () => {
+          persistCalled = true;
+          await gate;
+          return true;
+        },
+      },
+    });
+    render(
+      <DataProvider db={createDb('rytm-test-vc-persist')}>
+        <Probe />
+      </DataProvider>,
+    );
+    await vi.waitFor(() => {
+      expect(persistCalled).toBe(true);
+    });
+    const newer = new Dexie('rytm-test-vc-persist');
+    newer.version(3).stores({});
+    await newer.open();
+    release();
+    expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
+    newer.close();
+  });
 });

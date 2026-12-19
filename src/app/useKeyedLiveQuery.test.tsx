@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { useKeyedLiveQuery } from './useKeyedLiveQuery';
 
@@ -45,5 +46,22 @@ describe('useKeyedLiveQuery', () => {
     await waitFor(() => {
       expect(result.current).toBe('dziś');
     });
+  });
+
+  it('aktualizacja danych przy tym samym kluczu nadal dociera', async () => {
+    const db = new Dexie('keyed-live-test');
+    db.version(1).stores({ rows: 'id' });
+    const rows = db.table<{ id: number }, number>('rows');
+    const { result } = renderHook(() => useKeyedLiveQuery('k', () => rows.count(), []));
+    await waitFor(() => {
+      expect(result.current).toBe(0);
+    });
+    await act(async () => {
+      await rows.add({ id: 1 });
+    });
+    await waitFor(() => {
+      expect(result.current).toBe(1);
+    });
+    db.close();
   });
 });
