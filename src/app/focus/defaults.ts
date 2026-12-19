@@ -19,9 +19,12 @@ export const defaultNotifier: RuntimeNotifier = {
       body: i18n.t('notify.sessionEndBody'),
     });
   },
+  breakEnded: () => {
+    void notifyBreakEnded();
+  },
 };
 
-/** Dla Task 9 (koniec przerwy). */
+/** Koniec przerwy (`FocusRuntime.checkBreak`). */
 export function notifyBreakEnded(): Promise<boolean> {
   return notifier.breakEnded({
     title: i18n.t('notify.breakEndTitle'),

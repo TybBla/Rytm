@@ -57,6 +57,8 @@ beforeEach(async () => {
     resolveRecovery: noop,
     answerDistraction: noop,
     unlockAudio: () => undefined,
+    startBreak: () => undefined,
+    skipBreak: () => undefined,
   };
   unregister = registerFocusController(controller);
 });

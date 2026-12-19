@@ -40,11 +40,10 @@ function SessionScreen({ session, settings }: { session: FocusSession; settings:
   const { t } = useTranslation();
   const repos = useRepos();
   const actions = useFocusActions();
-  const { role, pendingDistraction, announcement, canTakeOver } = useFocusStore(
+  const { role, pendingDistraction, canTakeOver } = useFocusStore(
     useShallow((s) => ({
       role: s.role,
       pendingDistraction: s.pendingDistraction,
-      announcement: s.announcement,
       canTakeOver: s.canTakeOver,
     })),
   );
@@ -196,17 +195,13 @@ function SessionScreen({ session, settings }: { session: FocusSession; settings:
             </div>
           )}
           {role === 'observer' && <ObserverPanel canTakeOver={canTakeOver} />}
-          {role === 'deciding' && <RecoveryPrompt status={session.status} />}
+          {role === 'deciding' && <RecoveryPrompt session={session} />}
           {owner && running && (
             <p className="text-2xs mt-3.5 tabular-nums">
               {t('focus.session.quiet', { time: quietUntil })}
             </p>
           )}
         </div>
-      </div>
-
-      <div aria-live="polite" className="sr-only">
-        {announcement !== null && <span key={announcement.seq}>{announcement.text}</span>}
       </div>
 
       {owner && <EndDialog open={endOpen} onOpenChange={setEndOpen} activeMs={active} />}

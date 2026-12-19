@@ -125,7 +125,10 @@ function fakeWakeLock() {
 }
 
 async function mount(opts: { coordinator?: TabCoordinator } = {}) {
-  const notifier = { sessionEnded: vi.fn<Notifier['sessionEnded']>() };
+  const notifier = {
+    sessionEnded: vi.fn<Notifier['sessionEnded']>(),
+    breakEnded: vi.fn<() => void>(),
+  };
   const chime = { play: vi.fn<Chime['play']>(), unlock: vi.fn<Chime['unlock']>() };
   const wake = fakeWakeLock();
   const coordinator = opts.coordinator ?? tab('ME');
@@ -335,6 +338,37 @@ describe('FocusRuntime: przeładowanie i przejęcie', () => {
     expect(r.status).toBe('completed');
     expect(r.accumulatedActiveMs).toBe(10 * MIN);
     expect(store().ended?.id).toBe(s.id);
+  });
+
+  it('resolveRecovery("abandon") przed planowanym końcem → abandoned, czas ≥ 1 min liczony', async () => {
+    const task = await repos.tasks.create({ title: 'Zadanie A', done: false, source: 'user' }, T0);
+    const res = await repos.sessions.start(
+      { plannedMs: 25 * MIN, deviceId: 'dev-x', taskId: task.id },
+      T0 - 10 * MIN,
+      777,
+    );
+    const { actions } = await mount();
+    await until(() => store().role === 'deciding', 'deciding');
+    await act(() => actions.resolveRecovery('abandon'));
+    const r = await rec(res.session.id);
+    expect(r.status).toBe('abandoned');
+    expect(r.accumulatedActiveMs).toBe(10 * MIN);
+    expect((await repos.tasks.get(task.id))?.actualMin).toBe(10); // Ruling 10
+    expect(store().ended?.id).toBe(res.session.id);
+    expect(store().role).toBe('none');
+  });
+
+  it('resolveRecovery("abandon") z sesją wstrzymaną → abandoned, czas z chwili pauzy', async () => {
+    const s = await seedSession(T0 - 10 * MIN);
+    const paused = applyCommand(pickState(s), { type: 'pause', now: T0 - 6 * MIN, perf: 0 });
+    const p = await repos.sessions.saveState(s.id, paused, T0 - 6 * MIN, s);
+    if (p.conflict) throw new Error('konflikt');
+    const { actions } = await mount();
+    await until(() => store().role === 'deciding', 'deciding');
+    await act(() => actions.resolveRecovery('abandon'));
+    const r = await rec(s.id);
+    expect(r.status).toBe('abandoned');
+    expect(r.accumulatedActiveMs).toBe(4 * MIN);
   });
 
   it('czas minął podczas zamknięcia → completed bez pytania i bez powiadomienia', async () => {
@@ -721,6 +755,87 @@ describe('FocusRuntime: strażnik rozproszeń', () => {
     await act(() => actions.answerDistraction(null));
     expect(store().pendingDistraction).toBeNull();
     expect((await rec(id)).distractions[0]?.reason).toBeUndefined();
+  });
+});
+
+describe('FocusRuntime: przerwa (Ruling 25)', () => {
+  it('startBreak → breakEndsAt, unlock w geście; po 5 min dźwięk raz, przerwa usunięta', async () => {
+    const { actions, chime, notifier } = await mount();
+    act(() => {
+      actions.startBreak(5);
+    });
+    expect(chime.unlock).toHaveBeenCalledTimes(1);
+    expect(store().breakEndsAt).toBe(T0 + 5 * MIN);
+    expect(localStorage.getItem('rytm.break')).toBe(JSON.stringify({ endsAt: T0 + 5 * MIN }));
+    act(() => {
+      vi.advanceTimersByTime(5 * MIN - 1000);
+    });
+    await flush(5);
+    expect(chime.play).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    await until(() => store().breakEndsAt === null, 'koniec przerwy');
+    expect(chime.play).toHaveBeenCalledTimes(1);
+    expect(notifier.breakEnded).not.toHaveBeenCalled(); // karta widoczna
+    expect(localStorage.getItem('rytm.break')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    await flush(5);
+    expect(chime.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('koniec przerwy przy ukrytej karcie → jedno powiadomienie', async () => {
+    const { actions, notifier } = await mount();
+    act(() => {
+      actions.startBreak(5);
+    });
+    setVisibility('hidden');
+    act(() => {
+      vi.advanceTimersByTime(5 * MIN + 1000);
+    });
+    await until(() => store().breakEndsAt === null, 'koniec przerwy');
+    expect(notifier.breakEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('przerwa w storage przy montażu (przeładowanie) → podjęta; skipBreak → bez dźwięku', async () => {
+    localStorage.setItem('rytm.break', JSON.stringify({ endsAt: T0 + 3 * MIN }));
+    const { actions, chime } = await mount();
+    expect(store().breakEndsAt).toBe(T0 + 3 * MIN);
+    act(() => {
+      actions.skipBreak();
+    });
+    expect(store().breakEndsAt).toBeNull();
+    expect(localStorage.getItem('rytm.break')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(4 * MIN);
+    });
+    await flush(5);
+    expect(chime.play).not.toHaveBeenCalled();
+  });
+
+  it('inna karta usunęła przerwę przed końcem → tutaj bez dźwięku', async () => {
+    const { actions, chime } = await mount();
+    act(() => {
+      actions.startBreak(5);
+    });
+    localStorage.removeItem('rytm.break'); // bez zdarzenia storage (ta sama karta w jsdom)
+    act(() => {
+      vi.advanceTimersByTime(5 * MIN + 1000);
+    });
+    await until(() => store().breakEndsAt === null, 'koniec przerwy');
+    expect(chime.play).not.toHaveBeenCalled();
+  });
+
+  it('start sesji kończy przerwę', async () => {
+    const { actions } = await mount();
+    act(() => {
+      actions.startBreak(5);
+    });
+    await startOwned(actions);
+    expect(store().breakEndsAt).toBeNull();
+    expect(localStorage.getItem('rytm.break')).toBeNull();
   });
 });
 

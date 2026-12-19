@@ -18,15 +18,20 @@ export interface EndDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Czas aktywny w chwili otwarcia (dopisek o nieliczeniu sesji < 1 min). */
   activeMs: number;
+  /** Domyślnie `actions.finish/abandon` (właściciel); pytanie UC 3d podaje `resolveRecovery`. */
+  onFinish?: () => Promise<void>;
+  onAbandon?: () => Promise<void>;
 }
 
 /**
  * „Zakończ” przed czasem (Ruling 16): „Skończone” (`completed`), „Przerywam” (`abandoned`),
  * „Wróć”. Dialog zostaje otwarty, dopóki komenda trwa; po końcu sesji widok i tak znika.
  */
-export function EndDialog({ open, onOpenChange, activeMs }: EndDialogProps) {
+export function EndDialog({ open, onOpenChange, activeMs, onFinish, onAbandon }: EndDialogProps) {
   const { t } = useTranslation();
   const actions = useFocusActions();
+  const finish = onFinish ?? (() => actions.finish());
+  const abandon = onAbandon ?? (() => actions.abandon());
   const { pending, run } = useBusyAction();
   const tooShort = activeMs < MIN_COUNTED_MS;
 
@@ -49,7 +54,7 @@ export function EndDialog({ open, onOpenChange, activeMs }: EndDialogProps) {
             disabled={pending !== null}
             aria-busy={pending === 'abandon'}
             onClick={() => {
-              run('abandon', () => actions.abandon());
+              run('abandon', abandon);
             }}
           >
             {t('focus.end.abandon')}
@@ -60,7 +65,7 @@ export function EndDialog({ open, onOpenChange, activeMs }: EndDialogProps) {
             disabled={pending !== null}
             aria-busy={pending === 'finish'}
             onClick={() => {
-              run('finish', () => actions.finish());
+              run('finish', finish);
             }}
           >
             {t('focus.end.done')}

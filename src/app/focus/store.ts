@@ -40,6 +40,8 @@ export interface FocusViewState {
   announcement: { text: string; seq: number } | null;
   /** `false` bez BroadcastChannel — UI ukrywa „Przejmij tutaj” (Ruling 5). */
   canTakeOver: boolean;
+  /** Koniec trwającej przerwy (epoch ms) albo `null` (Ruling 25, `breakTimer.ts`). */
+  breakEndsAt: number | null;
 }
 
 export const FOCUS_VIEW_INITIAL: FocusViewState = {
@@ -49,6 +51,7 @@ export const FOCUS_VIEW_INITIAL: FocusViewState = {
   ended: null,
   announcement: null,
   canTakeOver: true,
+  breakEndsAt: null,
 };
 
 export const useFocusStore = create<FocusViewState>()(() => ({ ...FOCUS_VIEW_INITIAL }));
@@ -84,12 +87,19 @@ export interface FocusActions {
   abandon(): Promise<void>;
   /** „Przejmij tutaj” (obserwator). */
   takeOver(): Promise<void>;
-  /** Odpowiedź na pytanie UC 3d (rola `deciding`). */
-  resolveRecovery(choice: 'resume' | 'finish'): Promise<void>;
+  /**
+   * Odpowiedź na pytanie UC 3d (rola `deciding`): `finish` → `completed`, `abandon` →
+   * `abandoned` (przed planowanym końcem UI pyta przez `EndDialog`, Ruling 16).
+   */
+  resolveRecovery(choice: 'resume' | 'finish' | 'abandon'): Promise<void>;
   /** Odpowiedź na „To było do nauki?”; `null` = zamknięte bez odpowiedzi. */
   answerDistraction(reason: 'study' | 'other' | null): Promise<void>;
   /** Odblokowanie `AudioContext` w obsłudze kliknięcia (Ruling 26). */
   unlockAudio(): void;
+  /** „Przerwa N min” — w geście (odblokowuje dźwięk końca przerwy). */
+  startBreak(breakMin: number): void;
+  /** „Pomiń przerwę” / start kolejnej sesji. */
+  skipBreak(): void;
   /** Konsumpcja zdarzenia `ended` o danym `seq` (nowsze zostaje). */
   ackEnded(seq: number): void;
 }
@@ -125,6 +135,12 @@ const actions: FocusActions = {
   answerDistraction: (reason) => controller?.answerDistraction(reason) ?? done(),
   unlockAudio: () => {
     controller?.unlockAudio();
+  },
+  startBreak: (min) => {
+    controller?.startBreak(min);
+  },
+  skipBreak: () => {
+    controller?.skipBreak();
   },
   ackEnded: (n) => {
     if (useFocusStore.getState().ended?.seq === n) useFocusStore.setState({ ended: null });

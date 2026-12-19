@@ -44,6 +44,7 @@ import {
   type SessionState,
 } from '@/domain/session';
 import { i18n } from '@/i18n';
+import { BREAK_KEY, clearBreak, readBreak, startBreak as saveBreak } from './breakTimer';
 import { getDeviceId } from './deviceId';
 import {
   nextFocusSeq,
@@ -62,6 +63,8 @@ import { createTabCoordinator, type TabCoordinator } from './tabCoordinator';
  */
 export interface Notifier {
   sessionEnded(session: FocusSession): void;
+  /** Koniec przerwy (Task 9), gdy karta była ukryta; `tag` zapobiega dublom między kartami. */
+  breakEnded?(): void;
 }
 
 /** Dźwięk końca (Task 6): `unlock` w geście (Start/Wznów), `play` przy końcu czasu, gdy `soundOn`. */
@@ -93,7 +96,11 @@ export interface FocusRuntimeDeps {
   wakeLock?: WakeLockLike | null;
   /** Błędy operacji w tle (zapis tyknięcia, strażnik). Domyślnie `console.error`. */
   onError?: (err: unknown) => void;
+  /** Przechowanie przerwy (`breakTimer.ts`). Domyślnie `localStorage`. */
+  storage?: StorageLike;
 }
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const SECOND_MS = 1000;
 const ONE_MINUTE_MS = 60_000;
@@ -139,10 +146,13 @@ function defaultCoordinator(): TabCoordinator {
 }
 
 /** `localStorage` dostępny leniwie: sam dostęp do globalnej może rzucić (tryb prywatny). */
-const lazyStorage: Pick<Storage, 'getItem' | 'setItem'> = {
+const lazyStorage: StorageLike = {
   getItem: (k) => localStorage.getItem(k),
   setItem: (k, v) => {
     localStorage.setItem(k, v);
+  },
+  removeItem: (k) => {
+    localStorage.removeItem(k);
   },
 };
 
@@ -159,6 +169,7 @@ export class FocusEngine implements FocusController {
   private readonly perf: () => number;
   private readonly wakeLock: WakeLockLike | null;
   private readonly onError: (err: unknown) => void;
+  private readonly storage: StorageLike;
 
   private role: FocusRole = 'none';
   /** Rekord sesji tej karty (owner/deciding) albo ostatnio widziany (observer). */
@@ -183,6 +194,8 @@ export class FocusEngine implements FocusController {
   private soundOn = true;
   private originalTitle = '';
   private unsubscribeLost: () => void = () => undefined;
+  /** Trwająca przerwa (Ruling 25); źródłem jest storage, to kopia do tyknięć. */
+  private breakEndsAt: number | null = null;
 
   constructor(repos: Repositories, deps: FocusRuntimeDeps = {}) {
     this.repos = repos;
@@ -197,6 +210,7 @@ export class FocusEngine implements FocusController {
       ((err: unknown) => {
         console.error(err);
       });
+    this.storage = deps.storage ?? lazyStorage;
   }
 
   // ---------- cykl życia ----------
@@ -208,7 +222,9 @@ export class FocusEngine implements FocusController {
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('focus', this.onFocus);
     window.addEventListener('pageshow', this.onPageShow);
+    window.addEventListener('storage', this.onStorage);
     setFocusView({ canTakeOver: this.c.canTakeOver });
+    this.syncBreak();
   }
 
   dispose(): void {
@@ -222,10 +238,11 @@ export class FocusEngine implements FocusController {
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('focus', this.onFocus);
     window.removeEventListener('pageshow', this.onPageShow);
+    window.removeEventListener('storage', this.onStorage);
     if (this.ownsCoordinator) this.c.close();
     else this.c.release();
     document.title = this.originalTitle;
-    setFocusView({ role: 'none', sessionId: null, pendingDistraction: null });
+    setFocusView({ role: 'none', sessionId: null, pendingDistraction: null, breakEndsAt: null });
   }
 
   setSettings(s: Settings | undefined): void {
@@ -298,7 +315,8 @@ export class FocusEngine implements FocusController {
 
   private syncEffects(now: number = Date.now()): void {
     if (this.isDisposed()) return;
-    const ticking = this.controls() && this.record?.status === 'running';
+    const ticking =
+      (this.controls() && this.record?.status === 'running') || this.breakEndsAt !== null;
     if (ticking && this.interval === null) {
       this.interval = setInterval(() => {
         this.runSafe(() => this.check());
@@ -603,6 +621,7 @@ export class FocusEngine implements FocusController {
   private async check(): Promise<void> {
     const rec = this.record;
     const now = Date.now();
+    this.checkBreak(now);
     if (this.isDisposed() || !this.controls() || rec === null || rec.status !== 'running') {
       this.updateTitle(now);
       return;
@@ -734,6 +753,7 @@ export class FocusEngine implements FocusController {
       if (this.isDisposed()) throw new Error('FocusRuntime odmontowany');
       const known = this.record;
       if (this.roleNow() !== 'none' && known !== null) return known.id;
+      this.skipBreak();
       const gen = this.lostGen;
       const ok = await this.c.tryAcquire();
       const now = Date.now();
@@ -835,7 +855,7 @@ export class FocusEngine implements FocusController {
     await this.run(() => this.adopt('live', gen));
   }
 
-  resolveRecovery(choice: 'resume' | 'finish'): Promise<void> {
+  resolveRecovery(choice: 'resume' | 'finish' | 'abandon'): Promise<void> {
     if (choice === 'resume') this.unlockAudio();
     return this.run(async () => {
       const known = this.record;
@@ -856,9 +876,10 @@ export class FocusEngine implements FocusController {
         await this.finishSession(r, 'recovered', gen);
         return;
       }
-      if (choice === 'finish') {
+      if (choice !== 'resume') {
+        // compare-and-set względem `cur` w `sessions.end` (jak każda komenda)
         await this.finishSession(
-          applyCommand(r.state, { type: 'finish', now, perf }),
+          applyCommand(r.state, { type: choice, now, perf }),
           'command',
           gen,
         );
@@ -888,6 +909,60 @@ export class FocusEngine implements FocusController {
   unlockAudio(): void {
     try {
       this.chime.unlock();
+    } catch (err) {
+      this.onError(err);
+    }
+  }
+
+  // ---------- przerwa (Ruling 25) ----------
+
+  startBreak(breakMin: number): void {
+    if (this.isDisposed()) return;
+    this.unlockAudio(); // gest „Przerwa” — dźwięk końca przerwy zadziała także na iOS
+    this.setBreak(saveBreak(this.storage, Date.now(), breakMin));
+  }
+
+  skipBreak(): void {
+    if (this.isDisposed()) return;
+    clearBreak(this.storage);
+    this.setBreak(null);
+  }
+
+  private setBreak(endsAt: number | null): void {
+    this.breakEndsAt = endsAt;
+    setFocusView({ breakEndsAt: endsAt });
+    this.syncEffects();
+  }
+
+  /** Stan przerwy ze storage (montaż, zdarzenie `storage` z innej karty). */
+  private syncBreak(): void {
+    if (this.isDisposed()) return;
+    const b = readBreak(this.storage, Date.now());
+    if ((b?.endsAt ?? null) !== this.breakEndsAt) this.setBreak(b?.endsAt ?? null);
+  }
+
+  private readonly onStorage = (e: StorageEvent): void => {
+    if (e.key === BREAK_KEY || e.key === null) this.syncBreak();
+  };
+
+  /**
+   * Koniec przerwy: dźwięk i (w tle) powiadomienie tylko w karcie, która pierwsza usunie
+   * wpis — inne karty widzą go już usuniętego (albo dostają zdarzenie `storage`).
+   */
+  private checkBreak(now: number): void {
+    const endsAt = this.breakEndsAt;
+    if (endsAt === null || now < endsAt) return;
+    const stored = readBreak(this.storage, endsAt - 1);
+    if (stored !== null && stored.endsAt !== endsAt) {
+      this.syncBreak(); // inna karta zaczęła nową przerwę
+      return;
+    }
+    if (stored !== null) clearBreak(this.storage);
+    this.setBreak(null);
+    if (stored === null) return;
+    try {
+      if (this.soundOn) this.chime.play();
+      if (document.visibilityState === 'hidden') this.notifier.breakEnded?.();
     } catch (err) {
       this.onError(err);
     }

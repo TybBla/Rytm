@@ -4,6 +4,7 @@ import { ActiveSessionBanner } from '@/screens/focus/ActiveSessionBanner';
 import { defaultChime, defaultNotifier } from './focus/defaults';
 import { FocusRuntime, type FocusRuntimeDeps } from './focus/FocusRuntime';
 import { useServiceWorkerNavigate } from './focus/swMessages';
+import { useFocusStore } from './focus/store';
 import { useActiveSession } from './hooks';
 import { NavBar } from './NavBar';
 import { ROUTES } from './routes';
@@ -15,6 +16,7 @@ const RUNTIME_DEPS: FocusRuntimeDeps = { notifier: defaultNotifier, chime: defau
 export function AppLayout() {
   const { pathname } = useLocation();
   const session = useActiveSession();
+  const announcement = useFocusStore((s) => s.announcement);
   useServiceWorkerNavigate();
   // Ruling 24: sesja (także wstrzymana) na /fokus jest pełnoekranowa — bez nawigacji
   const immersive = pathname === ROUTES.focus && session !== null && session !== undefined;
@@ -36,6 +38,10 @@ export function AppLayout() {
         {pathname !== ROUTES.focus && <ActiveSessionBanner session={session} />}
         <Outlet />
       </main>
+      {/* Ruling 27: zawsze zamontowany, więc „Sesja zakończona” nie ginie z widokiem sesji */}
+      <div aria-live="polite" className="sr-only">
+        {announcement !== null && <span key={announcement.seq}>{announcement.text}</span>}
+      </div>
     </div>
   );
 }

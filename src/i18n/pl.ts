@@ -16,8 +16,6 @@ export const pl = {
     },
     focus: {
       title: 'Fokus',
-      emptyTitle: 'Tu zacznie się sesja',
-      emptyBody: 'Sesje skupienia pojawią się wkrótce. Możesz wrócić tu w swoim czasie.',
     },
     notes: {
       title: 'Notatki',
@@ -186,6 +184,44 @@ export const pl = {
       resumed: 'Wznowiono',
       oneMinute: 'Została 1 minuta',
       ended: 'Sesja zakończona',
+    },
+    summary: {
+      done: 'Sesja zakończona',
+      abandoned: 'Sesja przerwana — to też się liczy',
+      planned: 'Zaplanowano',
+      actual: 'Faktycznie',
+      soFar: 'do tej pory',
+      longer: 'Ten blok zajął {{ratio}}× więcej niż plan.',
+      shorter: 'Poszło szybciej niż plan ({{ratio}}×).',
+      onPlan: 'Zgodnie z planem.',
+      suggestion: 'Przy takich zadaniach zwykle potrzebujesz ok. {{n}} min.',
+      suggestionWhy:
+        'Sugestia wynika z mediany Twoich ostatnich 10 ukończonych zadań. To podpowiedź, nie ocena.',
+      accurate: 'Twoje szacunki są trafne.',
+      focusOnly: 'Skupienie: {{n}} min',
+      tooShort: 'Za krótka, by się liczyć. Nic się nie stało.',
+      distractions: {
+        one: '{{n}} przerwa w skupieniu',
+        few: '{{n}} przerwy w skupieniu',
+        many: '{{n}} przerw w skupieniu',
+        other: '{{n}} przerwy w skupieniu',
+      },
+      plantGrew: 'Roślina urosła',
+      markDone: 'Zadanie zrobione',
+      break: 'Przerwa {{n}} min',
+      next: 'Następny blok',
+      backToPlan: 'Wróć do planu dnia',
+    },
+    notifyOptIn: {
+      text: 'Dać znać, gdy sesja lub przerwa się skończy? Tylko wtedy — nigdy w trakcie.',
+      enable: 'Włącz powiadomienia',
+      later: 'Nie teraz',
+    },
+    break: {
+      title: 'Przerwa',
+      skip: 'Pomiń przerwę',
+      nextSession: 'Start kolejnej sesji',
+      hint: 'Przerwa jest sugestią, nie przymusem.',
     },
   },
   today: {

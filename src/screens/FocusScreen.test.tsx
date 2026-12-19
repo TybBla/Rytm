@@ -75,7 +75,7 @@ describe('FocusScreen', () => {
     expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 
-  it('?sesja zakończonej sesji: podsumowanie (zastępczo)', async () => {
+  it('?sesja zakończonej sesji: podsumowanie', async () => {
     const repos = createRepositories(db);
     const { session } = await repos.sessions.start(
       { plannedMs: 25 * 60_000, deviceId: 'd' },
@@ -89,7 +89,7 @@ describe('FocusScreen', () => {
       session,
     );
     renderAt(`/fokus?sesja=${session.id}`);
-    expect(await screen.findByText('Tu zacznie się sesja')).toBeInTheDocument();
+    expect(await screen.findByText(/Za krótka, by się liczyć/)).toBeInTheDocument();
   });
 
   it('?sesja trwającej sesji: widok sesji', async () => {

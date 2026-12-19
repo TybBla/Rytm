@@ -17,8 +17,6 @@ export const en: Translation = {
     },
     focus: {
       title: 'Focus',
-      emptyTitle: 'A session will start here',
-      emptyBody: 'Focus sessions will arrive soon. You can come back whenever suits you.',
     },
     notes: {
       title: 'Notes',
@@ -189,6 +187,44 @@ export const en: Translation = {
       resumed: 'Resumed',
       oneMinute: '1 minute left',
       ended: 'Session finished',
+    },
+    summary: {
+      done: 'Session finished',
+      abandoned: 'Session stopped — it still counts',
+      planned: 'Planned',
+      actual: 'Actual',
+      soFar: 'so far',
+      longer: 'This block took {{ratio}}× longer than planned.',
+      shorter: 'Faster than planned ({{ratio}}×).',
+      onPlan: 'Right on plan.',
+      suggestion: 'Tasks like this usually take you about {{n}} min.',
+      suggestionWhy:
+        'The suggestion comes from the median of your last 10 completed tasks. It is a hint, not a judgement.',
+      accurate: 'Your estimates are accurate.',
+      focusOnly: 'Focus: {{n}} min',
+      tooShort: 'Too short to count. That is fine.',
+      distractions: {
+        one: '{{n}} break in focus',
+        few: '{{n}} breaks in focus',
+        many: '{{n}} breaks in focus',
+        other: '{{n}} breaks in focus',
+      },
+      plantGrew: 'Your plant grew',
+      markDone: 'Task done',
+      break: 'Break {{n}} min',
+      next: 'Next block',
+      backToPlan: 'Back to the day plan',
+    },
+    notifyOptIn: {
+      text: 'Let you know when a session or break ends? Only then — never during a session.',
+      enable: 'Turn on notifications',
+      later: 'Not now',
+    },
+    break: {
+      title: 'Break',
+      skip: 'Skip break',
+      nextSession: 'Start next session',
+      hint: 'A break is a suggestion, not an obligation.',
     },
   },
   today: {

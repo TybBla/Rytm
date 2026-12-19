@@ -27,6 +27,7 @@ let db: RytmDB;
 let repos: Repositories;
 let n = 0;
 let unregister: (() => void) | null = null;
+let recoveryCalls: string[] = [];
 
 const noop = (): Promise<void> => Promise.resolve();
 
@@ -49,6 +50,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(T0);
   resetFocusStore();
+  recoveryCalls = [];
   db = createDb(`focus-session-view-test-${String(n++)}`);
   await seedDefaults(db, T0, 'Europe/Warsaw');
   await db.settings.update(SETTINGS_ID, { language: 'pl', timeZone: 'Europe/Warsaw' });
@@ -61,7 +63,10 @@ beforeEach(async () => {
     finish: () => command('finish'),
     abandon: () => command('abandon'),
     takeOver: noop,
-    resolveRecovery: noop,
+    resolveRecovery: (choice) => {
+      recoveryCalls.push(choice);
+      return Promise.resolve();
+    },
     answerDistraction: async (reason) => {
       const [rec] = await repos.sessions.active();
       const d = rec?.distractions[0];
@@ -69,6 +74,8 @@ beforeEach(async () => {
       await repos.sessions.setDistractionReason(rec.id, d.at, reason, Date.now());
     },
     unlockAudio: () => undefined,
+    startBreak: () => undefined,
+    skipBreak: () => undefined,
   };
   unregister = registerFocusController(controller);
 });
@@ -254,6 +261,45 @@ describe('FocusSessionView', () => {
     expect(screen.queryByRole('button', { name: 'Przejmij tutaj' })).toBeNull();
   });
 
+  it('deciding przed planowanym końcem: „Zakończ” → EndDialog; „Przerywam” → resolveRecovery("abandon")', async () => {
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    await startSession(25);
+    vi.setSystemTime(T0 + 10 * MIN);
+    setFocusView({ role: 'deciding' });
+    renderFocus();
+    await user.click(await screen.findByRole('button', { name: 'Zakończ' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByRole('button', { name: 'Skończone' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Przerywam' }));
+    expect(recoveryCalls).toEqual(['abandon']);
+  });
+
+  it('deciding: „Skończone” w dialogu → resolveRecovery("finish"); < 1 min → dopisek', async () => {
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    await startSession(25);
+    vi.setSystemTime(T0 + 30_000);
+    setFocusView({ role: 'deciding' });
+    renderFocus();
+    await user.click(await screen.findByRole('button', { name: 'Zakończ' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(
+      within(dialog).getByText('Sesja krótsza niż minuta nie będzie liczona.'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Skończone' }));
+    expect(recoveryCalls).toEqual(['finish']);
+  });
+
+  it('deciding po planowanym końcu: „Zakończ” → od razu finish (completed), bez dialogu', async () => {
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    await startSession(25);
+    vi.setSystemTime(T0 + 26 * MIN);
+    setFocusView({ role: 'deciding' });
+    renderFocus();
+    await user.click(await screen.findByRole('button', { name: 'Zakończ' }));
+    expect(recoveryCalls).toEqual(['finish']);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('deciding: „Wznów” i „Zakończ”', async () => {
     await startSession(25);
     setFocusView({ role: 'deciding' });
@@ -262,15 +308,6 @@ describe('FocusSessionView', () => {
     expect(screen.getByRole('button', { name: 'Wznów' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Zakończ' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pauza' })).toBeNull();
-  });
-
-  it('region aria-live ogłasza zmianę stanu', async () => {
-    await startSession(25);
-    setFocusView({ announcement: { text: 'Wstrzymano', seq: 1 } });
-    renderFocus();
-    await timer();
-    const live = document.querySelector('[aria-live="polite"]');
-    expect(live).toHaveTextContent('Wstrzymano');
   });
 });
 
@@ -289,6 +326,29 @@ describe('AppLayout z sesją', () => {
       </DataProvider>,
     );
   }
+
+  it('region aria-live w AppLayout: „Sesja zakończona” zostaje po odmontowaniu widoku sesji', async () => {
+    const s = await startSession(25);
+    renderLayout('/fokus');
+    await timer();
+    act(() => {
+      setFocusView({ announcement: { text: 'Wstrzymano', seq: 1 } });
+    });
+    const live = () => document.querySelectorAll('div[aria-live="polite"]');
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toHaveTextContent('Wstrzymano');
+    vi.setSystemTime(T0 + 5 * MIN);
+    const next = applyCommand(pickState(s), { type: 'finish', now: Date.now(), perf: 0 });
+    await repos.sessions.end(s.id, next, Date.now(), s);
+    act(() => {
+      setFocusView({ announcement: { text: 'Sesja zakończona', seq: 2 } });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('timer')).toBeNull();
+    });
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toHaveTextContent('Sesja zakończona');
+  });
 
   it('/fokus z sesją: brak NavBar', async () => {
     await startSession(25);
@@ -348,10 +408,7 @@ describe('AppLayout z sesją', () => {
 
 describe('NowCard z aktywną sesją', () => {
   it('sesja tego zadania → „Wróć do sesji” do /fokus', async () => {
-    const task = await repos.tasks.create(
-      { title: 'Zadanie A', done: false, source: 'user' },
-      T0,
-    );
+    const task = await repos.tasks.create({ title: 'Zadanie A', done: false, source: 'user' }, T0);
     const s = await startSession(25, task.id);
     render(
       <MemoryRouter>
@@ -370,10 +427,7 @@ describe('NowCard z aktywną sesją', () => {
   });
 
   it('inna aktywna sesja → „Start fokusu” prowadzi do /fokus', async () => {
-    const task = await repos.tasks.create(
-      { title: 'Zadanie A', done: false, source: 'user' },
-      T0,
-    );
+    const task = await repos.tasks.create({ title: 'Zadanie A', done: false, source: 'user' }, T0);
     const s = await startSession(25);
     render(
       <MemoryRouter>
