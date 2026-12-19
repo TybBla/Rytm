@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initI18n, pl } from '@/i18n';
 import { routes } from './router';
+
+// UpdatePrompt wymaga DataProvider i rejestracji SW — tu niepotrzebne
+vi.mock('./UpdatePrompt', () => ({ UpdatePrompt: () => null }));
 
 beforeAll(async () => {
   await initI18n('pl');

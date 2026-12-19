@@ -9,7 +9,13 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 const define = { __APP_VERSION__: JSON.stringify(pkg.version) };
-const alias = { '@': fileURLToPath(new URL('./src', import.meta.url)) };
+const alias = {
+  '@': fileURLToPath(new URL('./src', import.meta.url)),
+  // moduł wirtualny vite-plugin-pwa istnieje tylko w buildzie; w testach zaślepka
+  'virtual:pwa-register/react': fileURLToPath(
+    new URL('./src/test/pwa-register-stub.ts', import.meta.url),
+  ),
+};
 
 export default defineConfig({
   define,
