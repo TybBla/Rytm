@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb } from '@/data/db';
+import * as repositories from '@/data/repositories';
 import { pl } from '@/i18n';
 import { DataProvider } from './DataProvider';
-import { useSettings } from './hooks';
+import { useActiveSession, useSettings } from './hooks';
 
 let n = 0;
 const freshDb = () => createDb('dp-test-' + String(n++));
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'storage');
 });
 
 describe('DataProvider', () => {
@@ -61,6 +62,51 @@ describe('DataProvider', () => {
       </DataProvider>,
     );
     expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
-    Reflect.deleteProperty(navigator, 'storage');
+  });
+
+  it('błąd po otwarciu (seed) → ekran błędu, ponowienie działa', async () => {
+    vi.spyOn(repositories, 'seedDefaults').mockRejectedValueOnce(new Error('seed'));
+    render(
+      <DataProvider db={freshDb()}>
+        <Probe />
+      </DataProvider>,
+    );
+    expect(await screen.findByText(pl.errors.storageTitle)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: pl.errors.retry }));
+    expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
+  });
+
+  it('ustawienia są na dokumencie już przy pierwszym renderze dzieci', async () => {
+    const db = freshDb();
+    await db.open();
+    await repositories.seedDefaults(db, 1, 'Europe/Warsaw');
+    await repositories.createRepositories(db).settings.update({ textScale: 'xlarge' }, 2);
+    let seen: string | undefined;
+    function First() {
+      seen ??= document.documentElement.dataset['textScale'];
+      return <p>dziecko</p>;
+    }
+    render(
+      <DataProvider db={db}>
+        <First />
+      </DataProvider>,
+    );
+    expect(await screen.findByText('dziecko')).toBeInTheDocument();
+    expect(seen).toBe('xlarge');
+  });
+
+  it('własna baza: działa bez wstrzyknięcia i useActiveSession zwraca null', async () => {
+    function Active() {
+      const a = useActiveSession();
+      return <p>{a === undefined ? 'ładuję' : a === null ? 'brak sesji' : 'sesja'}</p>;
+    }
+    render(
+      <StrictMode>
+        <DataProvider>
+          <Active />
+        </DataProvider>
+      </StrictMode>,
+    );
+    expect(await screen.findByText('brak sesji')).toBeInTheDocument();
   });
 });

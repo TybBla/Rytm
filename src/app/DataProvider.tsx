@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createDb, type RytmDB } from '@/data/db';
 import { createRepositories, seedDefaults } from '@/data/repositories';
 import { i18n, initI18n, resolveLanguage } from '@/i18n';
@@ -13,8 +13,16 @@ function SettingsEffects() {
   const settings = useSettings();
   useEffect(() => {
     if (settings === undefined) return;
-    const lang = applySettingsToDocument(settings, document, navigator.languages);
-    if (i18n.language !== lang) void i18n.changeLanguage(lang);
+    const apply = (): void => {
+      const lang = applySettingsToDocument(settings, document, navigator.languages);
+      if (i18n.language !== lang) void i18n.changeLanguage(lang);
+    };
+    apply();
+    if (settings.language !== 'system') return;
+    window.addEventListener('languagechange', apply);
+    return () => {
+      window.removeEventListener('languagechange', apply);
+    };
   }, [settings]);
   return null;
 }
@@ -22,19 +30,22 @@ function SettingsEffects() {
 /**
  * Otwiera bazę, zakłada dane startowe, inicjalizuje i18n i dopiero wtedy renderuje dzieci.
  * Błąd pamięci → ekran z „Spróbuj ponownie”. `db` można wstrzyknąć (testy).
+ * Własną instancję Dexie provider zamyka przy odmontowaniu i wymienia przy ponowieniu.
  */
 export function DataProvider({ db: injected, children }: { db?: RytmDB; children: ReactNode }) {
-  // Przy ponowieniu własna baza jest tworzona od nowa (świeża instancja po nieudanym otwarciu).
+  const [owned, setOwned] = useState<RytmDB | undefined>(() =>
+    injected === undefined ? createDb() : undefined,
+  );
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>('loading');
-  const db = useMemo(
-    () => injected ?? createDb(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- attempt wymusza nową instancję przy ponowieniu
-    [injected, attempt],
-  );
-  const repos = useMemo(() => createRepositories(db), [db]);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const db = injected ?? owned;
+  const repos = useMemo(() => (db === undefined ? undefined : createRepositories(db)), [db]);
 
   useEffect(() => {
+    if (db === undefined || repos === undefined) return;
+    // Ponowny start efektu (StrictMode) anuluje zaplanowane zamknięcie własnej bazy.
+    clearTimeout(closeTimer.current);
     let cancelled = false;
     const run = async (): Promise<void> => {
       try {
@@ -42,7 +53,12 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
         await db.open();
         await seedDefaults(db, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
         const settings = await repos.settings.get();
-        await initI18n(resolveLanguage(settings?.language ?? 'system', navigator.languages));
+        // Ustawienia na dokument przed pierwszym renderem — bez skoku układu.
+        const lang =
+          settings === undefined
+            ? resolveLanguage('system', navigator.languages)
+            : applySettingsToDocument(settings, document, navigator.languages);
+        await initI18n(lang);
         // Prośba o trwałą pamięć; brak API lub odrzucenie nie jest błędem.
         try {
           // cast: lib.dom deklaruje storage zawsze, ale starsze przeglądarki go nie mają
@@ -60,23 +76,31 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
     void run();
     return () => {
       cancelled = true;
+      if (injected === undefined)
+        closeTimer.current = setTimeout(() => {
+          db.close();
+        }, 0);
     };
   }, [db, repos, injected, attempt]);
 
-  const value = useMemo(() => ({ db, repos }), [db, repos]);
+  const value = useMemo(
+    () => (db === undefined || repos === undefined ? undefined : { db, repos }),
+    [db, repos],
+  );
 
-  if (phase === 'loading') return <div className="bg-paper min-h-dvh" />;
   if (phase === 'error') {
     return (
       <ErrorScreen
         kind="storage"
         onRetry={() => {
           setPhase('loading');
+          if (injected === undefined) setOwned(createDb());
           setAttempt((n) => n + 1);
         }}
       />
     );
   }
+  if (phase === 'loading' || value === undefined) return <div className="bg-paper min-h-dvh" />;
   return (
     <DataContext.Provider value={value}>
       <SettingsEffects />

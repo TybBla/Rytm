@@ -31,8 +31,8 @@ export function useSettings(): Settings | undefined {
   return useLiveQuery(() => repos.settings.get(), [repos]);
 }
 
-/** Pierwsza sesja `running|paused`; `undefined` gdy brak lub jeszcze nie odczytano. */
-export function useActiveSession(): FocusSession | undefined {
+/** Pierwsza sesja `running|paused`: `undefined` = jeszcze wczytuję, `null` = brak aktywnej sesji. */
+export function useActiveSession(): FocusSession | null | undefined {
   const repos = useRepos();
-  return useLiveQuery(async () => (await repos.sessions.active())[0], [repos]);
+  return useLiveQuery(async () => (await repos.sessions.active())[0] ?? null, [repos]);
 }
