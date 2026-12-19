@@ -1,0 +1,94 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/fraunces/full.css';
+@import '@fontsource-variable/fraunces/full-italic.css';
+@import '@fontsource-variable/figtree/index.css';
+@import './theme.css';
+
+/* Mapowanie zmiennych shadcn na tokeny Rytmu */
+:root {
+  --text-scale: 1;
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-surface);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-field);
+  --primary-foreground: var(--color-on-field);
+  --secondary: var(--color-field-tint);
+  --secondary-foreground: var(--color-field-deep);
+  --muted: var(--color-sunk);
+  --muted-foreground: var(--color-muted);
+  --accent: var(--color-field-tint);
+  --accent-foreground: var(--color-field-deep);
+  --destructive: var(--color-clay-text);
+  --border: var(--color-hairline);
+  --input: var(--color-axis);
+  --ring: var(--color-field-deep);
+}
+html[data-text-scale='normal'] {
+  --text-scale: 1;
+}
+html[data-text-scale='large'] {
+  --text-scale: 1.125;
+}
+html[data-text-scale='xlarge'] {
+  --text-scale: 1.25;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-hairline);
+  }
+  body {
+    @apply bg-paper text-ink font-sans text-base;
+    position: relative;
+  }
+  /* Delikatne ziarno papieru (SVG feTurbulence, 2 oktawy), nieinteraktywne */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.09;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.15 0 0 0 0 0.15 0 0 0 0 0.12 0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+}
+
+/* „Spokojny widok” i systemowe ograniczenie ruchu wyłączają animacje */
+html[data-calm='true'] *,
+html[data-calm='true'] *::before,
+html[data-calm='true'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,99 @@
+/* Rytm — tokeny motywu jasnego „Ogród o świcie” (źródło prawdy; makiety rundy 8).
+   Ciemny motyw powstanie później na bazie tych tokenów. */
+@theme {
+  /* Powierzchnie i tekst */
+  --color-paper: #f6f1e7; /* tło ekranów */
+  --color-surface: #fffcf6; /* pływający pasek kart */
+  --color-sunk: #ede6d7; /* tor przełącznika segmentowego */
+  --color-ink: #263027; /* tekst główny */
+  --color-muted: #55534b; /* tekst drugorzędny, nieaktywne karty, godziny */
+  --color-hairline: #e2dacb; /* linie podziału */
+  --color-axis: #c4b9a4; /* kropkowana ścieżka „Następne” */
+
+  /* Pole (jedna pełna plama na ekran) */
+  --color-field: #55735a;
+  --color-on-field: #fbf7ee; /* tekst i główny przycisk na polu (4,9:1) */
+  --color-field-deep: #3f5a44; /* tekst akcentowy na papierze, aktywna ikona */
+  --color-field-tint: #dfe6d6; /* tło aktywnej karty */
+  --color-field-blob: #4e6b53; /* plama za rośliną na Fokusie */
+
+  /* Akcent */
+  --color-clay: #b8693f; /* ikony, grafika (nie do małego tekstu) */
+  --color-clay-text: #94502d; /* tekst w kolorze gliny (5,4:1) */
+
+  /* Kategorie (klucze z domeny: study / work / reading) */
+  --color-cat-study: #55735a;
+  --color-cat-work: #b8693f;
+  --color-cat-reading: #c9a75e; /* tylko kropki; na skali realizmu #b08a3e */
+  --color-cat-study-tint: #c9d6c3;
+  --color-cat-work-tint: #ebcdb8;
+  --color-cat-reading-tint: #eadbb5;
+  --color-chart-bar: #d8e0cf;
+
+  /* Tła bloków „Następne” i tekst kategorii na nich */
+  --color-block-study: #e2e9da;
+  --color-block-work: #f3e2d5;
+  --color-block-reading: #f2e9d0;
+  --color-cat-study-text: #3f5a44; /* = field-deep */
+  --color-cat-work-text: #8f4d2b;
+  --color-cat-reading-text: #6e5418;
+
+  /* Typografia */
+  --font-display:
+    'Fraunces Variable', Georgia, serif; /* wagi 500 (400 kursywa); SOFT 100, opsz 96 */
+  --font-sans: 'Figtree Variable', system-ui, sans-serif; /* wagi 400 / 500 / 600 */
+
+  /* Rozmiar i interlinia mnożone przez --text-scale (1 / 1.125 / 1.25) */
+  --text-timer: calc(68px * var(--text-scale));
+  --text-timer--line-height: calc(72px * var(--text-scale));
+  --text-timer--letter-spacing: -0.035em;
+  --text-stat: calc(60px * var(--text-scale));
+  --text-stat--line-height: calc(62px * var(--text-scale));
+  --text-stat--letter-spacing: -0.035em;
+  --text-h1: calc(32px * var(--text-scale));
+  --text-h1--line-height: calc(38px * var(--text-scale));
+  --text-h1--letter-spacing: -0.02em;
+  --text-title: calc(30px * var(--text-scale));
+  --text-title--line-height: calc(34px * var(--text-scale));
+  --text-title--letter-spacing: -0.022em;
+  --text-h2: calc(23px * var(--text-scale));
+  --text-h2--line-height: calc(30px * var(--text-scale));
+  --text-h2--letter-spacing: -0.015em;
+  --text-time: calc(20px * var(--text-scale));
+  --text-time--line-height: calc(26px * var(--text-scale));
+  --text-lg: calc(17px * var(--text-scale));
+  --text-lg--line-height: calc(24px * var(--text-scale));
+  --text-base: calc(16px * var(--text-scale));
+  --text-base--line-height: calc(22px * var(--text-scale));
+  --text-sm: calc(15px * var(--text-scale));
+  --text-sm--line-height: calc(21px * var(--text-scale));
+  --text-xs: calc(14px * var(--text-scale));
+  --text-xs--line-height: calc(19px * var(--text-scale));
+  --text-2xs: calc(13px * var(--text-scale)); /* minimum w UI */
+  --text-2xs--line-height: calc(18px * var(--text-scale));
+
+  /* Promienie */
+  --radius-segment: 12px;
+  --radius-segment-inner: 9px;
+  --radius-pill: 999px;
+  --radius-nav: 24px;
+}
+
+/* Asymetryczne kształty (jeden róg mniej zaokrąglony) */
+@utility rounded-field {
+  border-radius: 30px 30px 30px 10px; /* pole „Teraz” */
+}
+@utility rounded-button {
+  border-radius: 16px 16px 16px 6px; /* Start fokusu */
+}
+@utility rounded-button-lg {
+  border-radius: 18px 18px 18px 7px; /* Pauza, +5 min */
+}
+@utility rounded-tab {
+  border-radius: 14px 14px 14px 6px; /* aktywna karta */
+}
+@utility font-display-soft {
+  font-variation-settings:
+    'SOFT' 100,
+    'opsz' 96;
+}
