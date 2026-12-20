@@ -1,15 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useSettings } from '@/app/hooks';
 import { pluralKey } from '@/app/format';
-import {
-  parseSearch,
-  ROUTES,
-  statsHref,
-  StatsSearchSchema,
-  statsWeekFromParam,
-} from '@/app/routes';
+import { parseSearch, ROUTES, StatsSearchSchema, statsWeekFromParam } from '@/app/routes';
 import { useClock } from '@/app/useClock';
 import type { Settings } from '@/data/schemas';
 import type { DayKey } from '@/domain/day';
@@ -21,7 +15,7 @@ import { langOf } from './stats/lang';
 import { SessionLengthHint } from './stats/SessionLengthHint';
 import { SessionOutcomes } from './stats/SessionOutcomes';
 import { StatsSection } from './stats/StatsSection';
-import { useStatsData } from './stats/useStatsData';
+import { useStatsData, type StatsData } from './stats/useStatsData';
 import { WeekNav } from './stats/WeekNav';
 import { WeeklySummaryText } from './stats/WeeklySummaryText';
 
@@ -32,7 +26,7 @@ export function StatsScreen() {
 }
 
 function StatsView({ settings }: { settings: Settings }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const { today } = useClock(settings.timeZone);
   const { tydzien } = parseSearch(StatsSearchSchema, params);
@@ -43,13 +37,16 @@ function StatsView({ settings }: { settings: Settings }) {
   // Niepoprawny albo przyszły parametr → poprawiony adres (bez nowego wpisu w historii).
   useEffect(() => {
     if (tydzien !== undefined && tydzien !== week) {
-      setParams(new URLSearchParams(statsHref(week).split('?')[1]), { replace: true });
+      setParams(new URLSearchParams({ tydzien: week }), { replace: true });
     }
   }, [tydzien, week, setParams]);
 
-  if (data === undefined) return null;
+  // Ostatnie znane dane: przy zmianie klucza zapytania (tydzień, północ, strefa) dane są
+  // chwilowo `undefined`, a nawigacja ma zostać na miejscu (fokus, brak mrugania).
+  const [last, setLast] = useState<StatsData | undefined>(undefined);
+  if (data !== undefined && data !== last) setLast(data);
 
-  if (!data.hasAnyData) {
+  if (data !== undefined && !data.hasAnyData) {
     return (
       <EmptyState
         title={t('screens.stats.emptyTitle')}
@@ -59,22 +56,39 @@ function StatsView({ settings }: { settings: Settings }) {
     );
   }
 
-  const { stats } = data;
-  const lang = langOf(i18n.language);
   const goTo = (next: DayKey): void => {
-    setParams(new URLSearchParams(statsHref(next).split('?')[1]));
+    setParams(new URLSearchParams({ tydzien: next }));
   };
-  const stage = data.plant === undefined ? 1 : plantStage(data.plant);
 
   return (
     <div className="pb-8">
       <h1 className="font-display text-h1 text-ink">{t('stats.title')}</h1>
       <WeekNav
         week={week}
-        earliestWeek={data.earliestWeek}
+        earliestWeek={(data ?? last)?.earliestWeek ?? null}
         currentWeek={currentWeek}
         onChange={goTo}
       />
+      {data !== undefined && <StatsBody data={data} week={week} currentWeek={currentWeek} />}
+    </div>
+  );
+}
+
+function StatsBody({
+  data,
+  week,
+  currentWeek,
+}: {
+  data: StatsData;
+  week: DayKey;
+  currentWeek: DayKey;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = langOf(i18n.language);
+  const { stats } = data;
+  const stage = data.plant === undefined ? 1 : plantStage(data.plant);
+  return (
+    <>
       <FocusTotal
         totalMin={stats.totalMin}
         days={stats.days}
@@ -106,6 +120,6 @@ function StatsView({ settings }: { settings: Settings }) {
           </p>
         )}
       </StatsSection>
-    </div>
+    </>
   );
 }

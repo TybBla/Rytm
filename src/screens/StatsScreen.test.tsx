@@ -148,6 +148,28 @@ describe('StatsScreen', () => {
     });
   });
 
+  it('nawigacja zostaje na miejscu: fokus na przycisku i nagłówek nie znikają przy ładowaniu', async () => {
+    await addSession(MON - 14 * DAY, 30);
+    await addSession(MON, 25);
+    renderAt('/statystyki?tydzien=2026-11-30');
+    const next = await screen.findByRole('button', { name: /Następny tydzień/ });
+    next.focus();
+    expect(next).toHaveFocus();
+    const heading = screen.getByRole('heading', { level: 1, name: pl.stats.title });
+    await userEvent.click(next);
+    // bez czekania: stan ładowania nowego tygodnia nie odmontowuje nawigacji
+    expect(screen.getByRole('heading', { level: 1, name: pl.stats.title })).toBe(heading);
+    expect(screen.getByRole('button', { name: /Następny tydzień/ })).toBe(next);
+    await waitFor(() => {
+      expect(screen.getByTestId('url')).toHaveTextContent('/statystyki?tydzien=2026-12-07');
+    });
+    await waitFor(() => {
+      expect(screen.getByText(pl.stats.summary.empty)).toBeVisible();
+    });
+    expect(screen.getByRole('heading', { level: 1, name: pl.stats.title })).toBe(heading);
+    expect(document.activeElement).toBe(next);
+  });
+
   it.each(['xyz', '2027-03-01'])('parametr „%s” → bieżący tydzień, URL poprawiony', async (raw) => {
     await addSession(MON, 25);
     renderAt(`/statystyki?tydzien=${raw}`);
@@ -174,21 +196,32 @@ describe('StatsScreen', () => {
       );
     }
 
-    it('dzień 2 (faza A): brak sekcji o szacunkach, minuty i roślina widoczne', async () => {
+    /** Dane, przy których poza fazą A wypada „szacunki były bliżej” + 5 sesji wcześnie zakończonych. */
+    async function seedImprovingEstimates(): Promise<void> {
       await addSession(MON, 25);
+      for (let i = 0; i < 5; i++) await addSession(MON - (i + 1) * DAY, 5, 'abandoned');
+      for (let i = 0; i < 3; i++) await addDoneTask(MON + i * 3_600_000, 20, 20); // r = 1 w tym tygodniu
+      for (let i = 0; i < 3; i++) await addDoneTask(MON - 7 * DAY + i * 3_600_000, 20, 40); // r = 2 wcześniej
+    }
+
+    it('dzień 2 (faza A): brak sekcji o szacunkach, minuty i roślina widoczne', async () => {
+      await seedImprovingEstimates();
       await enrol(1);
       renderAt('/statystyki');
       expect(await screen.findByText('25 min')).toBeVisible();
+      expect(screen.queryByText(pl.stats.summary.estimatesImproving)).toBeNull();
+      expect(screen.getByText(/Krótsza sesja, np\. 20 min/)).toBeVisible();
       expect(screen.queryByRole('heading', { name: pl.stats.accuracy.title })).toBeNull();
       expect(screen.queryByRole('heading', { name: pl.stats.realism.title })).toBeNull();
       expect(screen.getByRole('heading', { name: pl.stats.plant.title })).toBeVisible();
     });
 
     it('dzień 4 (faza B): obie sekcje widoczne', async () => {
-      await addSession(MON, 25);
+      await seedImprovingEstimates();
       await enrol(3);
       renderAt('/statystyki');
       expect(await screen.findByRole('heading', { name: pl.stats.accuracy.title })).toBeVisible();
+      expect(screen.getByText(pl.stats.summary.estimatesImproving)).toBeVisible();
       expect(screen.getByRole('heading', { name: pl.stats.realism.title })).toBeVisible();
     });
   });
@@ -220,12 +253,20 @@ describe('StatsScreen', () => {
     expect(screen.queryByText('40 min')).toBeNull();
   });
 
-  it('zadania bez kategorii i z usuniętej kategorii nie psują ekranu (faza bez badania)', async () => {
-    await addDoneTask(NOW - DAY, 20, 30);
-    await addDoneTask(NOW - 2 * DAY, 20, 30, 'nie-ma-takiej');
-    await addDoneTask(NOW - 3 * DAY, 20, 30, DEFAULT_CATEGORY_ID.study);
+  it('zadania bez kategorii, z istniejącej i z usuniętej kategorii w jednym tygodniu', async () => {
+    const repos = createRepositories(db);
+    const gone = await repos.categories.create(
+      { key: 'custom', name: 'Usunięta', color: 'blue', icon: 'book-open' },
+      NOW,
+    );
+    await addDoneTask(MON, 20, 30);
+    await addDoneTask(MON + DAY / 2, 20, 30, gone.id);
+    await addDoneTask(MON + DAY, 20, 30, DEFAULT_CATEGORY_ID.study);
+    await repos.categories.remove(gone.id, NOW);
     renderAt('/statystyki');
     expect(await screen.findByRole('heading', { name: pl.stats.accuracy.title })).toBeVisible();
-    expect(screen.getByText(pl.stats.accuracy.empty)).toBeVisible();
+    // 3 ważne próbki w tygodniu → jest punkt, więc tekst pustego stanu nie pojawia się
+    expect(screen.queryByText(pl.stats.accuracy.empty)).toBeNull();
+    expect(screen.getByRole('heading', { name: pl.stats.realism.title })).toBeVisible();
   });
 });

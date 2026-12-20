@@ -552,7 +552,7 @@ export const pl = {
       endedEarly: 'Zakończone wcześniej: {{n}}',
     },
     summary: {
-      empty: 'Na razie bez sesji w tym tygodniu. Jedna krótka sesja wystarczy na start.',
+      empty: 'Brak sesji w wybranym tygodniu. Jedna krótka sesja wystarczy na start.',
       firstSessions: '{{focus}} skupienia, dni z sesją: {{activeDays}}. Dobry początek.',
       steady: '{{focus}} skupienia — podobnie jak tydzień wcześniej. Stały rytm.',
       moreThanLastWeek: '{{focus}} skupienia, o {{deltaPct}}% więcej niż tydzień wcześniej.',
@@ -569,7 +569,7 @@ export const pl = {
       note: 'Mediana z ostatnich 10 ukończonych zadań z szacunkiem. To podpowiedź, nie ocena.',
     },
     sessionHint:
-      'Ostatnio część sesji kończyła się wcześniej. Krótsza sesja, np. {{min}} min, może być łatwiejsza.',
+      'Ostatnio część sesji kończyła się wcześniej. Krótsza sesja, np. {{min}}, może być łatwiejsza.',
     plant: {
       title: 'Roślina',
     },

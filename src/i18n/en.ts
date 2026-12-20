@@ -555,7 +555,7 @@ export const en: Translation = {
       endedEarly: 'Ended early: {{n}}',
     },
     summary: {
-      empty: 'No sessions this week yet. One short session is enough to start.',
+      empty: 'No sessions in the selected week. One short session is enough to start.',
       firstSessions: '{{focus}} of focus, days with a session: {{activeDays}}. A good start.',
       steady: '{{focus}} of focus — about the same as the week before. A steady rhythm.',
       moreThanLastWeek: '{{focus}} of focus, {{deltaPct}}% more than the week before.',
@@ -571,7 +571,7 @@ export const en: Translation = {
       note: 'Median of the last 10 completed tasks with an estimate. A hint, not a judgement.',
     },
     sessionHint:
-      'Lately some sessions ended early. A shorter session, e.g. {{min}} min, may be easier.',
+      'Lately some sessions ended early. A shorter session, e.g. {{min}}, may be easier.',
     plant: {
       title: 'Plant',
     },
