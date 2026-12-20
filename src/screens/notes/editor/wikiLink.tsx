@@ -1,5 +1,12 @@
-import { useState, type MouseEvent } from 'react';
-import { mergeAttributes, Node } from '@tiptap/core';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
+import { mergeAttributes, Node, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { Unlink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +25,7 @@ export interface WikiLinkOptions {
   /** Tytuł celu w eksporcie (`renderHTML`); `undefined` → `label`. */
   resolveTitle: ((noteId: string) => string | undefined) | undefined;
   /** Klik „Utwórz notatkę” na martwym linku (tylko tryb edycji). */
-  onCreateFromDead: ((label: string, pos: number) => void) | undefined;
+  onCreateFromDead: ((label: string, pos: number, editor: Editor) => void) | undefined;
   /** `false` w trybie eksportu: czysty `renderHTML` bez Reacta. */
   nodeView: boolean;
 }
@@ -140,16 +147,55 @@ function WikiLinkView({
   const navigate = useNavigate();
   const titles = useNoteTitlesContext();
   const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const triggerRef = useRef<HTMLSpanElement | null>(null);
+  const actionRef = useRef<HTMLButtonElement | null>(null);
   const noteId = attrString(node.attrs.noteId);
   const label = attrString(node.attrs.label);
   const entry = titles?.get(noteId);
+
+  // Dostępność popovera (Enter/Spacja otwierają, fokus wchodzi do środka; blur, klik poza
+  // i Escape zamykają). Efekt przed wczesnym `return` — kolejność hooków stała.
+  useEffect(() => {
+    if (!open) return;
+    actionRef.current?.focus();
+    const onDown = (e: Event): void => {
+      if (e.target instanceof Element && wrapRef.current?.contains(e.target) === true) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [open]);
+
+  const onTriggerKey = (e: KeyboardEvent<HTMLSpanElement>): void => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen((o) => !o);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+    }
+  };
 
   // Martwy dopiero, gdy tytuły są wczytane i cel nie żyje (wczytywanie ≠ usunięcie).
   if (entry !== undefined && !entry.live) {
     const canCreate = onCreateFromDead !== undefined && editor.isEditable;
     return (
-      <NodeViewWrapper as="span" className="note-link-wrap">
+      <NodeViewWrapper
+        as="span"
+        className="note-link-wrap"
+        ref={wrapRef}
+        onBlur={(e: FocusEvent<HTMLSpanElement>) => {
+          const next = e.relatedTarget;
+          if (open && !(next instanceof Element && wrapRef.current?.contains(next) === true)) {
+            setOpen(false);
+          }
+        }}
+      >
         <span
+          ref={triggerRef}
           className="note-link-dead"
           title={t('notes.deadLink')}
           role={canCreate ? 'button' : undefined}
@@ -162,22 +208,32 @@ function WikiLinkView({
                 }
               : undefined
           }
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setOpen(false);
-          }}
+          onKeyDown={canCreate ? onTriggerKey : undefined}
         >
           <Unlink aria-hidden className="note-link-icon" />
           {label === '' ? t('notes.untitled') : label}
         </span>
         {open && canCreate && (
-          <span className="note-link-popover" contentEditable={false}>
+          <span
+            className="note-link-popover"
+            contentEditable={false}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen(false);
+                triggerRef.current?.focus();
+              }
+            }}
+          >
             <button
+              ref={actionRef}
               type="button"
               className="note-link-popover-btn"
               onClick={() => {
                 setOpen(false);
                 const pos = getPos();
-                if (pos !== undefined) onCreateFromDead(label, pos);
+                if (pos !== undefined) onCreateFromDead(label, pos, editor);
               }}
             >
               {t('notes.createNote', { title: label === '' ? t('notes.untitled') : label })}

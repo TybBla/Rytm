@@ -55,7 +55,10 @@ import { emptyDoc, normalizeDoc, WIKI_LINK, type NoteDoc } from '@/domain/noteDo
 import { i18n as appI18n, type Lang } from '@/i18n';
 import type { NoteRole, NoteSessionDeps } from '../noteSession';
 import { useNoteTitles, type NoteTitles } from '../noteTitles';
+import { createFromDeadLink } from './createFromDead';
 import { buildExtensions } from './extensions';
+import { createNoteLinkSuggestion } from './NoteLinkSuggestion';
+import { createSlashSuggestion } from './SlashMenu';
 
 export interface NoteSession {
   role: NoteRole;
@@ -93,6 +96,13 @@ function loadDoc(editor: Editor, doc: NoteDoc): void {
   editor.view.updateState(
     EditorState.create({ schema: editor.schema, doc: node, plugins: editor.state.plugins }),
   );
+  // `updateState` nie wysyła transakcji, więc paski narzędzi (`useEditorState`) same by się nie
+  // odświeżyły. Samo zdarzenie `transaction` (bez `update`) nie uruchamia autozapisu.
+  editor.emit('transaction', {
+    editor,
+    transaction: editor.state.tr,
+    appendedTransactions: [],
+  });
 }
 
 /** Id celów wszystkich `wikiLink` dokumentu edytora — także własne (link do siebie). */
@@ -662,6 +672,11 @@ export function useNoteSession(
         onTooLongPaste: () => {
           toast(appI18n.t('notes.pasteTooLong'));
         },
+        slash: createSlashSuggestion(),
+        noteLink: createNoteLinkSuggestion({ repos, currentId: noteId }),
+        onCreateFromDead: (label, pos, ed) => {
+          void createFromDeadLink(ed, repos, label, pos);
+        },
       }),
     // rozszerzenia tylko przy tworzeniu edytora
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -675,6 +690,9 @@ export function useNoteSession(
       immediatelyRender: true,
       shouldRerenderOnTransaction: false,
       editorProps: {
+        // kursor przewijany ponad stały pasek narzędzi (dotyk) i krawędzie
+        scrollMargin: { top: 8, right: 8, bottom: 96, left: 8 },
+        scrollThreshold: { top: 8, right: 8, bottom: 96, left: 8 },
         attributes: { class: 'note-content', 'aria-label': t('notes.editor.contentLabel') },
         handleDOMEvents: {
           compositionend: () => {

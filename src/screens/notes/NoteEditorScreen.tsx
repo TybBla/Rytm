@@ -12,6 +12,9 @@ import { DeleteNoteDialog } from './DeleteNoteDialog';
 import { NoteHeader } from './NoteHeader';
 import { NoteTitlesContext } from './noteTitles';
 import { ReadOnlyBar } from './ReadOnlyBar';
+import { BubbleToolbar } from './editor/BubbleToolbar';
+import { EditorToolbar, TOOLBAR_RESERVE_PX } from './editor/EditorToolbar';
+import { useCoarsePointer } from './editor/useCoarsePointer';
 import { useNoteSession } from './editor/useNoteSession';
 import { NOTE_UNDO_MS, type NoteSessionDeps } from './noteSession';
 
@@ -72,6 +75,8 @@ function NoteEditor({
   const listSearch = listSearchFrom(location.state);
   const listHref = ROUTES.notes + listSearch;
   const { role, editor } = session;
+  const coarse = useCoarsePointer();
+  const canEdit = role === 'owner';
 
   if (role === 'missing') {
     return (
@@ -140,9 +145,14 @@ function NoteEditor({
         onRestore={session.restore}
         onRetry={session.retry}
       />
+      {canEdit && <EditorToolbar editor={editor} coarse={coarse} />}
       <NoteTitlesContext value={session.titles}>
-        <EditorContent editor={editor} />
+        {/* na dotyku stały pasek leży nad dolną krawędzią — treść zostawia mu miejsce */}
+        <div style={canEdit && coarse ? { paddingBottom: TOOLBAR_RESERVE_PX } : undefined}>
+          <EditorContent editor={editor} />
+        </div>
       </NoteTitlesContext>
+      {canEdit && <BubbleToolbar editor={editor} />}
       {role !== 'loading' && role !== 'error' && (
         <BacklinksPanel noteId={id} listSearch={listSearch} />
       )}

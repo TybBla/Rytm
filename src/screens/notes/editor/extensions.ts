@@ -1,4 +1,4 @@
-import { Extension, type Extensions } from '@tiptap/core';
+import { Extension, type Editor, type Extensions } from '@tiptap/core';
 import { CodeBlock } from '@tiptap/extension-code-block';
 import { Link } from '@tiptap/extension-link';
 import { OrderedList, TaskItem, TaskList } from '@tiptap/extension-list';
@@ -121,7 +121,7 @@ export interface BuildExtensionsOptions {
   placeholder?: string;
   resolveTitle?: (id: string) => string | undefined;
   onTooLongPaste?: () => void;
-  onCreateFromDead?: (label: string, pos: number) => void;
+  onCreateFromDead?: (label: string, pos: number, editor: Editor) => void;
   slash?: NoteSuggestionOptions;
   noteLink?: NoteSuggestionOptions;
 }
