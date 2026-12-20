@@ -82,6 +82,14 @@ describe('CoefficientList', () => {
     expect(items[2]).toBe('Wszystkie ×1,1 — trafnie');
   });
 
+  it('liczba zgodna ze słowem: 1,104 → ×1,11 (nie „trafnie”)', () => {
+    const near: CoefficientRow[] = [{ scope: 'category', categoryId: 'c-study', k: 1.104, n: 5 }];
+    render(<CoefficientList rows={near} categories={[study]} lang="pl" />);
+    expect(screen.getByRole('listitem').textContent).toBe(
+      'Nauka ×1,11 — zwykle trwa dłużej niż plan',
+    );
+  });
+
   it('po angielsku', async () => {
     await i18n.changeLanguage('en');
     try {

@@ -256,6 +256,13 @@ describe('StatsScreen', () => {
     expect(screen.queryByText('40 min', NO_TABLE)).toBeNull();
   });
 
+  it('sekcja realizmu jest ukryta, gdy nie ma żadnego ukończonego zadania z szacunkiem', async () => {
+    await addSession(MON, 25);
+    renderAt('/statystyki');
+    expect(await screen.findByRole('heading', { name: pl.stats.accuracy.title })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: pl.stats.realism.title })).toBeNull();
+  });
+
   it('zadania bez kategorii, z istniejącej i z usuniętej kategorii w jednym tygodniu', async () => {
     const repos = createRepositories(db);
     const gone = await repos.categories.create(

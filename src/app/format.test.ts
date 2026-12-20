@@ -6,6 +6,7 @@ import {
   formatDayHeader,
   formatMinutes,
   formatRatio,
+  formatRatioVerdict,
   formatRelativeDay,
   formatWeekRange,
   formatWeekday,
@@ -91,6 +92,29 @@ describe('formatRatio', () => {
     expect(formatRatio(1.44, 'pl')).toBe('×1,4');
     expect(formatRatio(1, 'en')).toBe('×1.0');
     expect(formatRatio(1.44, 'en')).toBe('×1.4');
+  });
+});
+
+describe('formatRatioVerdict', () => {
+  it.each([
+    [1.04, '×1,0'],
+    [1.1, '×1,1'],
+    [1.104, '×1,11'],
+    [1.149, '×1,15'],
+    [1.151, '×1,2'],
+    [0.9, '×0,9'],
+    [0.896, '×0,89'],
+    [0.851, '×0,85'],
+    [0.849, '×0,8'],
+    [1.2, '×1,2'],
+  ])('PL %s → %s', (k, expected) => {
+    expect(formatRatioVerdict(k, 'pl')).toBe(expected);
+  });
+
+  it('EN: kropka dziesiętna', () => {
+    expect(formatRatioVerdict(1.104, 'en')).toBe('×1.11');
+    expect(formatRatioVerdict(0.896, 'en')).toBe('×0.89');
+    expect(formatRatioVerdict(1.2, 'en')).toBe('×1.2');
   });
 });
 

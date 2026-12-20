@@ -105,7 +105,7 @@ function StatsBody({
           <StatsSection id="accuracy" title={t('stats.accuracy.title')}>
             {stats.accuracy !== null && <AccuracyPanel points={stats.accuracy} />}
           </StatsSection>
-          {data.coefficients.length > 0 && (
+          {data.coefficients.some((r) => r.scope === 'category' || r.n > 0) && (
             <StatsSection id="realism" title={t('stats.realism.title')}>
               <CoefficientList rows={data.coefficients} categories={data.categories} lang={lang} />
             </StatsSection>

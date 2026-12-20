@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { DayKey } from '@/domain/day';
+import { isAccurateRatio } from '@/domain/realism';
 import type { Lang } from '@/i18n';
 
 export type PluralCategory = 'one' | 'few' | 'many' | 'other';
@@ -80,6 +81,19 @@ export function formatClock(ms: number): string {
 export function formatRatio(k: number, lang: Lang): string {
   const fmt = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return `×${fmt.format(k)}`;
+}
+
+/**
+ * k do wyświetlenia obok słowa o trafności. Werdykt zostaje na k niezaokrąglonym, więc gdy nie
+ * jest „trafnie”, a wartość z 1 miejscem mieści się w [0,9; 1,1], pokazujemy 2 miejsca,
+ * zaokrąglone od jedynki (k > 1 w górę, k < 1 w dół): 1,104 → ×1,11, 0,896 → ×0,89.
+ */
+export function formatRatioVerdict(k: number, lang: Lang): string {
+  const oneDecimal = Math.round(k * 10) / 10;
+  if (isAccurateRatio(k) || oneDecimal < 0.9 || oneDecimal > 1.1) return formatRatio(k, lang);
+  const hundredths = k > 1 ? Math.ceil(k * 100 - 1e-9) : Math.floor(k * 100 + 1e-9);
+  const fmt = new Intl.NumberFormat(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `×${fmt.format(hundredths / 100)}`;
 }
 
 /** Zakres tygodnia: „8–14 gru”, a przy przejściu miesiąca „28 gru – 3 sty”. */

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatRatio } from '@/app/format';
+import { formatRatioVerdict } from '@/app/format';
 import type { Category } from '@/data/schemas';
 import type { Lang } from '@/i18n';
 import { MIN_SAMPLES } from '@/domain/realism';
@@ -44,16 +44,16 @@ export function CoefficientList({ rows, categories, lang }: CoefficientListProps
         {items.map(({ key, name, tone, row }) => (
           <li key={key} className="flex min-h-[46px] flex-wrap items-center gap-x-3 gap-y-1 py-1">
             {row.k === null ? (
-              <span className="text-muted min-w-0 break-words">
+              <span className="text-muted min-w-0 break-words tabular-nums">
                 <strong className="text-ink font-semibold">{name}</strong>
                 {' — '}
                 {t('stats.realism.noData', { n: row.n, min: MIN_SAMPLES })}
               </span>
             ) : (
               <>
-                <span className="text-ink min-w-0 flex-1 break-words tabular-nums">
+                <span className="text-ink min-w-0 grow basis-[14rem] break-words tabular-nums">
                   <strong className="font-semibold">
-                    {name} {formatRatio(row.k, lang)}
+                    {name} {formatRatioVerdict(row.k, lang)}
                   </strong>
                   {' — '}
                   {t(`stats.realism.word.${realismTrend(row.k)}`)}
