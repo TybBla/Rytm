@@ -8,6 +8,8 @@ import {
   isoWeek,
   orderNext,
   selectTeraz,
+  STREAK_LOOKBACK_DAYS,
+  streakWindowStartMs,
   sumEstimates,
   timeToMinutes,
   wallMinutes,
@@ -220,5 +222,12 @@ describe('timeToMinutes — błędne wejście', () => {
   it('odrzuca niepoprawny format', () => {
     expect(() => timeToMinutes('24:00')).toThrow();
     expect(() => timeToMinutes('9:30')).toThrow();
+  });
+});
+
+describe('streakWindowStartMs', () => {
+  it('północ UTC dnia today − (okno + 1)', () => {
+    expect(STREAK_LOOKBACK_DAYS).toBe(60);
+    expect(streakWindowStartMs('2026-12-18' as DayKey)).toBe(Date.UTC(2026, 9, 18)); // cast: literał
   });
 });

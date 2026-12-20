@@ -540,6 +540,43 @@ export const en: Translation = {
     work: 'Work',
     reading: 'Reading',
   },
+  stats: {
+    title: 'Stats',
+    weekLabel: 'Week {{range}}',
+    prevWeek: '‹ Previous',
+    nextWeek: 'Next ›',
+    prevWeekLabel: 'Previous week: {{range}}',
+    nextWeekLabel: 'Next week: {{range}}',
+    weekNav: 'Choose a week',
+    totalThisWeek: 'of focus time this week',
+    totalWeek: 'of focus time in the week of {{range}}',
+    outcomes: {
+      completed: 'Completed sessions: {{n}}',
+      endedEarly: 'Ended early: {{n}}',
+    },
+    summary: {
+      empty: 'No sessions this week yet. One short session is enough to start.',
+      firstSessions: '{{focus}} of focus, days with a session: {{activeDays}}. A good start.',
+      steady: '{{focus}} of focus — about the same as the week before. A steady rhythm.',
+      moreThanLastWeek: '{{focus}} of focus, {{deltaPct}}% more than the week before.',
+      lessThanLastWeek: '{{focus}} of focus. A calmer week counts too.',
+      estimatesImproving: 'Estimates were closer to the actual time than the week before.',
+    },
+    accuracy: {
+      title: 'Estimate accuracy',
+      empty: 'The chart appears once some week has at least 3 completed tasks with an estimate.',
+    },
+    realism: {
+      title: 'Realism coefficient',
+      note: 'Median of the last 10 completed tasks with an estimate. A hint, not a judgement.',
+    },
+    sessionHint:
+      'Lately some sessions ended early. A shorter session, e.g. {{min}} min, may be easier.',
+    plant: {
+      title: 'Plant',
+    },
+    startSession: 'Start a session',
+  },
   units: {
     min: '{{n}} min',
     h: '{{n}} h',

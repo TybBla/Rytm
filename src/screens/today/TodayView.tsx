@@ -5,11 +5,10 @@ import { useClock } from '@/app/useClock';
 import { useKeyedLiveQuery } from '@/app/useKeyedLiveQuery';
 import { useActiveSession, useDb, useRepos } from '@/app/hooks';
 import { parseSearch, TodaySearchSchema } from '@/app/routes';
-import { addDays } from '@/domain/day';
 import { suggestionHidden } from '@/domain/estimate';
 import { plantStage, streak } from '@/domain/plant';
 import { realismCoefficient, type CompletedEstimate } from '@/domain/realism';
-import { activeDays, selectTeraz } from '@/domain/today';
+import { activeDays, selectTeraz, streakWindowStartMs } from '@/domain/today';
 import type { DayKey } from '@/domain/day';
 import type { Category, Deadline, Settings, Task } from '@/data/schemas';
 import { EmptyState } from '../EmptyState';
@@ -23,7 +22,6 @@ import { WeekView } from './WeekView';
 import { TodayHeader, type TodayMode } from './TodayHeader';
 
 const DEFAULT_ESTIMATE_MIN = 25;
-const STREAK_LOOKBACK_DAYS = 60;
 const HISTORY_LIMIT = 10_000;
 const DEADLINE_HORIZON_DAYS = 14;
 
@@ -45,8 +43,7 @@ export function TodayView({ settings }: { settings: Settings }) {
       repos.tasks.completedHistory(HISTORY_LIMIT),
       db.sessions
         .where('startedAt')
-        // dzień wcześniej na zapas: granica dnia w `timeZone` różni się od UTC o < 1 doby
-        .aboveOrEqual(Date.parse(`${addDays(today, -(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`))
+        .aboveOrEqual(streakWindowStartMs(today))
         .filter((s) => s.deletedAt === undefined)
         .toArray(),
     ]);

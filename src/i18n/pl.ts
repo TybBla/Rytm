@@ -537,6 +537,44 @@ export const pl = {
     work: 'Praca',
     reading: 'Czytanie',
   },
+  stats: {
+    title: 'Statystyki',
+    weekLabel: 'Tydzień {{range}}',
+    prevWeek: '‹ Poprzedni',
+    nextWeek: 'Następny ›',
+    prevWeekLabel: 'Poprzedni tydzień: {{range}}',
+    nextWeekLabel: 'Następny tydzień: {{range}}',
+    weekNav: 'Wybór tygodnia',
+    totalThisWeek: 'czasu skupienia w tym tygodniu',
+    totalWeek: 'czasu skupienia w tygodniu {{range}}',
+    outcomes: {
+      completed: 'Ukończone sesje: {{n}}',
+      endedEarly: 'Zakończone wcześniej: {{n}}',
+    },
+    summary: {
+      empty: 'Na razie bez sesji w tym tygodniu. Jedna krótka sesja wystarczy na start.',
+      firstSessions: '{{focus}} skupienia, dni z sesją: {{activeDays}}. Dobry początek.',
+      steady: '{{focus}} skupienia — podobnie jak tydzień wcześniej. Stały rytm.',
+      moreThanLastWeek: '{{focus}} skupienia, o {{deltaPct}}% więcej niż tydzień wcześniej.',
+      lessThanLastWeek: '{{focus}} skupienia. Spokojniejszy tydzień też się liczy.',
+      estimatesImproving: 'Szacunki były bliżej faktycznego czasu niż tydzień wcześniej.',
+    },
+    accuracy: {
+      title: 'Trafność szacunków',
+      empty:
+        'Wykres pojawi się, gdy w którymś tygodniu będą co najmniej 3 ukończone zadania z szacunkiem.',
+    },
+    realism: {
+      title: 'Współczynnik realizmu',
+      note: 'Mediana z ostatnich 10 ukończonych zadań z szacunkiem. To podpowiedź, nie ocena.',
+    },
+    sessionHint:
+      'Ostatnio część sesji kończyła się wcześniej. Krótsza sesja, np. {{min}} min, może być łatwiejsza.',
+    plant: {
+      title: 'Roślina',
+    },
+    startSession: 'Zacznij sesję',
+  },
   units: {
     min: '{{n}} min',
     h: '{{n}} h',

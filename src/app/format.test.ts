@@ -5,7 +5,9 @@ import {
   formatClock,
   formatDayHeader,
   formatMinutes,
+  formatRatio,
   formatRelativeDay,
+  formatWeekRange,
   formatWeekday,
   pluralKey,
 } from './format';
@@ -81,5 +83,20 @@ describe('formatClock', () => {
     expect(formatClock(Number.NaN)).toBe('00:00');
     expect(formatClock(3_599_000)).toBe('59:59');
     expect(formatClock(3_600_000)).toBe('1:00:00');
+  });
+});
+
+describe('formatRatio', () => {
+  it('jedno miejsce po przecinku, separator wg języka', () => {
+    expect(formatRatio(1.44, 'pl')).toBe('×1,4');
+    expect(formatRatio(1, 'en')).toBe('×1.0');
+    expect(formatRatio(1.44, 'en')).toBe('×1.4');
+  });
+});
+
+describe('formatWeekRange', () => {
+  it('w jednym miesiącu i na styku miesięcy', () => {
+    expect(formatWeekRange(day('2026-12-07'), day('2026-12-13'), 'pl')).toBe('7–13 gru');
+    expect(formatWeekRange(day('2026-12-28'), day('2027-01-03'), 'en')).toBe('Dec 28 – Jan 3');
   });
 });

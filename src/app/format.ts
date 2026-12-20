@@ -75,3 +75,17 @@ export function formatClock(ms: number): string {
   const s = total % 60;
   return h > 0 ? `${String(h)}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
 }
+
+/** Współczynnik realizmu: „×1,4” / „×1.4” (jedno miejsce po przecinku). */
+export function formatRatio(k: number, lang: Lang): string {
+  const fmt = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `×${fmt.format(k)}`;
+}
+
+/** Zakres tygodnia: „8–14 gru”, a przy przejściu miesiąca „28 gru – 3 sty”. */
+export function formatWeekRange(first: DayKey, last: DayKey, lang: Lang): string {
+  if (first.slice(0, 7) === last.slice(0, 7)) {
+    return `${String(Number(first.slice(8, 10)))}–${formatDayMonth(last, lang)}`;
+  }
+  return `${formatDayMonth(first, lang)} – ${formatDayMonth(last, lang)}`;
+}

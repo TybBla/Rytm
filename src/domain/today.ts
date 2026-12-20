@@ -120,3 +120,14 @@ export function activeDays(sessions: readonly FocusSession[], timeZone: string):
   }
   return days;
 }
+
+/** Okno serii wstecz od „dziś” (dni); wspólne dla nagłówka Dziś i Statystyk. */
+export const STREAK_LOOKBACK_DAYS = 60;
+
+/**
+ * Początek okna sesji dla `streak`: dzień wcześniej na zapas, bo granica dnia w strefie
+ * użytkownika różni się od UTC o < 1 dobę.
+ */
+export function streakWindowStartMs(today: DayKey): number {
+  return Date.parse(`${addDays(today, -(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`);
+}

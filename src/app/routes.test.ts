@@ -1,3 +1,4 @@
+import type { DayKey } from '@/domain/day';
 import { describe, expect, it } from 'vitest';
 import {
   FocusSearchSchema,
@@ -10,6 +11,8 @@ import {
   notePrintHref,
   NotesSearchSchema,
   parseSearch,
+  statsHref,
+  statsWeekFromParam,
   statusFromParam,
   TodaySearchSchema,
 } from './routes';
@@ -90,5 +93,25 @@ describe('trasy notatek', () => {
     expect(statusFromParam('nasiono')).toBe('seedling');
     expect(statusFromParam('drzewo')).toBe('tree');
     expect(statusFromParam(undefined)).toBeNull();
+  });
+});
+
+describe('statsWeekFromParam', () => {
+  const today = '2026-12-16' as DayKey; // cast: literał testowy (środa)
+  it('niedziela → poniedziałek tego tygodnia', () => {
+    expect(statsWeekFromParam('2026-12-13', today)).toBe('2026-12-07');
+  });
+  it('przyszłość, śmieci i brak → bieżący tydzień', () => {
+    expect(statsWeekFromParam('2027-03-01', today)).toBe('2026-12-14');
+    expect(statsWeekFromParam('xyz', today)).toBe('2026-12-14');
+    expect(statsWeekFromParam('2026-02-30', today)).toBe('2026-12-14');
+    expect(statsWeekFromParam(undefined, today)).toBe('2026-12-14');
+  });
+  it('dzień bieżącego tygodnia w przyszłości → bieżący poniedziałek', () => {
+    expect(statsWeekFromParam('2026-12-18', today)).toBe('2026-12-14');
+  });
+  it('statsHref', () => {
+    expect(statsHref()).toBe('/statystyki');
+    expect(statsHref('2026-12-07' as DayKey)).toBe('/statystyki?tydzien=2026-12-07'); // cast: literał
   });
 });

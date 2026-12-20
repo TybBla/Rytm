@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { NoteStatus } from '@/data/schemas';
+import { isDayKey, type DayKey } from '@/domain/day';
+import { weekStart } from '@/domain/stats';
 
 export const ROUTES = {
   today: '/',
@@ -82,4 +84,19 @@ export function newNoteHref(id: string): string {
 
 export function notePrintHref(id: string): string {
   return `${noteHref(id)}/druk`;
+}
+
+/** Statystyki: `?tydzien=YYYY-MM-DD` (dowolny dzień tygodnia; normalizuje `statsWeekFromParam`). */
+export const StatsSearchSchema = z.object({ tydzien: z.string().optional() });
+
+/** Poniedziałek wybranego tygodnia; brak, śmieci i przyszłość → bieżący tydzień (Ruling 3). */
+export function statsWeekFromParam(raw: string | undefined, today: DayKey): DayKey {
+  const current = weekStart(today);
+  if (raw === undefined || !isDayKey(raw)) return current;
+  const week = weekStart(raw);
+  return week > current ? current : week;
+}
+
+export function statsHref(week?: DayKey): string {
+  return week === undefined ? ROUTES.stats : `${ROUTES.stats}?tydzien=${week}`;
 }
