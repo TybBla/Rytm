@@ -198,3 +198,34 @@ test.describe('PL: leniwe chunki', () => {
     }
   });
 });
+test.describe('PWA', () => {
+  test('manifest standalone z ikoną 512; kontroler SW po przeładowaniu', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'SW tylko chromium');
+    await page.goto('/');
+    const href = await page.locator('link[rel=manifest]').getAttribute('href');
+    expect(href).not.toBeNull();
+    const manifest = await page.evaluate(async (h) => {
+      const json: unknown = await (await fetch(h ?? '')).json();
+      const display: unknown =
+        typeof json === 'object' && json !== null ? Reflect.get(json, 'display') : undefined;
+      const icons: unknown =
+        typeof json === 'object' && json !== null ? Reflect.get(json, 'icons') : undefined;
+      const has512 =
+        Array.isArray(icons) &&
+        icons.some((i: unknown) => {
+          const sizes: unknown =
+            typeof i === 'object' && i !== null ? Reflect.get(i, 'sizes') : undefined;
+          return typeof sizes === 'string' && sizes.split(' ').includes('512x512');
+        });
+      return { display: typeof display === 'string' ? display : '', has512 };
+    }, href);
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.has512).toBe(true);
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  });
+});

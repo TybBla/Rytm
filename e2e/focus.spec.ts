@@ -432,3 +432,33 @@ test('360 px, bardzo duży tekst: sesja 65 min i podsumowanie bez poziomego prze
   await expect(page.getByText('Sesja zakończona').first()).toBeVisible();
   expect(await width(), 'podsumowanie').toBeLessThanOrEqual(360);
 });
+
+test('axe: obserwator, RecoveryPrompt i DistractionPrompt', async ({ page, context }) => {
+  await startBare(page);
+  const hasLocks = await page.evaluate(() => 'locks' in navigator);
+  test.skip(!hasLocks, 'Brak navigator.locks w tej przeglądarce');
+
+  // DistractionPrompt: nieobecność dłuższa niż karencja (10 s), potem powrót
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await context.clock.runFor('03:00');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#focus-distraction')).toBeVisible();
+  // Ruling 30: jedno ogłoszenie w regionie aria-live z AppLayout, sekcja bez role=status
+  await expect(page.locator('div[aria-live="polite"]')).toContainText(/To było do nauki/);
+  await expect(page.getByRole('status')).toHaveCount(0);
+  expect(await axeViolations(page), 'DistractionPrompt').toEqual([]);
+
+  // obserwator
+  const second = await context.newPage();
+  await second.goto('/fokus');
+  await pump(second, second.getByText('Sesja trwa w innej karcie'));
+  await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
+  expect(await axeViolations(second), 'obserwator').toEqual([]);
+  await second.close();
+
+  // RecoveryPrompt: przeładowanie sesji w toku
+  await page.reload();
+  await pump(page, page.getByRole('button', { name: 'Wznów' }));
+  await expect(page.getByText('Sesja nadal trwa. Wznowić?')).toBeVisible();
+  expect(await axeViolations(page), 'RecoveryPrompt').toEqual([]);
+});

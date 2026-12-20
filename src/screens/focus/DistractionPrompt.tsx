@@ -1,6 +1,7 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PendingDistraction } from '@/app/focus/store';
-import { useFocusActions } from '@/app/focus/store';
+import { nextFocusSeq, setFocusView, useFocusActions } from '@/app/focus/store';
 import { useBusyAction } from './useBusyAction';
 
 const BTN = 'rounded-button-lg min-h-11 px-4 text-base font-semibold disabled:opacity-50';
@@ -14,6 +15,13 @@ export function DistractionPrompt({ pending }: { pending: PendingDistraction }) 
   const actions = useFocusActions();
   const busy = useBusyAction();
   const n = Math.max(1, Math.round(pending.durationMs / 60_000));
+  const text = t('focus.distraction.text', { n });
+  // Ruling 30: pytanie ogłasza raz (przy pojawieniu się) uprzejmy region z AppLayout; sekcja z
+  // przyciskami nie jest regionem na żywo. zależności puste.
+  useEffect(() => {
+    setFocusView({ announcement: { text, seq: nextFocusSeq() } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tylko przy pojawieniu się karty
+  }, []);
   const answer = (reason: 'study' | 'other' | null) => {
     busy.run('answer', () => actions.answerDistraction(reason));
   };
@@ -24,7 +32,7 @@ export function DistractionPrompt({ pending }: { pending: PendingDistraction }) 
       className="rounded-field border-on-field/50 bg-field-blob w-full border p-4"
     >
       <p id="focus-distraction" className="text-base text-pretty">
-        {t('focus.distraction.text', { n })}
+        {text}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
