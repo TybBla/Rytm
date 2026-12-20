@@ -89,6 +89,7 @@ export function WeekBarChart({
         <YAxis hide domain={[0, top]} />
         <Tooltip
           cursor={false}
+          isAnimationActive={!reduced}
           content={({ active, payload }) => {
             const item: unknown = active ? payload[0]?.payload : undefined;
             if (!isDatum(item) || item.minutes === null) return null;

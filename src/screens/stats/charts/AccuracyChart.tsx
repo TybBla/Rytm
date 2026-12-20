@@ -82,6 +82,7 @@ export function AccuracyChart({ points, width, lang }: AccuracyChartProps) {
         />
         <Tooltip
           cursor={false}
+          isAnimationActive={!reduced}
           content={({ active, payload }) => {
             const item: unknown = active ? payload[0]?.payload : undefined;
             if (!isDatum(item) || item.ratio === null) return null;

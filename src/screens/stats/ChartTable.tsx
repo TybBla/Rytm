@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface ChartTableProps {
@@ -6,7 +6,7 @@ interface ChartTableProps {
   id: string;
   caption: string;
   columns: [string, string];
-  rows: { label: string; value: string }[];
+  rows: { label: string; value: ReactNode }[];
 }
 
 /** Tabela z danymi wykresu: zawsze w DOM (`sr-only`), przycisk pokazuje ją wszystkim (Ruling 15). */

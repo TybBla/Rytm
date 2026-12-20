@@ -575,6 +575,8 @@ export const pl = {
       ratioColumn: 'Mediana faktyczny/plan',
       accuracyCaption: 'Trafność szacunków w kolejnych tygodniach',
       noPoint: '—',
+      noSessions: 'brak sesji',
+      noData: 'brak danych',
       tasks: {
         one: '{{n}} zadanie',
         few: '{{n}} zadania',

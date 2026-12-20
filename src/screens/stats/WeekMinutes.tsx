@@ -1,16 +1,21 @@
-import { useRef } from 'react';
 import type { TFunction } from 'i18next';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMinutes, formatWeekday } from '@/app/format';
 import type { WeekStats } from '@/domain/stats';
 import { BAR_CHART_HEIGHT, WeekBarChart } from './charts/WeekBarChart';
 import { ChartTable } from './ChartTable';
+import { EmptyCell } from './EmptyCell';
 import { langOf } from './lang';
 import { useElementWidth } from './useElementWidth';
 
-/** „—” zamiast „0 min” (nigdy zero minut, Ruling 12). */
-function minuteCell(min: number, t: TFunction): string {
-  return Math.round(min) > 0 ? formatMinutes(min, t) : t('stats.chart.noPoint');
+/** Komórka tabeli: minuty albo „—” z ukrytym „brak sesji” (nigdy „0 min”, Ruling 12). */
+export function minuteCell(min: number, t: TFunction): ReactNode {
+  return Math.round(min) > 0 ? (
+    formatMinutes(min, t)
+  ) : (
+    <EmptyCell dash={t('stats.chart.noPoint')} hidden={t('stats.chart.noSessions')} />
+  );
 }
 
 /** Słupki minut skupienia z tabelą dla czytników (Ruling 13, 15). */

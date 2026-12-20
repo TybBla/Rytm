@@ -6,6 +6,7 @@ import { addDays, type DayKey } from '@/domain/day';
 const seen = vi.hoisted(() => ({
   bar: [] as Record<string, unknown>[],
   line: [] as Record<string, unknown>[],
+  tip: [] as Record<string, unknown>[],
 }));
 
 vi.mock('recharts', async (importOriginal) => {
@@ -14,6 +15,10 @@ vi.mock('recharts', async (importOriginal) => {
     ...actual,
     Bar: (props: Record<string, unknown>): ReactNode => {
       seen.bar.push(props);
+      return null;
+    },
+    Tooltip: (props: Record<string, unknown>): ReactNode => {
+      seen.tip.push(props);
       return null;
     },
     Line: (props: Record<string, unknown>): ReactNode => {
@@ -60,6 +65,7 @@ function renderBoth(): void {
 beforeEach(() => {
   seen.bar.length = 0;
   seen.line.length = 0;
+  seen.tip.length = 0;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -71,11 +77,14 @@ describe('ruch wykresów', () => {
     renderBoth();
     expect(seen.bar.at(-1)?.['isAnimationActive']).toBe(false);
     expect(seen.line.at(-1)?.['isAnimationActive']).toBe(false);
+    expect(seen.tip.length).toBe(2);
+    for (const p of seen.tip) expect(p['isAnimationActive']).toBe(false);
   });
 
   it('domyślnie animacja 300 ms', () => {
     mockMatchMedia(false);
     renderBoth();
+    for (const p of seen.tip) expect(p['isAnimationActive']).toBe(true);
     for (const p of [seen.bar.at(-1), seen.line.at(-1)]) {
       expect(p?.['isAnimationActive']).toBe(true);
       expect(p?.['animationDuration']).toBe(300);
@@ -88,6 +97,7 @@ describe('ruch wykresów', () => {
     try {
       renderBoth();
       expect(seen.bar.at(-1)?.['isAnimationActive']).toBe(false);
+      for (const p of seen.tip) expect(p['isAnimationActive']).toBe(false);
     } finally {
       delete document.documentElement.dataset['calm'];
     }

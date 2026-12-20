@@ -577,6 +577,8 @@ export const en: Translation = {
       ratioColumn: 'Median actual/plan',
       accuracyCaption: 'Estimate accuracy by week',
       noPoint: '—',
+      noSessions: 'no sessions',
+      noData: 'no data',
       tasks: {
         one: '{{n}} task',
         few: '{{n}} tasks',
