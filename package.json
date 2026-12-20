@@ -14,6 +14,8 @@
     "test:cov": "vitest run --coverage",
     "format:check": "prettier --check .",
     "e2e": "playwright test --trace off",
+    "e2e:visual": "playwright test --project=visual --trace off",
+    "e2e:visual:update": "playwright test --project=visual --trace off --update-snapshots",
     "e2e:nfr": "playwright test e2e/nfr.spec.ts --project=chromium --workers=1 --trace off",
     "lhci": "lhci autorun",
     "format": "prettier --write ."
