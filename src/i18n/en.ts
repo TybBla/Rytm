@@ -334,7 +334,6 @@ export const en: Translation = {
     },
     session: {
       crumb: 'Focus',
-      crumbLabel: 'Session',
       noTask: 'Session without a task',
       of: 'of {{total}}',
       stage: 'Stage {{n}} of 5',

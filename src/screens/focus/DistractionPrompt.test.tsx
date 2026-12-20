@@ -1,6 +1,6 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { resetFocusStore, useFocusStore } from '@/app/focus/store';
+import { nextFocusSeq, resetFocusStore, setFocusView, useFocusStore } from '@/app/focus/store';
 import { initI18n, pl } from '@/i18n';
 import { DistractionPrompt } from './DistractionPrompt';
 
@@ -18,5 +18,20 @@ describe('DistractionPrompt: ogłoszenie (Ruling 30)', () => {
     rerender(<DistractionPrompt pending={{ ...pending }} />);
     expect(useFocusStore.getState().announcement).toBe(first);
     expect(container.querySelector('[role="status"], [aria-live]')).toBeNull();
+  });
+
+  it('po odmontowaniu czyści własne ogłoszenie, ale nie nadpisuje nowszego', () => {
+    const pending = { at: 1, durationMs: 3 * 60_000 };
+    const a = render(<DistractionPrompt pending={pending} />);
+    a.unmount();
+    expect(useFocusStore.getState().announcement).toBeNull();
+
+    const b = render(<DistractionPrompt pending={pending} />);
+    const newer = { text: 'Wstrzymano', seq: nextFocusSeq() };
+    act(() => {
+      setFocusView({ announcement: newer });
+    });
+    b.unmount();
+    expect(useFocusStore.getState().announcement).toBe(newer);
   });
 });

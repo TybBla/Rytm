@@ -331,7 +331,6 @@ export const pl = {
     },
     session: {
       crumb: 'Fokus',
-      crumbLabel: 'Sesja',
       noTask: 'Sesja bez zadania',
       of: 'z {{total}}',
       stage: 'Etap {{n}} z 5',

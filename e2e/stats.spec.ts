@@ -38,7 +38,8 @@ async function openStats(page: Page, opts: Partial<StatsBackupOptions> = {}): Pr
 /** Otwiera wszystkie tabele wykresów (etykieta przycisku zmienia się po kliknięciu). */
 async function openAllTables(page: Page): Promise<void> {
   const show = page.getByRole('button', { name: 'Pokaż tabelę' });
-  while ((await show.count()) > 0) await show.first().click();
+  const n = await show.count();
+  for (let i = 0; i < n; i += 1) await show.first().click();
 }
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Główna nawigacja' });
@@ -218,7 +219,8 @@ test.describe('ruch wykresu', () => {
     await armProbe(page);
     await page.goto('/statystyki');
     const [first, second] = await readProbe(page);
-    expect(second).not.toBe(first);
+    expect(first).toBeGreaterThan(0);
+    expect(second).toBeGreaterThan(first);
   });
 });
 
@@ -293,7 +295,8 @@ test('offline po aktywacji SW: Statystyki i Fokus; trwająca sesja biegnie dalej
   await context.setOffline(true);
   await page.goto('/statystyki');
   await expect(bigNumber(page)).toHaveText('47 min');
-  await page.goto('/fokus');
+  // wejście w Fokus przez NavBar (nawigacja klientowa), start sesji
+  await nav(page).getByRole('link', { name: 'Fokus' }).click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const timer = page.getByRole('timer');
   await expect(timer).toBeVisible();
@@ -302,15 +305,14 @@ test('offline po aktywacji SW: Statystyki i Fokus; trwająca sesja biegnie dalej
     return (m ?? 0) * 60 + (s ?? 0);
   };
   const before = await secs();
-  // Statystyki w trakcie sesji (historia przeglądarki), potem z powrotem do sesji
-  await page.evaluate(() => {
-    window.history.pushState({}, '', '/statystyki');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  });
-  await expect(bigNumber(page)).toHaveText('47 min');
-  await page.waitForTimeout(2200);
+  // z powrotem na Statystyki (historia routera): sesja trwa, ekran działa offline
   await page.goBack();
+  await expect(page).toHaveURL(/\/statystyki$/);
+  await expect(bigNumber(page)).toHaveText('47 min');
+  await expect(page.getByText(/^Sesja trwa · zostało \d+ min$/)).toBeVisible();
+  // i do sesji: zegar zszedł niżej (bez sztywnego czekania)
+  await page.goForward();
   await expect(timer).toBeVisible();
-  expect(await secs()).toBeLessThan(before - 1);
+  await expect.poll(secs, { timeout: 10_000 }).toBeLessThan(before - 1);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

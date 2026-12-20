@@ -83,8 +83,7 @@ function SessionScreen({ session, settings }: { session: FocusSession; settings:
   return (
     <div className="bg-field text-on-field flex min-h-dvh flex-col px-6 pt-[26px] pb-[calc(22px+env(safe-area-inset-bottom))]">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center text-center">
-        <p className="text-xs flex flex-wrap items-center justify-center gap-x-2 font-semibold tabular-nums"
-        >
+        <p className="text-xs flex flex-wrap items-center justify-center gap-x-2 font-semibold tabular-nums">
           <span>{t('focus.session.crumb')}</span>
           {category !== undefined && (
             <>

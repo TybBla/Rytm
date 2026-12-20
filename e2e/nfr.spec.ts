@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { pinDateScript } from './fixtures/pinnedDate.ts';
 import { buildLoadBackup } from './fixtures/loadBackup.ts';
 
 /**
@@ -18,22 +19,7 @@ test.skip(
  * `performance.now()` i psuje pomiar. Dane nie zależą więc od dnia uruchomienia.
  */
 const TODAY = '2026-12-16';
-const PIN_DATE = `(() => {
-  const base = Date.UTC(2026, 11, 16, 9, 30, 0);
-  const RealDate = Date;
-  const p0 = performance.now();
-  const now = () => Math.floor(base + (performance.now() - p0));
-  class PinnedDate extends RealDate {
-    constructor(...args) {
-      if (args.length === 0) super(now());
-      else super(...args);
-    }
-    static now() {
-      return now();
-    }
-  }
-  window.Date = PinnedDate;
-})();`;
+const PIN_DATE = pinDateScript(Date.UTC(2026, 11, 16, 9, 30, 0));
 const NOTE_ROWS = 'main ul > li';
 const BIG_NUMBER = 'p.text-stat';
 
