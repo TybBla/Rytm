@@ -13,7 +13,7 @@ Kolejność etapów pochodzi z `docs/superpowers/plans/2026-12-18-roadmap.md`, a
 | 1d | Fokus: sesja, blokada kart, powiadomienia, podsumowanie | zrobione, na main |
 | Dziś v1 | Przeprojektowanie Dziś (wariant 1, białe bloki, kolorowe godziny) | zrobione, na main (0d3ebe3) |
 | **1e** | **Notatki: TipTap, `[[linki]]`, backlinki, eksport MD/HTML, druk + animacje zakładek** | zrobione, na main (przegląd końcowy + fala poprawek) |
-| 1f | Statystyki, roślina, podsumowanie tygodnia; NFR1, axe, Lighthouse, code-splitting | w toku (gałąź `etap-1f`, zadania 1–2 z 12 gotowe) |
+| 1f | Statystyki, roślina, podsumowanie tygodnia; NFR1, axe, Lighthouse, code-splitting | po zadaniach 1–12, przed przeglądem końcowym (gałąź `etap-1f`) |
 
 ## 2. Jak pracuję
 
@@ -58,22 +58,55 @@ Pomiar NFR1 (500 notatek po 10 linków, Chromium, czas w stronie):
 
 Etap 1e jest skończony i scalony do `main`.
 
-Etap 1f trwa na gałęzi `etap-1f`. Plan: `docs/superpowers/plans/2026-12-20-etap-1f-statystyki.md` (12 zadań, 31 rulingów).
-- **T1 Domena statystyk** (Opus) — gotowe, `7ad988b`. Statystyki tygodnia, trafność szacunków, współczynnik per kategoria, trend, postęp rośliny; pokrycie domeny 99,6%.
-- **T2 Podział kodu** (Opus) — gotowe po 1 rundzie poprawek, `a73b538..65bde44`. Statystyki i Fokus ładują się leniwie (sesja Fokus nadal działa od startu), Fokus pobierany w tle w wolnej chwili. Granica Recharts w ESLint. Skrypt `npm run check:bundle` w CI pilnuje budżetów: główny ≤ 895 kB (dziś 881,9 kB), Statystyki ≤ 450 kB, edytor ≤ 520 kB, precache ≤ 2,75 MB (po T4). Przy błędzie ładowania ekranu jest link „Wróć do Dziś”.
-- **T3 Ekran Statystyk** (Sonnet) — w toku (przerwany limitem, wznawiam).
+Etap 1f: wszystkie 12 zadań jest zrobionych na gałęzi `etap-1f`. Zostały przegląd końcowy (Opus), fala poprawek i scalenie do `main`. Plan: `docs/superpowers/plans/2026-12-20-etap-1f-statystyki.md` (12 zadań, 31 rulingów).
+
+| Zadanie | Co powstało | Stan |
+|---|---|---|
+| T1 Domena statystyk | statystyki tygodnia, trafność szacunków, współczynnik per kategoria, postęp rośliny; pokrycie domeny 99,6% | gotowe |
+| T2 Podział kodu | leniwe Statystyki i Fokus (prefetch), granica Recharts w ESLint, `npm run check:bundle` | gotowe po poprawkach |
+| T3 Ekran Statystyk | `/statystyki?tydzien=…`, nawigacja tygodni, minuty skupienia, sesje, podsumowanie tygodnia | gotowe po poprawkach |
+| T4 Wykresy | słupki minut i trafność w Recharts, ukryta tabela dla czytników | gotowe po poprawkach |
+| T5 Współczynniki | współczynnik per kategoria, skala SVG, słowo „trafnie” zgodne z liczbą | gotowe |
+| T6 Roślina | `PlantArt` (5 etapów + „Zaniedbana”), panel w Statystykach, tryb ścisły w Ustawieniach | gotowe (z uwagami) |
+| T7 Odłożone drobiazgi | `plannedFor` w arkuszu zadania, wspólne `toCompletedEstimates`, druk pustej notatki, Prettier w CI, straż tokenów, stabilne testy czasu | gotowe |
+| T8 NFR1 | 1000 zadań / 1500 sesji / 500 notatek, dławienie CPU ×4, mediana wyszukiwania | gotowe |
+| T9 E2E i axe | Statystyki, faza A, tryb ścisły, offline, manifest i SW, axe na wszystkich ekranach i stanach Fokusu | gotowe po poprawkach |
+| T10 Lighthouse CI | `lighthouserc.cjs`, `npm run lhci`, krok w workflow | gotowe |
+| T11 Zrzuty wizualne | projekt Playwright `visual` (390 px), wzorce tylko z Linuksa, krok CI nieblokujący | gotowe (z uwagami) |
+| T12 Dokumentacja | metodologia §7.9, spec §22, `CLAUDE.md`, roadmapa, checklista, ten plik | gotowe |
+
+Stan: Vitest 1414, e2e (Chromium + Pixel 7) 104 przeszło, 20 pominiętych; Firefox i WebKit tylko w CI. Główny chunk 893,37 kB (limit 895), Statystyki 447,85 kB (450), edytor 504,38 kB (520), precache 2718 kB (limit podniesiony z 2,7 do 2,75 MB, bo Recharts musi być w precache dla offline). Lighthouse lokalnie: dostępność 1, best-practices 1, wydajność 0,83–0,92 (próg 0,8), CLS 0; wynik to najlepszy z 3 przebiegów, nie mediana. CI działa tylko na push do `main` i PR, więc pierwszy prawdziwy przebieg Lighthouse CI, zrzutów i NFR będzie po scaleniu.
+
+Pomiar NFR1 w 1f (Chromium, czas w stronie; budżet w nawiasie):
+
+| Operacja | Wynik |
+|---|---|
+| Dziś | ≈ 0,22–0,28 s (1,5 s) |
+| Tydzień | ≈ 0,10 s (0,5 s) |
+| Statystyki na zimno | ≈ 0,65 s (1,5 s) |
+| Poprzedni tydzień | ≈ 0,26 s (0,5 s) |
+| lista notatek | ≈ 0,56 s (1,5 s) |
+| wyszukiwanie (mediana z 5) | ≈ 0,16 s (0,3 s) |
+| otwarcie notatki | ≈ 0,10 s (1,5 s) |
+| CPU ×4: lista notatek / Statystyki | ≈ 1,6–1,7 s / ≈ 1,5–1,6 s (3 s) |
 
 ## 5. Co zostało
 
-**Etap 1e:** zrobione.
+**Etap 1f:** przegląd końcowy (Opus), fala poprawek, fast-forward do `main` i push.
 
-**Etap 1f, pozostałe zadania:** T3 ekran Statystyk, T4 wykresy Recharts z ukrytą tabelą, T5 współczynnik per kategoria (skala SVG), T6 roślina (5 etapów + „Zaniedbana”) i tryb ścisły w Ustawieniach, T7 odłożone drobiazgi, T8 NFR1 (1000 zadań / 1500 sesji / 500 notatek, CPU ×4), T9 e2e + axe na każdym ekranie, T10 Lighthouse CI, T11 zrzuty wizualne, T12 dokumentacja (metodologia §7.9, spec §22). Potem przegląd końcowy Opus, fala poprawek, scalenie do `main`.
+**Decyzje 1f do Twojej oceny:** Ruling 1 (porzucone sesje ≥ 1 min liczą się do minut skupienia; opisane w metodologii §7.9), Ruling 10 (w fazie A ukryte trafność i współczynniki; metodologia §7.9), Ruling 3 (tylko widok tygodnia, bez miesiąca), Rulingi 9 i 22 (bez „Najlepszego dnia” i delty +12%), Ruling 24 (grafika rośliny do oceny wizualnej), Ruling 13 (jasne słupki mają kontrast < 3:1, wartości są w tekście i tabeli), Ruling 20 (wyłączenie trybu ścisłego przywraca pełne zdrowie rośliny).
 
-**Decyzje 1f do Twojej oceny:** Ruling 1 (porzucone sesje ≥ 1 min liczą się do minut skupienia — metodologia), Ruling 10 (w fazie A ukryte trafność i współczynniki — metodologia), Ruling 3 (tylko widok tygodnia, bez miesiąca), Rulingi 9 i 22 (bez „Najlepszego dnia” i delty +12%), Ruling 24 (grafika rośliny do oceny wizualnej), Ruling 13 (jasne słupki mają kontrast < 3:1, wartości są w tekście/tabeli), Ruling 20 (wyłączenie trybu ścisłego przywraca pełne zdrowie rośliny).
+**Do Twojej decyzji (1f, z realizacji):**
+- Kolor kropki „Czytanie” na skali współczynnika (#b08a3e z makiety) ma kontrast ok. 2,85:1; kropka ma etykietę tekstową, ale kolor czeka na decyzję.
+- Opadanie liści w stanie „Zaniedbana” jest słabo widoczne; do oceny, czy wzmocnić.
+- Ocena rysunku rośliny (Ruling 24), zrzuty w `docs/mockups/1f-roslina/`.
+- W zainstalowanej PWA na iOS nie ma linku wyjścia z trwającej sesji Fokus.
+- Budżet precache podniesiony do 2,75 MB (Recharts w precache dla offline).
+- Pomiary w CI (Lighthouse, zrzuty, NFR) pojawią się dopiero po scaleniu; zrzuty wizualne mają krok nieblokujący, do czasu pierwszego stabilnego przebiegu.
 
 **Do Twojej decyzji (lub promotora):**
 - Ruling 3: kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Zrzuty pasków narzędzi pokazałem po T8; paleta nadal czeka na Twoją ocenę wizualną.
-- Ruling 29: „liczba linków” w eksporcie badawczym liczy tylko żywe notatki. Trzeba to zapisać w metodologii.
-- Ruling 10 (1d, potwierdzony przez Ciebie): przerwane sesje od 1 minuty liczą się do czasu faktycznego. To też trzeba opisać w metodologii.
+- Ruling 29 (1e): „liczba linków” w eksporcie badawczym liczy tylko żywe notatki; zapisane w metodologii §7.9.
+- Ruling 10 (1d, potwierdzony przez Ciebie): przerwane sesje od 1 minuty liczą się do czasu faktycznego; zapisane w metodologii §7.9.
 - Ruling 19: pominąłem filtr „Do powtórki” z makiety, bo nie ma go w specyfikacji.
 - Do ręcznego sprawdzenia w Safari i Firefoksie: animacje zakładek i przesuwanie palcem (testowane tylko w Chromium); lista w `docs/manual-checklist.md` (Notatki 1e).

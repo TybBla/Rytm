@@ -35,3 +35,17 @@
 - [ ] Przesuwanie nie działa w edytorze, w dialogach, w trakcie sesji Fokus i na `/notatki/:id`; pionowe przewijanie i pasek dni tygodnia działają normalnie.
 - [ ] Wyszukiwarka `[[` i menu `/` działają z klawiatury (strzałki, Enter, Esc) oraz dotykiem.
 
+
+## Statystyki (1f)
+
+### iPhone (PWA dodana do ekranu głównego)
+- [ ] Dotknięcie słupka na wykresie minut pokazuje tooltip, a przewijanie strony palcem po wykresie działa (wykres nie przechwytuje gestu).
+- [ ] Roślina „Zaniedbana” (tryb ścisły, minimalne zdrowie) wygląda spokojnie, nie alarmująco.
+- [ ] W zainstalowanej PWA z trwającą sesją Fokus da się wyjść na inny ekran (brak linku wyjścia z sesji na iOS jest znany; sprawdź, czy nie blokuje).
+
+### Android (Chrome)
+- [ ] Pomiar wejścia w Statystyki na słabym telefonie (stoper od dotknięcia zakładki do pełnej treści, po wcześniejszej wizycie na Dziś): ≤ 3 s.
+- [ ] Roślina „Zaniedbana” wygląda spokojnie, nie alarmująco.
+
+### Oba
+- [ ] Kolor kropki Czytania na skali współczynnika (#b08a3e, kontrast ok. 2,85:1) jest czytelny w słońcu; kropka ma też etykietę tekstową.
