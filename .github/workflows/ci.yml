@@ -23,4 +23,7 @@ jobs:
         if: ${{ hashFiles('e2e/**') != '' }}
         run: |
           npx playwright install --with-deps
-          npm run e2e
+          npm run e2e -- --grep-invert @nfr
+      - name: NFR1 (Chromium, sekwencyjnie)
+        if: ${{ hashFiles('e2e/**') != '' }}
+        run: npm run e2e:nfr -- --retries=2

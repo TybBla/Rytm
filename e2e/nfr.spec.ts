@@ -13,19 +13,39 @@ test.skip(
 );
 
 /**
- * „Dziś” w strefie Europe/Warsaw z prawdziwego zegara. Bez `page.clock`: fałszuje on
- * `performance.now()` (nie zeruje się między dokumentami), więc pomiar w stronie byłby zły.
+ * Stały „dziś”: środa 2026-12-16, 10:30 Europe/Warsaw (09:30Z). Przypięty jest tylko `Date`
+ * (początkowy instant + upływ z `performance.now()`); `page.clock` odpada, bo fałszuje też
+ * `performance.now()` i psuje pomiar. Dane nie zależą więc od dnia uruchomienia.
  */
-const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
+const TODAY = '2026-12-16';
+const PIN_DATE = `(() => {
+  const base = Date.UTC(2026, 11, 16, 9, 30, 0);
+  const RealDate = Date;
+  const p0 = performance.now();
+  const now = () => Math.floor(base + (performance.now() - p0));
+  class PinnedDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(now());
+      else super(...args);
+    }
+    static now() {
+      return now();
+    }
+  }
+  window.Date = PinnedDate;
+})();`;
 const NOTE_ROWS = 'main ul > li';
 const BIG_NUMBER = 'p.text-stat';
 
-interface Done {
+interface Cond {
   selector: string;
   minCount: number;
+  /** Dokładna górna granica liczby elementów (pomiar nie kończy się na pierwszej mutacji). */
+  maxCount?: number;
   /** Warunek dodatkowy: tekst pierwszego elementu różni się od tego. */
   textNot?: string;
 }
+type Done = Cond[];
 
 function record(name: string, ms: number): void {
   test.info().annotations.push({ type: `nfr:${name}`, description: ms.toFixed(1) });
@@ -56,13 +76,15 @@ async function sinceNavigation(page: Page, done: Done): Promise<number> {
   return page.evaluate(
     (d) =>
       new Promise<number>((resolve) => {
-        const ok = (): boolean => {
-          const els = document.querySelectorAll(d.selector);
-          return (
-            els.length >= d.minCount &&
-            (d.textNot === undefined || els[0]?.textContent !== d.textNot)
-          );
-        };
+        const ok = (): boolean =>
+          d.every((c) => {
+            const els = document.querySelectorAll(c.selector);
+            return (
+              els.length >= c.minCount &&
+              (c.maxCount === undefined || els.length <= c.maxCount) &&
+              (c.textNot === undefined || els[0]?.textContent !== c.textNot)
+            );
+          });
         if (ok()) {
           resolve(performance.now());
           return;
@@ -97,13 +119,15 @@ async function afterClick(
           },
           { once: true, capture: true },
         );
-        const ok = (): boolean => {
-          const els = document.querySelectorAll(d.selector);
-          return (
-            els.length >= d.minCount &&
-            (d.textNot === undefined || els[0]?.textContent !== d.textNot)
-          );
-        };
+        const ok = (): boolean =>
+          d.every((c) => {
+            const els = document.querySelectorAll(c.selector);
+            return (
+              els.length >= c.minCount &&
+              (c.maxCount === undefined || els.length <= c.maxCount) &&
+              (c.textNot === undefined || els[0]?.textContent !== c.textNot)
+            );
+          });
         const obs = new MutationObserver(() => {
           if (t0 > 0 && ok()) {
             obs.disconnect();
@@ -133,21 +157,40 @@ async function bigNumber(page: Page): Promise<string> {
   return text;
 }
 
-test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
-  test.beforeEach(async ({ page }) => {
+const BACKUP = buildLoadBackup({
+  tasks: 1000,
+  sessions: 1500,
+  notes: 500,
+  linksPerNote: 10,
+  today: TODAY,
+});
+
+/** Minuty skupienia (sesje ≥ 1 min) w dniach `from`…`to` włącznie (YYYY-MM-DD, UTC = Warszawa dla godzin sesji). */
+function focusMinBetween(json: string, from: string, to: string): number {
+  // cast: wynik JSON.parse własnej fixtury `buildLoadBackup` (kształt znany)
+  const file = JSON.parse(json) as {
+    tables: { sessions: { startedAt: number; accumulatedActiveMs: number }[] };
+  };
+  let ms = 0;
+  for (const x of file.tables.sessions) {
+    const day = new Date(x.startedAt).toISOString().slice(0, 10);
+    if (day >= from && day <= to) ms += x.accumulatedActiveMs;
+  }
+  return ms / 60_000;
+}
+
+test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', { tag: '@nfr' }, () => {
+  test.beforeEach(async ({ page, context }) => {
     test.setTimeout(240_000);
-    await importBackup(
-      page,
-      buildLoadBackup({ tasks: 1000, sessions: 1500, notes: 500, linksPerNote: 10, today: TODAY }),
-    );
+    await context.addInitScript({ content: PIN_DATE });
+    await importBackup(page, BACKUP);
   });
 
   test('Dziś i Tydzień', async ({ page }) => {
     await page.goto('/');
-    const todayMs = await sinceNavigation(page, {
-      selector: 'section[aria-label="Teraz"]',
-      minCount: 1,
-    });
+    const todayMs = await sinceNavigation(page, [
+      { selector: 'section[aria-label="Teraz"]', minCount: 1 },
+    ]);
     record('dzis', todayMs);
 
     const weekMs = await afterClick(
@@ -156,7 +199,7 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
         .getByRole('radio', { name: 'Tydzień' })
         .or(page.getByRole('button', { name: 'Tydzień' }))
         .first(),
-      { selector: '[aria-label="Dni tygodnia"] button', minCount: 7 },
+      [{ selector: '[aria-label="Dni tygodnia"] button', minCount: 7, maxCount: 7 }],
     );
     record('tydzien', weekMs);
     await expect(page.locator('#week-day')).toBeVisible();
@@ -173,16 +216,25 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
       page
         .getByRole('navigation', { name: 'Główna nawigacja' })
         .getByRole('link', { name: 'Statystyki' }),
-      { selector: '.recharts-bar-rectangle', minCount: 1 },
+      [
+        { selector: '.recharts-bar-rectangle', minCount: 1 },
+        { selector: BIG_NUMBER, minCount: 1 },
+      ],
     );
     record('statystyki', statsMs);
     await expect(page.locator(BIG_NUMBER).first()).toBeVisible();
 
+    // Dane: bieżący tydzień (pn–śr, 14–16.12) vs pełny poprzedni (7–13.12) mają różne sumy, więc
+    // `textNot` nie zawiesi się (inaczej błąd fixtury, nie aplikacji).
+    const cur = Math.round(focusMinBetween(BACKUP, '2026-12-14', '2026-12-16'));
+    const prevWeek = Math.round(focusMinBetween(BACKUP, '2026-12-07', '2026-12-13'));
+    expect(cur).toBeGreaterThan(0);
+    expect(prevWeek).not.toBe(cur);
     const before = await bigNumber(page);
     const prevMs = await afterClick(
       page,
       page.getByRole('button', { name: /^Poprzedni tydzień:/ }),
-      { selector: BIG_NUMBER, minCount: 1, textNot: before },
+      [{ selector: BIG_NUMBER, minCount: 1, textNot: before }],
     );
     record('statystyki-poprzedni', prevMs);
 
@@ -192,7 +244,9 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
 
   test('Notatki: lista, wyszukiwanie (mediana z 5), otwarcie', async ({ page }) => {
     await page.goto('/notatki');
-    const listMs = await sinceNavigation(page, { selector: NOTE_ROWS, minCount: 500 });
+    const listMs = await sinceNavigation(page, [
+      { selector: NOTE_ROWS, minCount: 500, maxCount: 500 },
+    ]);
     record('notatki-lista', listMs);
 
     const rows = page.locator(NOTE_ROWS);
@@ -207,7 +261,14 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
       await expect(rows.first()).toBeVisible();
       await expect.poll(async () => rows.count()).toBeGreaterThan(0);
       await page.waitForTimeout(300); // debounce i render częściowego wyniku
-      samples.push(await afterClick(page, search, { selector: NOTE_ROWS, minCount: 11 }, 'input'));
+      samples.push(
+        await afterClick(
+          page,
+          search,
+          [{ selector: NOTE_ROWS, minCount: 11, maxCount: 11 }],
+          'input',
+        ),
+      );
       await expect(rows).toHaveCount(11);
     }
     const searchMs = median(samples);
@@ -215,11 +276,14 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
     record('notatki-szukaj-max', Math.max(...samples));
     await expect(rows.first()).toContainText('Notatka 250');
 
-    const openMs = await afterClick(page, rows.first().getByText('Notatka 250').first(), {
-      selector: '.note-content a.note-link',
-      minCount: 10,
-    });
+    const openMs = await afterClick(page, rows.first().getByText('Notatka 250').first(), [
+      { selector: '.note-content a.note-link', minCount: 10, maxCount: 10 },
+    ]);
     record('notatki-otwarcie', openMs);
+    await expect(page.getByLabel('Treść notatki')).toContainText('Zapisuję tu myśli');
+    await expect(page.getByRole('region', { name: 'Linki zwrotne' }).getByRole('link')).toHaveCount(
+      10,
+    );
 
     expect(listMs).toBeLessThan(1500);
     expect(searchMs).toBeLessThan(300);
@@ -236,7 +300,9 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
 
     const notesPage = await throttled();
     await notesPage.goto('/notatki');
-    const listMs = await sinceNavigation(notesPage, { selector: NOTE_ROWS, minCount: 500 });
+    const listMs = await sinceNavigation(notesPage, [
+      { selector: NOTE_ROWS, minCount: 500, maxCount: 500 },
+    ]);
     record('x4-notatki-lista', listMs);
     await notesPage.close();
 
@@ -248,7 +314,10 @@ test.describe('NFR1: 1000 zadań, 1500 sesji, 500 notatek', () => {
       statsPage
         .getByRole('navigation', { name: 'Główna nawigacja' })
         .getByRole('link', { name: 'Statystyki' }),
-      { selector: '.recharts-bar-rectangle', minCount: 1 },
+      [
+        { selector: '.recharts-bar-rectangle', minCount: 1 },
+        { selector: BIG_NUMBER, minCount: 1 },
+      ],
     );
     record('x4-statystyki', statsMs);
     await statsPage.close();
