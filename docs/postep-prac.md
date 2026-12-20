@@ -65,7 +65,7 @@ Wszystkie zadania etapu 1e (T1–T12) są zrobione i zacommitowane na gałęzi `
 **Etap 1f:** Statystyki (Recharts), roślina, podsumowanie tygodnia, Lighthouse, dalszy podział kodu, odłożone drobiazgi z dzienników.
 
 **Do Twojej decyzji (lub promotora):**
-- Ruling 3: kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Pokażę zrzuty po T8.
+- Ruling 3: kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Zrzuty pasków narzędzi pokazałem po T8; paleta nadal czeka na Twoją ocenę wizualną.
 - Ruling 29: „liczba linków” w eksporcie badawczym liczy tylko żywe notatki. Trzeba to zapisać w metodologii.
 - Ruling 10 (1d, potwierdzony przez Ciebie): przerwane sesje od 1 minuty liczą się do czasu faktycznego. To też trzeba opisać w metodologii.
 - Ruling 19: pominąłem filtr „Do powtórki” z makiety, bo nie ma go w specyfikacji.

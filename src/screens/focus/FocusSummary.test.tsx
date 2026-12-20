@@ -75,10 +75,11 @@ async function seedHistory(): Promise<void> {
 /** Sesja `activeMin` minut zakończona przez `sessions.end` (dopisuje `actualMin`, roślinę). */
 async function endedSession(
   activeMinutes: number,
-  opts: { taskId?: string; status?: 'completed' | 'abandoned' } = {},
+  opts: { taskId?: string; status?: 'completed' | 'abandoned'; endAt?: number } = {},
 ): Promise<FocusSession> {
   const activeMs = activeMinutes * MIN;
-  const start = T0 - activeMs;
+  const endAt = opts.endAt ?? T0;
+  const start = endAt - activeMs;
   const res = await repos.sessions.start(
     {
       plannedMs: Math.max(activeMs, 25 * MIN),
@@ -89,8 +90,8 @@ async function endedSession(
     0,
   );
   const cmd = opts.status === 'abandoned' ? 'abandon' : 'finish';
-  const next = applyCommand(pickState(res.session), { type: cmd, now: T0, perf: activeMs });
-  const end = await repos.sessions.end(res.session.id, next, T0, res.session);
+  const next = applyCommand(pickState(res.session), { type: cmd, now: endAt, perf: activeMs });
+  const end = await repos.sessions.end(res.session.id, next, endAt, res.session);
   if (end.conflict) throw new Error('konflikt');
   return end.session;
 }
@@ -464,6 +465,20 @@ describe('FocusSummary: notatka z sesji', () => {
       expect(screen.getByTestId('where')).toHaveTextContent(`/notatki/${note.id}`);
     });
     expect(await db.notes.count()).toBe(1);
+  });
+
+  it('EN o północy: godzina „00:05”, nie „24:05”', async () => {
+    await db.settings.update(SETTINGS_ID, { language: 'en' });
+    // start 00:05 w Warszawie (23:05 UTC dzień wcześniej), koniec 00:30
+    const s = await endedSession(25, { endAt: Date.UTC(2026, 11, 18, 23, 30) });
+    const user = userEvent.setup();
+    renderSummary(s.id);
+    await user.click(await screen.findByRole('button', { name: 'Note from this session' }));
+    await waitFor(async () => {
+      expect(await db.notes.count()).toBe(1);
+    });
+    const [note] = await db.notes.toArray();
+    expect(note?.title).toMatch(/00:05$/);
   });
 
   it('sesja bez zadania → tytuł „Sesja 19 gru, 09:35” (strefa użytkownika)', async () => {

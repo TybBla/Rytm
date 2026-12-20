@@ -481,6 +481,33 @@ describe('TaskSheet: nowa notatka z zadania', () => {
     expect(await db.notes.count()).toBe(1);
   });
 
+  it('zmieniony tytuł: zapisuje zadanie i tworzy notatkę o nowym tytule', async () => {
+    const task = await seed('Zadanie A');
+    const user = userEvent.setup();
+    renderSheet(task);
+    const title = await screen.findByLabelText(pl.taskSheet.title);
+    await user.clear(title);
+    await user.type(title, '  Zadanie B ');
+    await user.click(screen.getByRole('button', { name: pl.taskSheet.newNote }));
+    await waitFor(async () => {
+      expect(await db.notes.count()).toBe(1);
+    });
+    const [note] = await db.notes.toArray();
+    expect(note?.title).toBe('Zadanie B');
+    expect((await db.tasks.get(task.id))?.title).toBe('Zadanie B');
+  });
+
+  it('zmieniony formularz, którego nie da się zapisać: przycisk wyłączony', async () => {
+    const task = await seed('Zadanie A');
+    const user = userEvent.setup();
+    renderSheet(task);
+    const title = await screen.findByLabelText(pl.taskSheet.title);
+    await user.clear(title);
+    expect(screen.getByRole('button', { name: pl.taskSheet.newNote })).toBeDisabled();
+    await user.type(title, 'X');
+    expect(screen.getByRole('button', { name: pl.taskSheet.newNote })).toBeEnabled();
+  });
+
   it('tryb dodawania: brak przycisku', async () => {
     renderSheet();
     await screen.findByLabelText(pl.taskSheet.title);

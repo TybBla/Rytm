@@ -527,6 +527,7 @@ export const en: Translation = {
     saved: 'Saved',
     saveError: 'Could not save the task. Please try again.',
     newNote: 'New note from this task',
+    newNoteError: "Couldn't create the note",
     close: 'Close',
     delete: 'Delete',
   },

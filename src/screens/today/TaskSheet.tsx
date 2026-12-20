@@ -190,50 +190,65 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
         });
   const visible = existing === undefined ? suggestion : undefined;
 
+  const dirty =
+    task !== undefined &&
+    (trimmed !== task.title ||
+      day !== task.plannedFor ||
+      start !== (task.plannedStart ?? '') ||
+      categoryId !== task.categoryId ||
+      firstStep.trim() !== (task.firstStep ?? '') ||
+      ownMin !== task.estimateMin ||
+      accepted);
+
+  /** Zapis formularza (tworzenie albo edycja); rzuca przy błędzie. */
+  const persist = async (): Promise<void> => {
+    const fields = buildEstimateFields({
+      ownMin,
+      accepted,
+      suggestion,
+      ...(existing === undefined ? {} : { existing }),
+    });
+    const base = {
+      title: trimmed,
+      plannedFor: DayKeySchema.parse(day),
+      plannedStart: start === '' ? undefined : start,
+      categoryId,
+      firstStep: firstStep.trim() === '' ? undefined : firstStep.trim(),
+    };
+    if (task === undefined) {
+      await repos.tasks.create(
+        {
+          done: false,
+          source: 'user',
+          title: base.title,
+          plannedFor: base.plannedFor,
+          ...(base.plannedStart === undefined ? {} : { plannedStart: base.plannedStart }),
+          ...(base.categoryId === undefined ? {} : { categoryId: base.categoryId }),
+          ...(base.firstStep === undefined ? {} : { firstStep: base.firstStep }),
+          ...fields,
+        },
+        wallNow(),
+      );
+    } else {
+      await repos.tasks.update(
+        task.id,
+        {
+          ...base,
+          estimateInitialMin: fields.estimateInitialMin,
+          estimateMin: fields.estimateMin,
+          suggestedMin: fields.suggestedMin,
+          suggestionDecision: fields.suggestionDecision,
+        },
+        wallNow(),
+      );
+    }
+  };
+
   const save = async (): Promise<void> => {
     if (!canSave || busy.current) return;
     busy.current = true;
     try {
-      const fields = buildEstimateFields({
-        ownMin,
-        accepted,
-        suggestion,
-        ...(existing === undefined ? {} : { existing }),
-      });
-      const base = {
-        title: trimmed,
-        plannedFor: DayKeySchema.parse(day),
-        plannedStart: start === '' ? undefined : start,
-        categoryId,
-        firstStep: firstStep.trim() === '' ? undefined : firstStep.trim(),
-      };
-      if (task === undefined) {
-        await repos.tasks.create(
-          {
-            done: false,
-            source: 'user',
-            title: base.title,
-            plannedFor: base.plannedFor,
-            ...(base.plannedStart === undefined ? {} : { plannedStart: base.plannedStart }),
-            ...(base.categoryId === undefined ? {} : { categoryId: base.categoryId }),
-            ...(base.firstStep === undefined ? {} : { firstStep: base.firstStep }),
-            ...fields,
-          },
-          wallNow(),
-        );
-      } else {
-        await repos.tasks.update(
-          task.id,
-          {
-            ...base,
-            estimateInitialMin: fields.estimateInitialMin,
-            estimateMin: fields.estimateMin,
-            suggestedMin: fields.suggestedMin,
-            suggestionDecision: fields.suggestionDecision,
-          },
-          wallNow(),
-        );
-      }
+      await persist();
       toast(t('taskSheet.saved'));
       onClose();
       // blokada zostaje po sukcesie: arkusz się zamyka, drugi zapis byłby duplikatem
@@ -245,15 +260,16 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
 
   /** Ruling 28: notatka o tytule zadania; arkusz się zamyka, edytor otwiera notatkę. */
   const newNote = async (): Promise<void> => {
-    if (task === undefined || noteBusy.current) return;
+    if (task === undefined || noteBusy.current || (dirty && !canSave)) return;
     noteBusy.current = true;
     try {
-      const note = await repos.notes.create({ title: task.title }, wallNow());
+      if (dirty) await persist();
+      const note = await repos.notes.create({ title: dirty ? trimmed : task.title }, wallNow());
       onClose();
       void navigate(noteHref(note.id));
     } catch {
       noteBusy.current = false;
-      toast.error(t('taskSheet.saveError'));
+      toast.error(t('taskSheet.newNoteError'));
     }
   };
 
@@ -472,6 +488,7 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
             <Button
               type="button"
               variant="outline"
+              disabled={dirty && !canSave}
               onClick={() => {
                 void newNote();
               }}

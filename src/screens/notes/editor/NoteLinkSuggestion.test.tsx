@@ -120,4 +120,36 @@ describe('createNoteLinkActivator', () => {
     expect(countLinks(editor)).toBe(1);
     editor.destroy();
   });
+
+  it('po błędzie tekst wpisany w trakcie oczekiwania zostaje za przywróconym', async () => {
+    const { editor } = setup();
+    let rejectCreate: (e: Error) => void = () => undefined;
+    const repos = {
+      notes: {
+        get: () => Promise.resolve(undefined),
+        create: () =>
+          new Promise<never>((_, rej) => {
+            rejectCreate = rej;
+          }),
+      },
+    };
+    const activate = createNoteLinkActivator(repos as never); // cast: atrapa repozytorium z polami używanymi przez aktywator
+    const p = activate(editor, { from: 8, to: 14 }, { kind: 'create', title: 'Nowa' });
+    editor.commands.insertContentAt(8, 'ZZ');
+    rejectCreate(new Error('x'));
+    await p;
+    expect(editor.getText()).toContain('[[NowaZZ');
+    editor.destroy();
+  });
+
+  it('po zniszczeniu edytora błąd nie kończy się nieobsłużonym odrzuceniem', async () => {
+    const { editor, repos } = setup();
+    const failing = {
+      notes: { get: repos.notes.get, create: () => Promise.reject(new Error('x')) },
+    };
+    const activate = createNoteLinkActivator(failing as never); // cast: atrapa repozytorium z polami używanymi przez aktywator
+    const p = activate(editor, { from: 8, to: 14 }, { kind: 'create', title: 'Nowa' });
+    editor.destroy();
+    await expect(p).resolves.toBeUndefined();
+  });
 });

@@ -60,8 +60,16 @@ export function createNoteLinkActivator(
     const tracker = trackMapping(editor);
     editor.chain().focus().deleteRange(range).run();
     const restore = (message: string, error: boolean): void => {
-      if (!isGone(editor) && editor.isEditable) {
-        editor.chain().insertContentAt(tracker.map(range.from), expected).run();
+      try {
+        if (!isGone(editor) && editor.isEditable && expected !== '') {
+          // assoc -1: tekst wpisany w trakcie oczekiwania zostaje za przywróconym
+          editor
+            .chain()
+            .insertContentAt(tracker.map(range.from, -1), { type: 'text', text: expected })
+            .run();
+        }
+      } catch {
+        // nieaktualna pozycja: tekstu nie da się już przywrócić, komunikat poniżej i tak wyjdzie
       }
       if (error) toast.error(message);
       else toast(message);
@@ -88,7 +96,7 @@ export function createNoteLinkActivator(
       editor
         .chain()
         .focus()
-        .insertContentAt(tracker.map(range.from), { type: WIKI_LINK, attrs })
+        .insertContentAt(tracker.map(range.from, -1), { type: WIKI_LINK, attrs })
         .run();
     } catch {
       restore(i18n.t('notes.link.createFailed'), true);

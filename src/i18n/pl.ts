@@ -524,6 +524,7 @@ export const pl = {
     saved: 'Zapisano',
     saveError: 'Nie udało się zapisać zadania. Spróbuj ponownie.',
     newNote: 'Nowa notatka z tego zadania',
+    newNoteError: 'Nie udało się utworzyć notatki',
     close: 'Zamknij',
     delete: 'Usuń',
   },

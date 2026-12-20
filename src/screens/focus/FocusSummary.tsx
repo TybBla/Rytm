@@ -104,7 +104,7 @@ function Summary({ session, settings }: { session: FocusSession; settings: Setti
       const now = Date.now();
       const date = `${formatDayMonth(toDayKey(session.startedAt, settings.timeZone), lang)}, ${new Intl.DateTimeFormat(
         lang,
-        { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: settings.timeZone },
+        { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: settings.timeZone },
       ).format(session.startedAt)}`;
       const title = task?.title.trim() || t('notes.fromSession', { date });
       const { note } = await repos.notes.forSession(session.id, title, now);
