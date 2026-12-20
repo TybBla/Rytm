@@ -11,6 +11,7 @@ afterEach(() => {
 
 interface Layout {
   main?: string;
+  vendor?: string;
   stats?: string | null;
   statsDep?: string;
   editor?: string | null;
@@ -31,7 +32,7 @@ function makeDist(layout: Layout = {}): string {
       '</head><body></body></html>',
   );
   writeFileSync(join(dir, 'assets/index-Ab12Cd.js'), layout.main ?? 'import"./vendor-Zz.js";');
-  writeFileSync(join(dir, 'assets/vendor-Zz.js'), 'export const v=1;');
+  writeFileSync(join(dir, 'assets/vendor-Zz.js'), layout.vendor ?? 'export const v=1;');
   const stats = layout.stats === undefined ? 'StatsScreen-Q9.js' : layout.stats;
   if (stats !== null) {
     writeFileSync(
@@ -62,6 +63,11 @@ describe('checkBundle', () => {
     expect(result.rows).toContainEqual({
       chunk: 'assets/index-Ab12Cd.js',
       bytes: 'import"./vendor-Zz.js";'.length,
+      limit: null,
+    });
+    expect(result.rows).toContainEqual({
+      chunk: 'główny łącznie (wejście + importy)',
+      bytes: 'import"./vendor-Zz.js";'.length + 'export const v=1;'.length,
       limit: LIMITS.main,
     });
     // dynamiczny import i chunki głównego nie wchodzą do Statystyk
@@ -76,6 +82,40 @@ describe('checkBundle', () => {
     });
     expect(result.ok).toBe(false);
     expect(result.errors.join('\n')).toContain('ProseMirror');
+  });
+
+  it('statyczna zależność głównego z ProseMirror → błąd z nazwą chunka', () => {
+    const result = checkBundle(makeDist({ vendor: 'const p="ProseMirror";' }), {
+      expectRecharts: false,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.join('\n')).toContain('vendor-Zz.js');
+    expect(result.errors.join('\n')).toContain('ProseMirror');
+  });
+
+  it('statyczna zależność głównego z recharts- → błąd', () => {
+    const result = checkBundle(makeDist({ vendor: 'const c="recharts-surface";' }), {
+      expectRecharts: false,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.join('\n')).toContain('recharts-');
+  });
+
+  it('wejście w budżecie, ale z zależnością ponad 895 kB łącznie → błąd budżetu', () => {
+    const result = checkBundle(
+      makeDist({ main: pad('import"./vendor-Zz.js";', 500_000), vendor: pad('//', 395_001) }),
+      { expectRecharts: false },
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join('\n')).toContain('Główny chunk');
+  });
+
+  it('statyczny import brakującego chunka → błąd', () => {
+    const result = checkBundle(makeDist({ main: 'import"./gone-X1.js";' }), {
+      expectRecharts: false,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.join('\n')).toContain('gone-X1.js');
   });
 
   it('główny chunk z recharts- → błąd', () => {

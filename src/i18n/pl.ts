@@ -1,5 +1,11 @@
 /** Polski — źródło kształtu kluczy.  */
 export const pl = {
+  common: {
+    loading: 'Wczytywanie…',
+    loadFailed: 'Nie udało się wczytać tego widoku. Sprawdź połączenie i spróbuj ponownie.',
+    retry: 'Spróbuj ponownie',
+    backToToday: 'Wróć do Dziś',
+  },
   nav: {
     label: 'Główna nawigacja',
     today: 'Dziś',
@@ -131,8 +137,6 @@ export const pl = {
     emptyTitle: 'Na razie bez notatek',
     emptyBody: 'Tu będziesz zapisywać myśli, które chcesz zatrzymać na później.',
     loading: 'Wczytywanie…',
-    loadFailed: 'Nie udało się wczytać tego widoku. Sprawdź połączenie i spróbuj ponownie.',
-    retry: 'Spróbuj ponownie',
     deadLink: 'Notatka usunięta',
     createNote: 'Utwórz notatkę „{{title}}”',
     pasteTooLong:

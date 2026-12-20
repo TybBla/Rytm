@@ -109,6 +109,31 @@ async function dbSessions(page: Page): Promise<{ status: string; accumulatedActi
   );
 }
 
+/** Pola czasu sesji z IndexedDB (do odczytu zegara z zatrzymanego czasu wirtualnego). */
+async function dbSessionTimes(page: Page): Promise<
+  {
+    startedAt: number;
+    plannedMs: number;
+    accumulatedActiveMs: number;
+    lastResumeEpoch: number | null;
+  }[]
+> {
+  // cast: rekordy sesji z IndexedDB mają te pola (schemat `FocusSession`)
+  return (await dbSessions(page)) as unknown as {
+    startedAt: number;
+    plannedMs: number;
+    accumulatedActiveMs: number;
+    lastResumeEpoch: number | null;
+  }[];
+}
+
+/** Jak `formatClock`: sekundy w górę, `mm:ss`. */
+function clockText(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
 async function dbTasks(page: Page): Promise<{ title: string; actualMin?: number }[]> {
   return page.evaluate(
     () =>
@@ -255,10 +280,19 @@ test('przeładowanie karty sesji przy drugiej otwartej: pytanie w przeładowanej
 
   await page.getByRole('button', { name: 'Wznów' }).click();
   await expect(page.getByRole('button', { name: 'Pauza' })).toBeVisible();
-  // Ekran Fokus jest leniwy (plan 1f, Ruling 17): po przeładowaniu `pump` przesuwa wirtualny
-  // czas także przez wczytanie chunka i próg odsłonięcia Suspense (~300 ms), więc odczyt może
-  // spaść o sekundę; podwójne liczenie dałoby 15:00
-  await expect(timer(page)).toHaveText(/^(20:00|19:59)$/);
+  // Sesja `running` liczy się także w trakcie przeładowania i pytania (`recoverSession` dolicza
+  // czas ścienny), więc do 5:00 dochodzi wirtualny czas z `freeze` i z `pump` przy wczytaniu
+  // obu kart (leniwy chunk Fokusu + próg odsłonięcia Suspense: ~0,6 s na kartę). Oczekiwany
+  // odczyt liczymy z zatrzymanego zegara strony zamiast stałego „20:00”.
+  const [rec] = await dbSessionTimes(page);
+  const nowMs = await page.evaluate(() => Date.now());
+  if (rec === undefined) throw new Error('brak sesji');
+  const elapsed = nowMs - rec.startedAt;
+  expect(elapsed).toBeGreaterThanOrEqual(5 * 60_000);
+  expect(elapsed).toBeLessThan(5 * 60_000 + 5_000);
+  // czas przed przeładowaniem policzony raz (podwójne liczenie dałoby ~10 min)
+  expect(rec.accumulatedActiveMs + (nowMs - (rec.lastResumeEpoch ?? nowMs))).toBe(elapsed);
+  await expect(timer(page)).toHaveText(clockText(rec.plannedMs - elapsed));
   await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
 });
 

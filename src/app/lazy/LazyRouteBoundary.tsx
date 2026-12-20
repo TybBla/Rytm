@@ -1,20 +1,32 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { ROUTES } from '@/app/routes';
 
 function LoadFailed() {
   const { t } = useTranslation();
   return (
     <section role="alert" className="flex flex-col items-start gap-3 py-8">
-      <p className="text-ink">{t('notes.loadFailed')}</p>
-      <button
-        type="button"
-        onClick={() => {
-          window.location.reload();
-        }}
-        className="bg-field text-on-field rounded-button inline-flex min-h-11 items-center px-5 font-medium"
-      >
-        {t('notes.retry')}
-      </button>
+      <p className="text-ink">{t('common.loadFailed')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            window.location.reload();
+          }}
+          className="bg-field text-on-field rounded-button inline-flex min-h-11 items-center px-5 font-medium"
+        >
+          {t('common.retry')}
+        </button>
+        {/* Wyjście bez sieci: przeładowanie offline bez SW też zawiedzie, a na pełnym ekranie
+          sesji Fokus nie ma nawigacji — przejście w aplikacji odmontowuje leniwą trasę. */}
+        <Link
+          to={ROUTES.today}
+          className="text-ink rounded-button inline-flex min-h-11 items-center px-3 font-medium underline decoration-1 underline-offset-4"
+        >
+          {t('common.backToToday')}
+        </Link>
+      </div>
     </section>
   );
 }

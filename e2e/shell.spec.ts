@@ -140,7 +140,7 @@ test('offline: po aktywacji SW /ustawienia działa bez sieci', async ({
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
-test.describe('PL offline', () => {
+test.describe('PL: leniwe chunki', () => {
   test.use({ locale: 'pl-PL' });
 
   test('offline: po aktywacji SW leniwe Statystyki i Fokus wczytują się z precache, sesja trwa', async ({
@@ -168,5 +168,33 @@ test.describe('PL offline', () => {
     await expect(page).toHaveURL(/\/statystyki$/);
     await expect(page.getByText(/^Sesja trwa · zostało \d+ min$/)).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('błąd chunka Fokusu w trakcie sesji: „Wróć do Dziś” wyprowadza z pełnego ekranu', async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'tylko chromium');
+    test.skip(test.info().project.name !== 'chromium', 'tylko desktop chromium');
+    // bez SW: żądania chunków widzi `route` (z SW szłyby z precache)
+    const context = await browser.newContext({ locale: 'pl-PL', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    try {
+      await page.goto('/fokus');
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await expect(page.getByRole('timer')).toBeVisible();
+      await context.route('**/assets/FocusScreen-*.js', (route) => route.abort());
+      await page.reload();
+      await expect(page.getByRole('alert')).toContainText('Nie udało się wczytać');
+      // pełny ekran sesji: bez nawigacji, wyjściem jest link w komunikacie
+      await expect(nav(page)).toHaveCount(0);
+      await page.getByRole('link', { name: 'Wróć do Dziś' }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(nav(page)).toBeVisible();
+      await expect(page.getByText(/^Sesja trwa · zostało \d+ min$/)).toBeVisible();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
   });
 });

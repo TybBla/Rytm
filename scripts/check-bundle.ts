@@ -2,7 +2,9 @@
  * Budżet bundla (plan 1f, Ruling 18), uruchamiany po `npm run build`:
  *   node scripts/check-bundle.ts [distDir=dist] [--expect-recharts]
  * Rozmiary surowe (bajty, 1 kB = 1000 B jak w raporcie Vite). Główny chunk = `<script
- * type="module" src>` z `index.html` (nazwy z hashem nie są zgadywane), chunki Statystyk =
+ * type="module" src>` z `index.html` (nazwy z hashem nie są zgadywane) razem z domknięciem
+ * jego statycznych importów: budżet 895 kB dotyczy sumy, zakazane znaczniki każdego pliku
+ * (dziś domknięcie to sam plik wejścia, 881,6 kB), chunki Statystyk =
  * `StatsScreen-*.js` + chunki, które statycznie importuje (bez głównego i jego zależności),
  * chunk edytora = `extensions-*.js`, precache = unikalne `url` z `sw.js`.
  * Plik używa tylko składni wymazywalnej (Node ≥ 22.18 uruchamia go bez flag).
@@ -66,14 +68,17 @@ function staticImports(distDir: string, chunk: string): string[] {
   return out;
 }
 
-/** Domknięcie statycznych importów (z chunkiem startowym). */
-function closure(distDir: string, start: string): Set<string> {
+/** Domknięcie statycznych importów (z chunkiem startowym); brakujący plik → `errors`. */
+function closure(distDir: string, start: string, errors: string[]): Set<string> {
   const seen = new Set<string>();
   const stack = [start];
   while (stack.length > 0) {
     const chunk = stack.pop();
     if (chunk === undefined || seen.has(chunk)) continue;
-    if (!existsSync(join(distDir, chunk))) continue;
+    if (!existsSync(join(distDir, chunk))) {
+      errors.push(`Brak chunka ${chunk} importowanego statycznie (z ${start}).`);
+      continue;
+    }
     seen.add(chunk);
     stack.push(...staticImports(distDir, chunk));
   }
@@ -122,18 +127,24 @@ export function checkBundle(distDir: string, opts: CheckOptions): BundleResult {
   if (main === null || !existsSync(join(distDir, main))) {
     errors.push(`Brak głównego chunka (<script type="module" src>) w ${indexPath}.`);
   } else {
-    const bytes = sizeOf(distDir, main);
-    rows.push({ chunk: main, bytes, limit: LIMITS.main });
-    over('Główny chunk', bytes, LIMITS.main);
-    const code = readFileSync(join(distDir, main), 'utf8');
-    for (const marker of FORBIDDEN_IN_MAIN) {
-      if (code.includes(marker))
-        errors.push(`Główny chunk ${main} zawiera „${marker}” (moduł powinien być leniwy).`);
+    // Ładowane od razu jest całe domknięcie statycznych importów wejścia (Rolldown może wydzielić
+    // wspólny kod do osobnego chunka) — znaczniki i budżet sprawdzamy na każdym pliku i sumie.
+    mainSet = closure(distDir, main, errors);
+    let total = 0;
+    for (const chunk of [main, ...[...mainSet].filter((c) => c !== main).sort()]) {
+      const bytes = sizeOf(distDir, chunk);
+      total += bytes;
+      rows.push({ chunk, bytes, limit: null });
+      const code = readFileSync(join(distDir, chunk), 'utf8');
+      for (const marker of FORBIDDEN_IN_MAIN) {
+        if (code.includes(marker))
+          errors.push(
+            `Chunk ładowany od razu ${chunk} zawiera „${marker}” (moduł powinien być leniwy).`,
+          );
+      }
     }
-    mainSet = closure(distDir, main);
-    for (const dep of mainSet) {
-      if (dep !== main) rows.push({ chunk: dep, bytes: sizeOf(distDir, dep), limit: null });
-    }
+    rows.push({ chunk: 'główny łącznie (wejście + importy)', bytes: total, limit: LIMITS.main });
+    over('Główny chunk (wejście + statyczne importy)', total, LIMITS.main);
   }
 
   // Statystyki: wejście leniwe + jego własne chunki (bez kodu, który i tak jest w głównym)
@@ -143,7 +154,7 @@ export function checkBundle(distDir: string, opts: CheckOptions): BundleResult {
   } else {
     const stats = new Set<string>();
     for (const entry of statsEntries) {
-      for (const c of closure(distDir, entry)) if (!mainSet.has(c)) stats.add(c);
+      for (const c of closure(distDir, entry, errors)) if (!mainSet.has(c)) stats.add(c);
     }
     let total = 0;
     let hasRecharts = false;

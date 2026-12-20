@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -125,10 +126,13 @@ describe('leniwe ekrany Fokus i Statystyki (Ruling 17)', () => {
     const router = await freshRouter('/');
     expect(state.runtimeMounts).toBe(1);
     await router.navigate('/fokus');
-    expect(await screen.findByRole('alert')).toHaveTextContent(pl.notes.loadFailed);
-    expect(screen.getByRole('button', { name: pl.notes.retry })).toBeVisible();
-    await router.navigate('/');
+    expect(await screen.findByRole('alert')).toHaveTextContent(pl.common.loadFailed);
+    expect(screen.getByRole('button', { name: pl.common.retry })).toBeVisible();
+    // pełny ekran sesji bez nawigacji: wyjściem jest link w komunikacie
+    expect(screen.queryByRole('navigation', { name: pl.nav.label })).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: pl.common.backToToday }));
     expect(await screen.findByText('dziś')).toBeVisible();
+    expect(router.state.location.pathname).toBe('/');
     expect(screen.getByRole('navigation', { name: pl.nav.label })).toBeVisible();
     expect(state.runtimeMounts).toBe(1);
   });

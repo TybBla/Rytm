@@ -17,7 +17,7 @@ export function RouteLoading() {
   }, []);
   return (
     <p role="status" className="text-muted py-8">
-      {visible ? t('notes.loading') : null}
+      {visible ? t('common.loading') : null}
     </p>
   );
 }

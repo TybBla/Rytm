@@ -1,6 +1,12 @@
 import type { Translation } from './pl';
 
 export const en: Translation = {
+  common: {
+    loading: 'Loading…',
+    loadFailed: 'This view could not be loaded. Check your connection and try again.',
+    retry: 'Try again',
+    backToToday: 'Back to Today',
+  },
   nav: {
     label: 'Main navigation',
     today: 'Today',
@@ -134,8 +140,6 @@ export const en: Translation = {
     emptyTitle: 'No notes yet',
     emptyBody: 'This is where you will keep thoughts you want to hold on to.',
     loading: 'Loading…',
-    loadFailed: 'This view could not be loaded. Check your connection and try again.',
-    retry: 'Try again',
     deadLink: 'Note deleted',
     createNote: 'Create note “{{title}}”',
     pasteTooLong:
