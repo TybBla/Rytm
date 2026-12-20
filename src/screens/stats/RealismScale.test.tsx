@@ -32,6 +32,17 @@ describe('RealismScale', () => {
     expect(scaleX(1)).toBe(SCALE_WIDTH / 2);
   });
 
+  it.each([
+    ['study', 'fill-cat-study', 'stroke-cat-study-tint'],
+    ['work', 'fill-cat-work', 'stroke-cat-work-tint'],
+    ['reading', 'fill-cat-reading-scale', 'stroke-cat-reading-tint'],
+    ['neutral', 'fill-control', 'stroke-field-tint'],
+  ] as const)('ton %s: kropka i odcinek mają klasy z tokenów', (tone, dotClass, tintClass) => {
+    const { container } = render(<RealismScale k={1.3} tone={tone} />);
+    expect(container.querySelector('[data-part="dot"]')).toHaveClass(dotClass);
+    expect(container.querySelector('[data-part="span"]')).toHaveClass(tintClass);
+  });
+
   it('jest ukryta przed czytnikami', () => {
     const { container } = render(<RealismScale k={1} tone="neutral" />);
     expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');

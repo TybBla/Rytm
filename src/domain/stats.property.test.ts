@@ -41,17 +41,21 @@ function build(i: Input) {
 }
 
 describe('buildWeekStats — własności', () => {
-  it('suma słupków = łączne minuty = minuty sesji liczonych z dniem startu w tygodniu', async () => {
+  it('słupek każdego dnia i suma = minuty sesji liczonych z dniem startu w tym dniu', async () => {
     await fc.assert(
       fc.property(inputArb, (i) => {
         const s = build(i);
-        const sum = s.minutesByDay.reduce((a, b) => a + b, 0);
-        const week = new Set(s.days);
-        const expected = i.sessions
-          .filter((x) => isCountedSession(x) && week.has(toDayKey(x.startedAt, i.timeZone)))
-          .reduce((a, x) => a + x.accumulatedActiveMs / 60_000, 0);
-        expect(Math.abs(sum - s.totalMin)).toBeLessThan(1e-9);
-        expect(Math.abs(s.totalMin - expected)).toBeLessThan(1e-9);
+        // wyrocznia niezależna od implementacji: minuty każdego dnia liczone wprost z sesji
+        const perDay = s.days.map((day) =>
+          i.sessions
+            .filter((x) => isCountedSession(x) && toDayKey(x.startedAt, i.timeZone) === day)
+            .reduce((a, x) => a + x.accumulatedActiveMs / 60_000, 0),
+        );
+        expect(s.minutesByDay).toHaveLength(7);
+        for (const [idx, m] of s.minutesByDay.entries()) {
+          expect(Math.abs(m - (perDay[idx] ?? NaN))).toBeLessThan(1e-9);
+        }
+        expect(Math.abs(s.totalMin - perDay.reduce((a, b) => a + b, 0))).toBeLessThan(1e-9);
       }),
     );
   });

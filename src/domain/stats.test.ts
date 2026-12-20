@@ -321,3 +321,79 @@ describe('faza A badania i puste tygodnie', () => {
     expect(s.summary.key).toBe('empty');
   });
 });
+
+describe('buildWeekStats — zmiana czasu (Europe/Warsaw)', () => {
+  // 2026-03-29: 02:00→03:00 (dzień 23 h); 2026-10-25: 03:00→02:00 (dzień 25 h)
+  const cases: { name: string; monday: DayKey; sunday: DayKey; shortOrLong: string }[] = [
+    {
+      name: 'wiosna (tydzień z dniem 23 h)',
+      monday: d('2026-03-23'),
+      sunday: d('2026-03-29'),
+      shortOrLong: '23 h',
+    },
+    {
+      name: 'jesień (tydzień z dniem 25 h)',
+      monday: d('2026-10-19'),
+      sunday: d('2026-10-25'),
+      shortOrLong: '25 h',
+    },
+  ];
+
+  it.each(cases)(
+    '$name: 7 różnych dni, ostatni to niedziela, następny tydzień zaczyna poniedziałek',
+    ({ monday, sunday }) => {
+      const days = isoWeek(monday);
+      expect(days).toHaveLength(7);
+      expect(new Set(days).size).toBe(7);
+      expect(days[6]).toBe(sunday);
+      expect(weekStart(sunday)).toBe(monday);
+      expect(weekStart(addDays(sunday, 1))).toBe(addDays(monday, 7));
+    },
+  );
+
+  it.each(cases)(
+    '$name: sesje tuż po północy i tuż przed nią trafiają do swoich dni',
+    ({ monday, sunday }) => {
+      const sessions = [
+        session(at(sunday, 0, 30), 10), // niedziela po północy (przed/po przestawieniu)
+        session(at(sunday, 23, 30), 20), // niedziela przed północą
+        session(at(addDays(sunday, 1), 0, 30), 40), // następny poniedziałek: inny tydzień
+        session(at(monday, 0, 5), 5),
+      ];
+      const stats = buildWeekStats({
+        ...base,
+        sessions,
+        week: monday,
+        today: sunday,
+        nowMs: at(sunday, 23, 59),
+      });
+      expect(stats.days).toEqual(isoWeek(monday));
+      expect(stats.minutesByDay).toEqual([5, 0, 0, 0, 0, 0, 30]);
+      expect(stats.totalMin).toBe(35);
+      const next = buildWeekStats({
+        ...base,
+        sessions,
+        week: addDays(monday, 7),
+        today: addDays(sunday, 1),
+        nowMs: at(addDays(sunday, 1), 12),
+      });
+      expect(next.minutesByDay[0]).toBe(40);
+      expect(next.totalMin).toBe(40);
+    },
+  );
+
+  it('jesień: dwie sesje w powtórzonej godzinie 02:xx tego samego dnia', () => {
+    const day = d('2026-10-25');
+    const first = Date.UTC(2026, 9, 25, 0, 30); // 02:30 CEST
+    const second = Date.UTC(2026, 9, 25, 1, 30); // 02:30 CET
+    const stats = buildWeekStats({
+      ...base,
+      sessions: [session(first, 15), session(second, 25)],
+      week: d('2026-10-19'),
+      today: day,
+      nowMs: Date.UTC(2026, 9, 25, 12),
+    });
+    expect(stats.minutesByDay[6]).toBe(40);
+    expect(stats.activeDays).toBe(1);
+  });
+});

@@ -95,10 +95,18 @@ export function recentRatios(history: readonly CompletedEstimate[]): number[] {
   return valid.slice(0, WINDOW).map((v) => v.r);
 }
 
-function coefficientOf(history: readonly CompletedEstimate[]): { k: number; n: number } | null {
+/** k (median of the recent valid ratios; null below MIN_SAMPLES) and the sample count n. */
+export function sampleCoefficient(history: readonly CompletedEstimate[]): {
+  k: number | null;
+  n: number;
+} {
   const ratios = recentRatios(history);
-  const k = ratios.length < MIN_SAMPLES ? null : medianOf(ratios);
-  return k === null ? null : { k, n: ratios.length };
+  return { k: ratios.length < MIN_SAMPLES ? null : medianOf(ratios), n: ratios.length };
+}
+
+function coefficientOf(history: readonly CompletedEstimate[]): { k: number; n: number } | null {
+  const { k, n } = sampleCoefficient(history);
+  return k === null ? null : { k, n };
 }
 
 /**

@@ -12,7 +12,7 @@ beforeAll(async () => {
   await initI18n('pl');
 });
 afterEach(() => {
-  document.documentElement.dataset['calm'] = '';
+  delete document.documentElement.dataset['calm'];
   vi.unstubAllGlobals();
 });
 

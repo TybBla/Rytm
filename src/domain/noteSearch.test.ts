@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { itTiming } from '../test/timing';
 import type { Note, NoteStatus } from '../data/schemas';
 import { docPlainText, normalizeDoc, WIKI_LINK, type NoteNode } from './noteDoc';
 import {
@@ -267,7 +268,7 @@ describe('wydajność (NFR1)', () => {
 
   const queries = ['plan', 'łąka fakt', 'notatka 4', 'zrodlo', 'xyz'];
 
-  it('500 notatek × ~2 kB: lista + 5 wyszukiwań, mediana < 50 ms', () => {
+  itTiming('500 notatek × ~2 kB: lista + 5 wyszukiwań, mediana < 50 ms', () => {
     const notes = fixtures(42);
     const run = (): number => {
       const start = performance.now();
@@ -283,7 +284,7 @@ describe('wydajność (NFR1)', () => {
     expect(runs[4]).toBeLessThan(50);
   });
 
-  it('pierwsze zbudowanie (inne dokumenty za każdym razem) mieści się w 100 ms', () => {
+  itTiming('pierwsze zbudowanie (inne dokumenty za każdym razem) mieści się w 100 ms', () => {
     const sets = Array.from({ length: 8 }, (_, i) => fixtures(100 + i));
     const runs = sets.map((notes) => {
       const start = performance.now();

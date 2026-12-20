@@ -123,4 +123,15 @@ describe('formatWeekRange', () => {
     expect(formatWeekRange(day('2026-12-07'), day('2026-12-13'), 'pl')).toBe('7–13 gru');
     expect(formatWeekRange(day('2026-12-28'), day('2027-01-03'), 'en')).toBe('Dec 28 – Jan 3');
   });
+
+  it('en w jednym miesiącu: miesiąc przed dniem', () => {
+    expect(formatWeekRange(day('2026-12-07'), day('2026-12-13'), 'en')).toBe('Dec 7–13');
+  });
+
+  it('tygodnie ze zmianą czasu (29.03 i 25.10.2026)', () => {
+    expect(formatWeekRange(day('2026-03-23'), day('2026-03-29'), 'pl')).toBe('23–29 mar');
+    expect(formatWeekRange(day('2026-03-30'), day('2026-04-05'), 'pl')).toBe('30 mar – 5 kwi');
+    expect(formatWeekRange(day('2026-10-19'), day('2026-10-25'), 'en')).toBe('Oct 19–25');
+    expect(formatWeekRange(day('2026-10-26'), day('2026-11-01'), 'pl')).toBe('26 paź – 1 lis');
+  });
 });

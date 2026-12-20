@@ -11,7 +11,7 @@ import {
   isAccurateRatio,
   medianOf,
   ratioOf,
-  recentRatios,
+  sampleCoefficient,
   type CompletedEstimate,
 } from './realism';
 import { MIN_COUNTED_MS } from './session';
@@ -136,11 +136,6 @@ export type CoefficientRow =
   | { scope: 'category'; categoryId: string; k: number | null; n: number }
   | { scope: 'global'; k: number | null; n: number };
 
-function coefficient(history: readonly CompletedEstimate[]): { k: number | null; n: number } {
-  const ratios = recentRatios(history);
-  return { k: ratios.length < MIN_SAMPLES ? null : medianOf(ratios), n: ratios.length };
-}
-
 /**
  * k per kategoria tylko z jej zadań (ostatnie WINDOW ważnych, ≥ MIN_SAMPLES), bez spadku do
  * globalnego. Kategorie bez ważnego zadania są pomijane; wiersz globalny zawsze ostatni.
@@ -151,10 +146,10 @@ export function coefficientRows(
 ): CoefficientRow[] {
   const rows: CoefficientRow[] = [];
   for (const categoryId of categoryIds) {
-    const c = coefficient(history.filter((t) => t.categoryId === categoryId));
+    const c = sampleCoefficient(history.filter((t) => t.categoryId === categoryId));
     if (c.n > 0) rows.push({ scope: 'category', categoryId, ...c });
   }
-  rows.push({ scope: 'global', ...coefficient(history) });
+  rows.push({ scope: 'global', ...sampleCoefficient(history) });
   return rows;
 }
 

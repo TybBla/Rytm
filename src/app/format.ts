@@ -96,10 +96,13 @@ export function formatRatioVerdict(k: number, lang: Lang): string {
   return `×${fmt.format(hundredths / 100)}`;
 }
 
-/** Zakres tygodnia: „8–14 gru”, a przy przejściu miesiąca „28 gru – 3 sty”. */
+/** Zakres tygodnia: „8–14 gru” / „Dec 8–14”, a przy przejściu miesiąca „28 gru – 3 sty”. */
 export function formatWeekRange(first: DayKey, last: DayKey, lang: Lang): string {
   if (first.slice(0, 7) === last.slice(0, 7)) {
-    return `${String(Number(first.slice(8, 10)))}–${formatDayMonth(last, lang)}`;
+    // pl: „7–13 gru” (dzień, miesiąc na końcu); en: „Dec 7–13” (miesiąc przed dniem)
+    return lang === 'en'
+      ? `${formatDayMonth(first, lang)}–${String(Number(last.slice(8, 10)))}`
+      : `${String(Number(first.slice(8, 10)))}–${formatDayMonth(last, lang)}`;
   }
   return `${formatDayMonth(first, lang)} – ${formatDayMonth(last, lang)}`;
 }

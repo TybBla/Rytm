@@ -47,6 +47,23 @@ describe('WeekBarChart', () => {
     expect(fills).toHaveLength(3);
   });
 
+  it('tydzień z jednym dniem danych: jeden słupek, wyróżniony, jedna etykieta', () => {
+    const { container } = render(
+      <WeekBarChart
+        days={DAYS}
+        minutesByDay={[0, 0, 0, 35, 0, 0, 0]}
+        highlightIndex={3}
+        width={360}
+        lang="pl"
+      />,
+    );
+    const fills = [...container.querySelectorAll('.recharts-bar-rectangle path')].map((p) =>
+      p.getAttribute('fill'),
+    );
+    expect(fills).toEqual(['var(--color-field)']);
+    expect(screen.getAllByText('35 min')).toHaveLength(1);
+  });
+
   it('tydzień bez minut: bez słupków i bez błędu', () => {
     const { container } = render(
       <WeekBarChart
