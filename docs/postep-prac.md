@@ -98,6 +98,7 @@ Krok Playwright na GitHubie: 63 błędy, prawie wszystkie w Firefoksie (lokalnie
 - **Niestabilne testy:** prośba o powiadomienia zależała od stanu zgody przeglądarki headless (teraz atrapa `Notification` w teście); w skanach axe toast „gotowa offline” z SW pojawiał się w trakcie animacji (bloki axe bez SW; offline sprawdza `shell.spec`).
 - CI zapisuje `test-results/` jako artefakt `e2e-results` przy błędzie.
 Lokalnie: Firefox 50/50 (12 pominiętych), Chromium całość zielona.
+Dodatkowo przejęcie sesji w dwóch kartach pcha sztuczny zegar (niestabilne w Firefoksie na runnerze). **CI na `main` zielone w całości** (run 50653342771): Playwright w 4 przeglądarkach, zrzuty wizualne, NFR1, Lighthouse CI. Etap 1f zamknięty; następny: plan etapu 2.
 
 ## 5. Co zostało
 
