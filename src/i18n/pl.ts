@@ -564,6 +564,24 @@ export const pl = {
       empty:
         'Wykres pojawi się, gdy w którymś tygodniu będą co najmniej 3 ukończone zadania z szacunkiem.',
     },
+    chart: {
+      showTable: 'Pokaż tabelę',
+      hideTable: 'Ukryj tabelę',
+      plan: 'plan',
+      dayColumn: 'Dzień',
+      focusColumn: 'Czas skupienia',
+      focusCaption: 'Czas skupienia w kolejnych dniach tygodnia',
+      weekColumn: 'Tydzień',
+      ratioColumn: 'Mediana faktyczny/plan',
+      accuracyCaption: 'Trafność szacunków w kolejnych tygodniach',
+      noPoint: '—',
+      tasks: {
+        one: '{{n}} zadanie',
+        few: '{{n}} zadania',
+        many: '{{n}} zadań',
+        other: '{{n}} zadania',
+      },
+    },
     realism: {
       title: 'Współczynnik realizmu',
       note: 'Mediana z ostatnich 10 ukończonych zadań z szacunkiem. To podpowiedź, nie ocena.',

@@ -60,7 +60,7 @@ Etap 1e jest skończony i scalony do `main`.
 
 Etap 1f trwa na gałęzi `etap-1f`. Plan: `docs/superpowers/plans/2026-12-20-etap-1f-statystyki.md` (12 zadań, 31 rulingów).
 - **T1 Domena statystyk** (Opus) — gotowe, `7ad988b`. Statystyki tygodnia, trafność szacunków, współczynnik per kategoria, trend, postęp rośliny; pokrycie domeny 99,6%.
-- **T2 Podział kodu** (Opus) — gotowe po 1 rundzie poprawek, `a73b538..65bde44`. Statystyki i Fokus ładują się leniwie (sesja Fokus nadal działa od startu), Fokus pobierany w tle w wolnej chwili. Granica Recharts w ESLint. Skrypt `npm run check:bundle` w CI pilnuje budżetów: główny ≤ 895 kB (dziś 881,9 kB), Statystyki ≤ 450 kB, edytor ≤ 520 kB, precache ≤ 2,7 MB. Przy błędzie ładowania ekranu jest link „Wróć do Dziś”.
+- **T2 Podział kodu** (Opus) — gotowe po 1 rundzie poprawek, `a73b538..65bde44`. Statystyki i Fokus ładują się leniwie (sesja Fokus nadal działa od startu), Fokus pobierany w tle w wolnej chwili. Granica Recharts w ESLint. Skrypt `npm run check:bundle` w CI pilnuje budżetów: główny ≤ 895 kB (dziś 881,9 kB), Statystyki ≤ 450 kB, edytor ≤ 520 kB, precache ≤ 2,75 MB (po T4). Przy błędzie ładowania ekranu jest link „Wróć do Dziś”.
 - **T3 Ekran Statystyk** (Sonnet) — w toku (przerwany limitem, wznawiam).
 
 ## 5. Co zostało

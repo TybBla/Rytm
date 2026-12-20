@@ -16,7 +16,7 @@ export const LIMITS = {
   main: 895_000,
   stats: 450_000,
   editor: 520_000,
-  precache: 2_700_000,
+  precache: 2_750_000, // 2,7 MB + 50 kB: Recharts (Statystyki 444 kB) przekroczył 2,7 MB o 9 kB, Task 4
 } as const;
 
 /** Znaczniki, których nie może mieć główny chunk (TipTap i Recharts tylko leniwie). */

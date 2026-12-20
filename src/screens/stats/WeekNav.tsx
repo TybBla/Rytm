@@ -40,7 +40,7 @@ export function WeekNav({ week, earliestWeek, currentWeek, onChange }: WeekNavPr
       >
         {t('stats.prevWeek')}
       </button>
-      <span className="text-muted text-center text-[13px] tabular-nums">
+      <span className="text-muted min-w-0 text-center text-[13px] tabular-nums">
         {t('stats.weekLabel', { range: rangeOf(week, lang) })}
       </span>
       <button

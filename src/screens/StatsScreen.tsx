@@ -10,12 +10,14 @@ import type { DayKey } from '@/domain/day';
 import { plantStage } from '@/domain/plant';
 import { weekStart } from '@/domain/stats';
 import { EmptyState } from './EmptyState';
+import { AccuracyPanel } from './stats/AccuracyPanel';
 import { FocusTotal } from './stats/FocusTotal';
 import { langOf } from './stats/lang';
 import { SessionLengthHint } from './stats/SessionLengthHint';
 import { SessionOutcomes } from './stats/SessionOutcomes';
 import { StatsSection } from './stats/StatsSection';
 import { useStatsData, type StatsData } from './stats/useStatsData';
+import { WeekMinutes } from './stats/WeekMinutes';
 import { WeekNav } from './stats/WeekNav';
 import { WeeklySummaryText } from './stats/WeeklySummaryText';
 
@@ -94,16 +96,13 @@ function StatsBody({
         days={stats.days}
         isCurrentWeek={week === currentWeek}
       />
-      {/* Task 4: WeekBarChart */}
+      <WeekMinutes stats={stats} />
       <SessionOutcomes completed={stats.outcomes.completed} abandoned={stats.outcomes.abandoned} />
       <WeeklySummaryText summary={stats.summary} />
       {data.coefficients !== null && (
         <>
           <StatsSection id="accuracy" title={t('stats.accuracy.title')}>
-            {stats.accuracy?.some((a) => a.medianRatio !== null) === true ? null : (
-              <p className="text-muted mt-2">{t('stats.accuracy.empty')}</p>
-            )}
-            {/* Task 4: AccuracyChart */}
+            {stats.accuracy !== null && <AccuracyPanel points={stats.accuracy} />}
           </StatsSection>
           <StatsSection id="realism" title={t('stats.realism.title')}>
             {/* Task 5: lista współczynników */}

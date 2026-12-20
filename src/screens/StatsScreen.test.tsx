@@ -104,6 +104,9 @@ function renderAt(url: string) {
 
 const MON = Date.UTC(2026, 11, 14, 9, 0); // poniedziałek 10:00 w Warszawie
 
+/** Tabela dla czytników powtarza wartości wykresu; tu liczy się widoczny tekst. */
+const NO_TABLE = { ignore: 'script, style, table *' };
+
 describe('StatsScreen', () => {
   it('pusta baza → EmptyState z jednym przyciskiem „Zacznij sesję”', async () => {
     renderAt('/statystyki');
@@ -119,7 +122,7 @@ describe('StatsScreen', () => {
     await addSession(MON + DAY, 2);
     await addSession(MON + 2 * DAY - 3_600_000, 20, 'abandoned');
     renderAt('/statystyki');
-    expect(await screen.findByText('47 min')).toBeVisible();
+    expect(await screen.findByText('47 min', NO_TABLE)).toBeVisible();
     expect(screen.getByText('Ukończone sesje: 2')).toBeVisible();
     expect(screen.getByText('Zakończone wcześniej: 1')).toBeVisible();
     expect(screen.queryByText(/(^|\s)0 min/)).toBeNull();
@@ -208,7 +211,7 @@ describe('StatsScreen', () => {
       await seedImprovingEstimates();
       await enrol(1);
       renderAt('/statystyki');
-      expect(await screen.findByText('25 min')).toBeVisible();
+      expect(await screen.findByText('25 min', NO_TABLE)).toBeVisible();
       expect(screen.queryByText(pl.stats.summary.estimatesImproving)).toBeNull();
       expect(screen.getByText(/Krótsza sesja, np\. 20 min/)).toBeVisible();
       expect(screen.queryByRole('heading', { name: pl.stats.accuracy.title })).toBeNull();
@@ -245,12 +248,12 @@ describe('StatsScreen', () => {
     await addSession(monday0100, 30);
     await addSession(monday0100 + DAY, 10);
     const view = renderAt('/statystyki');
-    expect(await screen.findByText('40 min')).toBeVisible();
+    expect(await screen.findByText('40 min', NO_TABLE)).toBeVisible();
     view.unmount();
     await db.settings.update(SETTINGS_ID, { timeZone: 'America/New_York' });
     renderAt('/statystyki');
-    expect(await screen.findByText('10 min')).toBeVisible();
-    expect(screen.queryByText('40 min')).toBeNull();
+    expect(await screen.findByText('10 min', NO_TABLE)).toBeVisible();
+    expect(screen.queryByText('40 min', NO_TABLE)).toBeNull();
   });
 
   it('zadania bez kategorii, z istniejącej i z usuniętej kategorii w jednym tygodniu', async () => {
