@@ -208,8 +208,21 @@ test.describe('edytor (desktop)', () => {
     await editor(page).click();
     await page.keyboard.press('Control+z');
     await expect(editor(page)).toHaveText('abc');
-    await page.waitForTimeout(1200);
-    expect(docText((await dbNotes(page))[0]?.doc)).toBe('abc');
+    // Ctrl+Z w świeżym edytorze nie zmienia dokumentu, więc nie może wystartować zapis pustej treści
+    await expect(page.getByRole('status').filter({ hasText: 'Zapisywanie' })).toHaveCount(0);
+    await expect.poll(async () => docText((await dbNotes(page))[0]?.doc)).toBe('abc');
+  });
+
+  test('ukrycie karty tuż po pisaniu i przeładowanie: tekst jest', async ({ page }) => {
+    await createNote(page, 'Notatka A');
+    await page.keyboard.type('Ukryta karta');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.reload();
+    await expect(editor(page)).toContainText('Ukryta karta');
   });
 
   test('IME: kompozycja dłuższa niż debounce nie jest przerywana', async ({
@@ -220,6 +233,7 @@ test.describe('edytor (desktop)', () => {
     await createNote(page, 'Notatka A');
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.imeSetComposition', { text: 'zażó', selectionStart: 4, selectionEnd: 4 });
+    // kompozycja musi trwać dłużej niż debounce (800 ms) — to jest sens testu
     await page.waitForTimeout(1500);
     await cdp.send('Input.insertText', { text: 'zażó' });
     await expect(editor(page)).toHaveText('zażó');
@@ -230,9 +244,7 @@ test.describe('edytor (desktop)', () => {
     await expect(editor(page)).toHaveText('zażół');
   });
 
-  test('linki: nowa notatka z [[, zmiana tytułu, usunięcie, cofnięcie i odtworzenie', async ({
-    page,
-  }) => {
+  test('linki: nowa notatka z [[, zmiana tytułu i usunięcie (link martwy)', async ({ page }) => {
     await createNote(page, 'Notatka A');
     await page.keyboard.type('Zob. [[');
     await page.keyboard.type('Notatka B');
@@ -267,7 +279,7 @@ test.describe('edytor (desktop)', () => {
     await expect(page.getByText('Usunięto notatkę')).toBeVisible();
 
     // w A link przekreślony z title „Notatka usunięta”; „Cofnij” przywraca
-    await page.goto(`/notatki/${idA}`).catch(() => undefined);
+    await page.goto(`/notatki/${idA}`);
     await expect(editor(page).locator('.note-link-dead')).toHaveAttribute(
       'title',
       'Notatka usunięta',
@@ -462,10 +474,9 @@ test.describe('edytor (desktop)', () => {
     await expect
       .poll(() => page.evaluate((): unknown => Reflect.get(window, '__printCalls')))
       .toBe(1);
-    await page.waitForTimeout(500);
-    expect(await page.evaluate((): unknown => Reflect.get(window, '__printCalls'))).toBe(1);
     const bar = page.getByRole('button', { name: 'Drukuj', exact: true });
     await expect(bar).toBeVisible();
+    expect(await page.evaluate((): unknown => Reflect.get(window, '__printCalls'))).toBe(1);
     await page.emulateMedia({ media: 'print' });
     await expect(bar).toBeHidden();
     await expect(page.getByRole('link', { name: 'Wróć' })).toBeHidden();
@@ -503,26 +514,93 @@ test.describe('NFR1: 500 notatek po 10 linków', () => {
     test.setTimeout(120_000);
     await importBackup(page, buildNotesBackup(500, 10));
 
-    const t0 = Date.now();
+    // Czasy mierzone w stronie (`performance.now()` + MutationObserver), bez kwantyzacji przez
+    // polling `expect`. Lista: od początku nawigacji do 500 wierszy w DOM. Wyszukiwanie: od
+    // zdarzenia `input` ostatniego znaku (z debounce 150 ms) do 11 wierszy. Otwarcie: od kliknięcia
+    // wiersza do 10 linków w treści (z ładowaniem chunka edytora).
     await page.goto('/notatki');
+    const listMs = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const rowsNow = (): number => document.querySelectorAll('main ul > li').length;
+          const check = (): boolean => {
+            if (rowsNow() !== 500) return false;
+            resolve(performance.now());
+            return true;
+          };
+          if (check()) return;
+          const obs = new MutationObserver(() => {
+            if (check()) obs.disconnect();
+          });
+          obs.observe(document.body, { childList: true, subtree: true });
+        }),
+    );
     const rows = page.locator('main ul > li');
-    await expect(rows).toHaveCount(500);
-    const listMs = Date.now() - t0;
 
     // „Notatka 250” — tytuł + 10 notatek, które do niej linkują (zajawka zawiera bieżący tytuł)
     const search = page.getByLabel('Szukaj w notatkach');
     await search.pressSequentially('Notatka 25', { delay: 5 });
-    const t1 = Date.now();
-    await search.pressSequentially('0');
+    await expect(rows.first()).toBeVisible();
+    await search.evaluate((el) => {
+      const done = new Promise<number>((resolve) => {
+        let t0 = 0;
+        el.addEventListener(
+          'input',
+          () => {
+            t0 = performance.now();
+          },
+          { once: true, capture: true },
+        );
+        const obs = new MutationObserver(() => {
+          if (t0 > 0 && document.querySelectorAll('main ul > li').length === 11) {
+            obs.disconnect();
+            resolve(performance.now() - t0);
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      });
+      Reflect.set(window, '__searchDone', done);
+    });
+    await search.press('0');
+    const searchMs = await page.evaluate(async (): Promise<number> => {
+      const p: unknown = Reflect.get(window, '__searchDone');
+      if (!(p instanceof Promise)) throw new Error('brak pomiaru');
+      const ms: unknown = await p;
+      if (typeof ms !== 'number') throw new Error('zły pomiar');
+      return ms;
+    });
     await expect(rows).toHaveCount(11);
-    const searchMs = Date.now() - t1;
     await expect(rows.first()).toContainText('Notatka 250');
 
-    const t2 = Date.now();
+    await page.evaluate(() => {
+      const done = new Promise<number>((resolve) => {
+        let t0 = 0;
+        document.addEventListener(
+          'click',
+          () => {
+            t0 = performance.now();
+          },
+          { once: true, capture: true },
+        );
+        const obs = new MutationObserver(() => {
+          if (t0 > 0 && document.querySelectorAll('.note-content a.note-link').length === 10) {
+            obs.disconnect();
+            resolve(performance.now() - t0);
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      });
+      Reflect.set(window, '__openDone', done);
+    });
     await rows.first().getByText('Notatka 250').first().click();
+    const openMs = await page.evaluate(async (): Promise<number> => {
+      const p: unknown = Reflect.get(window, '__openDone');
+      if (!(p instanceof Promise)) throw new Error('brak pomiaru');
+      const ms: unknown = await p;
+      if (typeof ms !== 'number') throw new Error('zły pomiar');
+      return ms;
+    });
     await expect(editor(page)).toContainText('Zapisuję tu myśli');
-    await expect(editor(page).locator('a.note-link')).toHaveCount(10);
-    const openMs = Date.now() - t2;
     await expect(page.getByRole('region', { name: 'Linki zwrotne' }).getByRole('link')).toHaveCount(
       10,
     );
@@ -630,7 +708,25 @@ test.describe('axe', () => {
     await page.keyboard.press('Shift+Home');
     await expect(page.getByRole('toolbar', { name: 'Formatowanie zaznaczenia' })).toBeVisible();
     expect(await axeViolations(page), 'pływający pasek').toEqual([]);
+    const bubble = page.getByRole('toolbar', { name: 'Formatowanie zaznaczenia' });
+    await bubble.getByRole('button', { name: 'Kolor tekstu' }).click();
+    await expect(page.getByRole('button', { name: 'Czerwony' })).toBeVisible();
+    expect(await axeViolations(page), 'wybór koloru').toEqual([]);
+    await page.keyboard.press('Escape');
+    await editor(page).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Shift+Home');
+    await expect(bubble).toBeVisible();
+    await bubble.getByRole('button', { name: 'Link do strony' }).click();
+    await expect(page.getByRole('group', { name: 'Link do strony' })).toBeVisible();
+    expect(await axeViolations(page), 'LinkDialog').toEqual([]);
+    await page.getByRole('button', { name: 'Anuluj' }).click();
     await page.keyboard.press('ArrowRight');
+
+    await page.getByRole('button', { name: 'Więcej' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Usuń notatkę' })).toBeVisible();
+    expect(await axeViolations(page), 'menu Więcej').toEqual([]);
+    await page.keyboard.press('Escape');
 
     await openMore(page, 'Usuń notatkę');
     await expect(page.getByRole('alertdialog')).toBeVisible();
@@ -650,6 +746,8 @@ test.describe('axe', () => {
     await reader.goto(`/notatki/${id}/druk`);
     await expect(reader.getByRole('button', { name: 'Drukuj', exact: true })).toBeVisible();
     expect(await axeViolations(reader), 'druk').toEqual([]);
+    await reader.emulateMedia({ media: 'print' });
+    expect(await axeViolations(reader), 'druk (@media print)').toEqual([]);
   });
 });
 
@@ -702,28 +800,53 @@ test.describe('przesunięcie między zakładkami (390 px, dotyk przez CDP)', () 
     await page.setViewportSize({ width: 390, height: 844 });
   });
 
-  test('w lewo → następna zakładka, w prawo → poprzednia', async ({ page }) => {
+  const mainStyle = (page: Page): Promise<string | null> =>
+    page.locator('main').evaluate((m) => m.getAttribute('style'));
+
+  /**
+   * Hak gestu podpina się po montażu (efekt), a nie ma widocznego sygnału gotowości — dlatego
+   * gest powtarzamy (`toPass`), aż nawigacja nastąpi. Dotyczy tylko gestów, które MAJĄ działać.
+   */
+  async function swipeUntil(
+    page: Page,
+    from: { x: number; y: number },
+    dx: number,
+    url: RegExp,
+  ): Promise<void> {
+    await expect(async () => {
+      await drag(page, from, dx);
+      await expect(page).toHaveURL(url, { timeout: 1500 });
+    }).toPass({ timeout: 15_000 });
+    await expect.poll(() => mainStyle(page)).toBeFalsy();
+  }
+
+  /**
+   * Kontrola: gest w lewo i w prawo na trasie zakładki nawiguje — dowodzi, że zdarzenia dotyku
+   * docierają do strony i hak jest podpięty, więc brak nawigacji w teście negatywnym jest
+   * skutkiem blokady, nie martwego gestu. Kończy na `/` bez przeładowania.
+   */
+  async function controlSwipe(page: Page): Promise<void> {
     await page.goto('/');
     await expect(page.getByRole('navigation')).toBeVisible();
-    await page.waitForTimeout(400);
-    await drag(page, { x: 300, y: 400 }, -160);
-    await expect(page).toHaveURL(/\/fokus$/);
-    await page.waitForTimeout(400);
-    await drag(page, { x: 100, y: 400 }, 160);
-    await expect(page).toHaveURL(/\/$/);
+    await swipeUntil(page, { x: 300, y: 400 }, -160, /\/fokus$/);
+    await swipeUntil(page, { x: 100, y: 400 }, 160, /\/$/);
+  }
+
+  test('w lewo → następna zakładka, w prawo → poprzednia', async ({ page }) => {
+    await controlSwipe(page);
   });
 
   test('krótkie, wolne przesunięcie wraca na tę samą zakładkę', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('navigation')).toBeVisible();
-    await page.waitForTimeout(400);
+    await controlSwipe(page);
     await drag(page, { x: 300, y: 400 }, -40, { stepMs: 40 });
-    await page.waitForTimeout(500);
+    await expect.poll(() => mainStyle(page)).toBeFalsy();
+    // negatyw: dociągnięcie trwa ≤ 180 ms — krótkie okno, by ewentualna nawigacja zdążyła wejść
+    await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/$/);
-    expect(await page.locator('main').evaluate((m) => m.getAttribute('style'))).toBeFalsy();
   });
 
   test('w edytorze i na /notatki/:id gest nic nie zmienia', async ({ page }) => {
+    await controlSwipe(page);
     await createNote(page, 'Notatka A');
     await page.keyboard.type('Tekst');
     await expect(saved(page)).toBeVisible();
@@ -731,21 +854,23 @@ test.describe('przesunięcie między zakładkami (390 px, dotyk przez CDP)', () 
     const box = await editor(page).boundingBox();
     if (!box) throw new Error('brak edytora');
     await drag(page, { x: box.x + box.width - 20, y: box.y + 10 }, -160);
-    await page.waitForTimeout(400);
-    expect(page.url()).toBe(url);
     // poza treścią (nagłówek) — to też podtrasa, więc nie jest zakładką
     await drag(page, { x: 300, y: 12 }, -160);
-    await page.waitForTimeout(400);
+    // negatyw: czas na ewentualną nawigację (dociągnięcie ≤ 180 ms)
+    await page.waitForTimeout(300);
     expect(page.url()).toBe(url);
     await expect(editor(page)).toContainText('Tekst');
   });
 
   test('w trakcie sesji Fokus gest jest wyłączony', async ({ page }) => {
-    await page.goto('/fokus');
+    await controlSwipe(page);
+    await page.getByRole('link', { name: 'Fokus' }).click();
+    await expect(page).toHaveURL(/\/fokus$/);
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(page.getByRole('timer')).toBeVisible();
     await drag(page, { x: 300, y: 400 }, -160);
-    await page.waitForTimeout(400);
+    // negatyw: czas na ewentualną nawigację (dociągnięcie ≤ 180 ms)
+    await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/fokus$/);
     await expect(page.getByRole('timer')).toBeVisible();
   });

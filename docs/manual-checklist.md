@@ -23,6 +23,7 @@
 - [ ] Menu „⋯” › „Pobierz Markdown/HTML”: plik zapisuje się (Pliki / okno udostępniania), nazwa i treść są poprawne.
 
 ### Android (Chrome, Gboard)
+- [ ] Pasek formatowania przykleja się nad klawiaturą Gboard (`visualViewport`), nie zasłania kursora; po schowaniu klawiatury wraca na dół, a przyciski są ≥ 44 px.
 - [ ] Pisanie z autokorektą i podpowiedziami: autozapis w trakcie słowa nie przerywa słowa i nie przeskakuje kursor; Cofnij po zapisie cofa ostatnią zmianę.
 - [ ] Wklejka z Dokumentów Google i ze strony WWW: zostaje tekst z podstawowym formatowaniem, bez obrazków, kolorów i niebezpiecznych linków.
 - [ ] Dwie karty tej samej notatki: druga pokazuje odczyt na żywo i „Edytuj tutaj”; po przejęciu nic nie ginie.

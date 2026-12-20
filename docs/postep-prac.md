@@ -36,15 +36,23 @@ Każdy etap przechodzi przez te kroki:
 | T3 Repozytorium notatek | zapis z kontrolą wersji (CAS), kopia konfliktowa zamiast cichego nadpisania, przywracanie po usunięciu, notatka z sesji | testy + testy NFR, przegląd z poprawkami |
 | T4 Autozapis | zapis 800 ms po pisaniu (maks. 5 s), szkic awaryjny w localStorage przy chowaniu i zamykaniu karty, blokada notatki między kartami, zapis przed aktualizacją bazy, obsługa klawiatur z kompozycją (IME) | 2 rundy poprawek: usunięta ścieżka, w której starszy nieudany zapis nadpisywał nowszy szkic; szkic przy wyjściu z notatki |
 | T5 Trasy i lista | `/notatki/:id`, `/notatki/:id/druk`, lista z wyszukiwaniem i filtrem statusu; edytor i druk ładowane leniwie; błąd ładowania offline nie zabija sesji Fokus | przegląd z poprawką |
-| T12 Animacje zakładek | przejście 220 ms po kliknięciu zakładki, przesuwanie palcem do sąsiedniej (próg 30% szerokości albo szybki ruch), wyłączone w dialogach, polach tekstowych, podczas sesji Fokus i na szerokim ekranie; bez animacji przy „ograniczonym ruchu” | przegląd (zatwierdzony) + runda drobnych poprawek |
 | T6 TipTap | zależności, schemat zgodny z białą listą z T1, znaczniki, callout, link `[[…]]`, filtr wklejania, reguła ESLint trzymająca edytor poza głównym chunkiem, paleta kolorów | testy, przegląd z poprawkami |
 | T7 Ekran edytora | wczytanie, autozapis, odczyt w drugiej karcie z „Edytuj tutaj”, backlinki, usuwanie z cofnięciem, stan błędu | testy, przegląd z poprawkami |
 | T8 Paski i menu | pływający pasek, pasek nad klawiaturą, menu `/`, wyszukiwarka `[[`, martwe linki | testy, przegląd z poprawkami |
 | T9 Eksport i druk | Markdown, HTML (DOMPurify), widok druku `/notatki/:id/druk` | testy, przegląd z poprawkami |
 | T10 Wejścia | „Nowa notatka z tej sesji” i „…z tego zadania” | testy, przegląd |
 | T11 E2E i dokumentacja | `e2e/notes.spec.ts` (autozapis, zamknięcie w oknie debounce, cofanie, IME, linki, wklejka, dwie karty, aktualizacja bazy, eksport, druk, NFR1, telefon, axe, 360 px, przesuwanie palcem), poprawione dwa niestabilne testy Fokusu, dokumentacja | Vitest, typecheck, lint, build, e2e (Chromium + Pixel 7) |
+| T12 Animacje zakładek | przejście 220 ms po kliknięciu zakładki, przesuwanie palcem do sąsiedniej (próg 30% szerokości albo szybki ruch), wyłączone w dialogach, polach tekstowych, podczas sesji Fokus i na szerokim ekranie; bez animacji przy „ograniczonym ruchu” | przegląd (zatwierdzony) + runda drobnych poprawek |
 
-Stan testów i rozmiar kodu startowego: patrz `.superpowers/sdd/2026-12-19-etap-1e-notatki/task-11-report.md` (Vitest, e2e Chromium i Pixel 7, NFR1, główny chunk 911,21 kB przy limicie 916 kB). Notatki, Ustawienia, edytor i druk ładują się dopiero po wejściu w zakładkę. Firefox i WebKit nie były uruchamiane lokalnie.
+Stan: Vitest 1209/1209, e2e (Chromium + Pixel 7) 72 przeszło, typecheck i lint czyste. Główny chunk 911,21 kB przy limicie 916 kB; Notatki, Ustawienia, edytor i druk ładują się dopiero po wejściu w zakładkę. Firefox i WebKit nie były uruchamiane lokalnie.
+
+Pomiar NFR1 (500 notatek po 10 linków, Chromium, czas w stronie):
+
+| Operacja | Wynik | Budżet |
+|---|---|---|
+| lista: 500 wierszy od nawigacji | ≈ 0,63–0,66 s | 1,5 s |
+| wyszukiwanie od ostatniego znaku | ≈ 0,21 s (z debounce 150 ms) | 0,3 s |
+| otwarcie notatki z 10 linkami | ≈ 0,09–0,11 s | 1,5 s |
 
 ## 4. Gdzie jestem teraz
 
