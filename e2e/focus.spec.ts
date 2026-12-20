@@ -219,7 +219,11 @@ test('dwie karty: obserwator, przejęcie i jedno zakończenie', async ({ page, c
   await pump(second, second.getByText('Sesja trwa w innej karcie'));
   await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
   await second.getByRole('button', { name: 'Przejmij tutaj' }).click();
+  // przejęcie idzie przez blokadę i BroadcastChannel; pod sztucznym zegarem timery trzeba pchnąć
+  // (wolny runner CI, Firefox)
+  await pump(second, second.getByRole('button', { name: 'Pauza' }));
   await expect(second.getByRole('button', { name: 'Pauza' })).toBeVisible();
+  await pump(page, page.getByText('Sesja trwa w innej karcie'));
   await expect(page.getByText('Sesja trwa w innej karcie')).toBeVisible();
 
   await context.clock.runFor('10:00');
