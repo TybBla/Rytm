@@ -9,7 +9,7 @@ import { useKeyedLiveQuery } from '@/app/useKeyedLiveQuery';
 import { useNow } from '@/app/useNow';
 import type { FocusSession, Settings } from '@/data/schemas';
 import { canExtend } from '@/domain/focus';
-import { plantStage } from '@/domain/plant';
+import { isNeglected, plantStage } from '@/domain/plant';
 import { activeMs, remainingMs } from '@/domain/session';
 import { addMinutesToTime, wallMinutes } from '@/domain/today';
 import { categoryName } from '@/screens/today/categoryName';
@@ -75,6 +75,7 @@ function SessionScreen({ session, settings }: { session: FocusSession; settings:
   // Ruling 22: obietnica musi być prawdziwa — przewidywany koniec przy obecnym tempie
   const quietUntil = wallTime(now + remaining, tz);
   const stage = data?.plant === undefined ? 1 : plantStage(data.plant);
+  const neglected = data?.plant !== undefined && isNeglected(data.plant);
   const category = categoryName(data?.category, t);
   const owner = role === 'owner';
   const disabled = pending !== null;
@@ -108,6 +109,7 @@ function SessionScreen({ session, settings }: { session: FocusSession; settings:
           <TimerRing
             progress={session.plannedMs > 0 ? active / session.plannedMs : 0}
             stage={stage}
+            neglected={neglected}
             calm={settings.calmView}
           />
         </div>

@@ -6,9 +6,9 @@ import { useKeyedLiveQuery } from '@/app/useKeyedLiveQuery';
 import { useActiveSession, useDb, useRepos } from '@/app/hooks';
 import { parseSearch, TodaySearchSchema } from '@/app/routes';
 import { suggestionHidden } from '@/domain/estimate';
-import { plantStage, streak } from '@/domain/plant';
+import { isNeglected, plantStage } from '@/domain/plant';
 import { realismCoefficient, type CompletedEstimate } from '@/domain/realism';
-import { activeDays, selectTeraz, streakWindowStartMs } from '@/domain/today';
+import { selectTeraz, streakFor, streakWindowStartMs } from '@/domain/today';
 import type { DayKey } from '@/domain/day';
 import type { Category, Deadline, Settings, Task } from '@/data/schemas';
 import { EmptyState } from '../EmptyState';
@@ -70,8 +70,9 @@ export function TodayView({ settings }: { settings: Settings }) {
   };
 
   const stage = data?.plant === undefined ? 1 : plantStage(data.plant);
+  const neglected = data?.plant !== undefined && isNeglected(data.plant);
   const streakDays =
-    data === undefined ? 0 : streak(activeDays(data.sessions, settings.timeZone), today).length;
+    data === undefined ? 0 : streakFor(data.sessions, settings.timeZone, today).length;
 
   return (
     <div>
@@ -80,6 +81,7 @@ export function TodayView({ settings }: { settings: Settings }) {
         onModeChange={setMode}
         day={today}
         stage={stage}
+        neglected={neglected}
         streakDays={streakDays}
       />
       {data === undefined ? null : widok === 'tydzien' ? (
@@ -93,6 +95,7 @@ export function TodayView({ settings }: { settings: Settings }) {
           history={data.history}
           research={data.research}
           stage={stage}
+          neglected={neglected}
           settings={settings}
           nowMs={nowMs}
           nowMin={nowMin}
@@ -120,6 +123,7 @@ interface NowSectionProps {
   history: Task[];
   research: Parameters<typeof suggestionHidden>[0];
   stage: 1 | 2 | 3 | 4 | 5;
+  neglected: boolean;
   settings: Settings;
   nowMs: number;
   nowMin: number;
@@ -135,6 +139,7 @@ function NowSection({
   history,
   research,
   stage,
+  neglected,
   settings,
   nowMs,
   nowMin,
@@ -210,6 +215,7 @@ function NowSection({
         task={task}
         category={categoryName(category, t)}
         stage={stage}
+        neglected={neglected}
         suggestionRow={suggestionRow}
         onDone={() => void actions.toggleDone(task)}
         activeSession={activeSession ?? null}

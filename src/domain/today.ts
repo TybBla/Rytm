@@ -6,10 +6,11 @@ import { TZDate } from '@date-fns/tz';
 import { startOfISOWeek } from 'date-fns';
 import type { FocusSession, Task } from '../data/schemas';
 import { addDays, toDayKey, type DayKey } from './day';
+import { streak } from './plant';
 import { MIN_COUNTED_MS } from './session';
 
 const MIN_PER_DAY = 24 * 60;
-const MS_PER_DAY = 86_400_000;
+export const MS_PER_DAY = 86_400_000;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** Minuty od północy zegara ściennego w strefie `timeZone` (0–1439). */
@@ -119,6 +120,15 @@ export function activeDays(sessions: readonly FocusSession[], timeZone: string):
     }
   }
   return days;
+}
+
+/** Seria z sesji (okno `streakWindowStartMs`): `activeDays` → `streak`, jak na Dziś i w Statystykach. */
+export function streakFor(
+  sessions: readonly FocusSession[],
+  timeZone: string,
+  today: DayKey,
+): { length: number; repairUsedThisWeek: boolean } {
+  return streak(activeDays(sessions, timeZone), today);
 }
 
 /** Okno serii wstecz od „dziś” (dni); wspólne dla nagłówka Dziś i Statystyk. */

@@ -12,6 +12,7 @@ export interface TodayHeaderProps {
   onModeChange: (m: TodayMode) => void;
   day: DayKey;
   stage: PlantStage;
+  neglected?: boolean;
   streakDays: number;
 }
 
@@ -21,7 +22,14 @@ const SEGMENT =
   'data-[state=on]:[&>span]:font-semibold';
 
 /** Nagłówek Dziś, wariant 1: pigułka Dziś|Tydzień po lewej, roślina z pierścieniem po prawej. */
-export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: TodayHeaderProps) {
+export function TodayHeader({
+  mode,
+  onModeChange,
+  day,
+  stage,
+  neglected = false,
+  streakDays,
+}: TodayHeaderProps) {
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language === 'en' ? 'en' : 'pl';
   const stageText = t('today.stage', { n: stage });
@@ -54,7 +62,7 @@ export function TodayHeader({ mode, onModeChange, day, stage, streakDays }: Toda
           aria-label={`${t('today.growthLabel', { n: stage })}, ${streakText}`}
           className="ml-auto flex min-w-0 items-center gap-2"
         >
-          <PlantRing stage={stage} size="header" />
+          <PlantRing stage={stage} size="header" neglected={neglected} />
           <div className="text-xs flex flex-col">
             <span className="font-semibold whitespace-nowrap">{stageText}</span>
             <span className="text-muted whitespace-nowrap">{streakText}</span>

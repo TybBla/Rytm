@@ -15,7 +15,7 @@ import {
   sameDocContent,
   type NoteDoc,
 } from '../domain/noteDoc';
-import { onSessionEnded } from '../domain/plant';
+import { MAX_HEALTH, onSessionEnded } from '../domain/plant';
 import { startSession, type SessionState } from '../domain/session';
 import type { RytmDB } from './db';
 import { deepEqual, newId, softDelete, touch, type FieldChanges } from './meta';
@@ -37,6 +37,7 @@ import {
   TaskSchema,
   type FocusSession,
   type Note,
+  type PlantStateRecord,
   type NoteStatus,
   type RecordMeta,
   type Task,
@@ -698,7 +699,24 @@ export function createRepositories(db: RytmDB) {
         });
       },
     },
-    plant: singletonRepo(c.plant, PLANT_ID),
+    plant: {
+      ...singletonRepo(c.plant, PLANT_ID),
+      /**
+       * Tryb ścisły (Ruling 20): jedna transakcja; wyłączenie przywraca `health = MAX_HEALTH`,
+       * włączenie nie zmienia `health`.
+       * @throws NotFoundError gdy brak rekordu rośliny.
+       */
+      setStrictMode(on: boolean, now: number): Promise<PlantStateRecord> {
+        return rw(c.plant, () =>
+          updateIn(
+            c.plant,
+            PLANT_ID,
+            on ? { strictMode: true } : { strictMode: false, health: MAX_HEALTH },
+            now,
+          ),
+        );
+      },
+    },
     settings: singletonRepo(c.settings, SETTINGS_ID),
     research: singletonRepo(c.research, RESEARCH_ID),
   };

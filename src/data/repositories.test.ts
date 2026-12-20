@@ -503,6 +503,19 @@ describe('sessions: start, saveState, end, rozproszenia, recent', () => {
     expect(r.session.id).not.toBe(s1.id);
   });
 
+  it('plant.setStrictMode: wyłączenie przywraca zdrowie, włączenie go nie zmienia', async () => {
+    await repo.plant.update({ strictMode: true, health: 1 }, T0);
+    const off = await repo.plant.setStrictMode(false, T0 + 1);
+    expect(off).toMatchObject({ strictMode: false, health: 3 });
+    const entries = (await outboxSince(T0 + 1)).filter((e) => e.table === 'plant');
+    expect(entries).toHaveLength(1);
+    expect([...(entries[0]?.changedFields ?? [])].sort()).toEqual(['health', 'strictMode']);
+    const on = await repo.plant.setStrictMode(true, T0 + 2);
+    expect(on).toMatchObject({ strictMode: true, health: 3 });
+    await repo.plant.update({ health: 2 }, T0 + 3);
+    expect((await repo.plant.setStrictMode(true, T0 + 4)).health).toBe(2);
+  });
+
   it('end 33 min z zadaniem actualMin 10 → 43, roślina +1, outbox sessions/tasks/plant', async () => {
     const task = await repo.tasks.create(taskInput({ actualMin: 10 }), T0);
     const plantBefore = await repo.plant.get();

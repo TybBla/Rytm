@@ -13,6 +13,7 @@ export interface NowCardProps {
   category: string | undefined;
   /** Etap rośliny rysowanej w rogu karty. */
   stage: PlantStage;
+  neglected?: boolean;
   suggestionRow: { k: number; min: number } | null;
   onDone: () => void;
   /** Sesja w toku (`running|paused`): link prowadzi do niej zamiast do ustawienia nowej. */
@@ -31,6 +32,7 @@ export function NowCard({
   task,
   category,
   stage,
+  neglected = false,
   suggestionRow,
   onDone,
   activeSession,
@@ -51,7 +53,7 @@ export function NowCard({
       className="bg-field text-on-field relative mt-2 rounded-[30px_30px_30px_10px] px-5 py-4"
     >
       <div className="absolute top-11 right-[18px]">
-        <PlantRing stage={stage} size="card" />
+        <PlantRing stage={stage} size="card" neglected={neglected} />
       </div>
       <div className="relative">
         <p className="text-sm flex flex-wrap items-center gap-x-2 font-semibold tabular-nums">

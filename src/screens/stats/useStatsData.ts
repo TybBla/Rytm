@@ -6,7 +6,6 @@ import type { Category, PlantStateRecord, Settings } from '@/data/schemas';
 import { addDays, dayRange, toDayKey, type DayKey } from '@/domain/day';
 import { suggestionHidden } from '@/domain/estimate';
 import { suggestSessionLength } from '@/domain/personalization';
-import { streak } from '@/domain/plant';
 import { toCompletedEstimates } from '@/domain/realism';
 import {
   ACCURACY_WEEKS,
@@ -17,11 +16,10 @@ import {
   type CoefficientRow,
   type WeekStats,
 } from '@/domain/stats';
-import { activeDays, streakWindowStartMs } from '@/domain/today';
+import { MS_PER_DAY, streakFor, streakWindowStartMs } from '@/domain/today';
 
 const HISTORY_LIMIT = 10_000;
 const RECENT_SESSIONS = 10;
-const MS_PER_DAY = 86_400_000;
 
 export interface StatsData {
   stats: WeekStats;
@@ -128,7 +126,7 @@ export function useStatsData(week: DayKey, settings: Settings): StatsData | unde
           ),
       categories: raw.categories,
       plant: raw.plant,
-      streak: streak(activeDays(raw.streakSessions, timeZone), today),
+      streak: streakFor(raw.streakSessions, timeZone, today),
       sessionHint: suggestSessionLength(raw.recent, settings.sessionMin),
       earliestWeek:
         raw.earliestMs === undefined ? null : weekStart(toDayKey(raw.earliestMs, timeZone)),

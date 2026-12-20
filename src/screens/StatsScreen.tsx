@@ -2,18 +2,17 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useSettings } from '@/app/hooks';
-import { pluralKey } from '@/app/format';
 import { parseSearch, ROUTES, StatsSearchSchema, statsWeekFromParam } from '@/app/routes';
 import { useClock } from '@/app/useClock';
 import type { Settings } from '@/data/schemas';
 import type { DayKey } from '@/domain/day';
-import { plantStage } from '@/domain/plant';
 import { weekStart } from '@/domain/stats';
 import { EmptyState } from './EmptyState';
 import { AccuracyPanel } from './stats/AccuracyPanel';
 import { FocusTotal } from './stats/FocusTotal';
 import { CoefficientList } from './stats/CoefficientList';
 import { langOf } from './stats/lang';
+import { PlantPanel } from './stats/PlantPanel';
 import { SessionLengthHint } from './stats/SessionLengthHint';
 import { SessionOutcomes } from './stats/SessionOutcomes';
 import { StatsSection } from './stats/StatsSection';
@@ -89,7 +88,6 @@ function StatsBody({
   const { t, i18n } = useTranslation();
   const lang = langOf(i18n.language);
   const { stats } = data;
-  const stage = data.plant === undefined ? 1 : plantStage(data.plant);
   return (
     <>
       <FocusTotal
@@ -114,13 +112,7 @@ function StatsBody({
       )}
       <SessionLengthHint min={data.sessionHint} />
       <StatsSection id="plant" title={t('stats.plant.title')}>
-        {/* Task 6: PlantPanel */}
-        <p className="text-ink mt-2">{t('today.stage', { n: stage })}</p>
-        {data.streak.length > 0 && (
-          <p className="text-muted">
-            {t(`today.streak.${pluralKey(lang, data.streak.length)}`, { n: data.streak.length })}
-          </p>
-        )}
+        <PlantPanel plant={data.plant} streak={data.streak} />
       </StatsSection>
     </>
   );

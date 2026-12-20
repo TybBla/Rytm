@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserNotifyEnv, type NotifyEnv } from '@/app/focus/notify';
@@ -50,6 +51,7 @@ export function FocusSection({
       if (next !== cur[key]) await repos.settings.update({ [key]: next }, Date.now());
     });
   };
+  const plant = useLiveQuery(() => repos.plant.get(), [repos]);
   const min = (v: number): string => t('settings.focus.unitMin', { count: v });
   const sec = (v: number): string => t('settings.focus.unitSec', { count: v });
   return (
@@ -89,6 +91,14 @@ export function FocusSection({
         checked={settings.soundOn}
         onCheckedChange={(soundOn) => {
           save({ soundOn });
+        }}
+      />
+      <SwitchRow
+        label={t('settings.focus.strict')}
+        hint={t('settings.focus.strictHint')}
+        checked={plant?.strictMode ?? false}
+        onCheckedChange={(on) => {
+          void repos.plant.setStrictMode(on, Date.now());
         }}
       />
       <div className="flex flex-col gap-1 py-1">

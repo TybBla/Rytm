@@ -72,6 +72,9 @@ export const pl = {
       notifyUnsupported: 'Ta przeglądarka nie obsługuje powiadomień. Usłyszysz tylko dźwięk.',
       notifyLimit:
         'Przychodzą, gdy Rytm jest otwarty (także w tle). Na iPhonie — po powrocie do aplikacji.',
+      strict: 'Tryb ścisły',
+      strictHint:
+        'Sesja zakończona wcześniej (od 1 min) osłabia roślinę. Etap nigdy nie spada. Możesz go wyłączyć w każdej chwili.',
     },
     data: {
       title: 'Dane',
@@ -536,6 +539,25 @@ export const pl = {
     study: 'Nauka',
     work: 'Praca',
     reading: 'Czytanie',
+  },
+  plant: {
+    stage: {
+      sprout: 'Kiełek',
+      firstLeaves: 'Pierwsze liście',
+      young: 'Młoda roślina',
+      shrub: 'Krzew',
+      blooming: 'Kwitnie',
+    },
+    progress: {
+      one: 'Jeszcze {{n}} sesja do etapu „{{next}}”',
+      few: 'Jeszcze {{n}} sesje do etapu „{{next}}”',
+      many: 'Jeszcze {{n}} sesji do etapu „{{next}}”',
+      other: 'Jeszcze {{n}} sesji do etapu „{{next}}”',
+    },
+    top: 'Kwitnie — najwyższy etap.',
+    grows: 'Rośnie za ukończone sesje od 10 min. Dzień bez sesji niczego nie psuje.',
+    neglected: 'Roślina czeka na ukończoną sesję. Etap zostaje.',
+    repairUsed: 'W tym tygodniu jeden dzień przerwy został wybaczony.',
   },
   stats: {
     title: 'Statystyki',

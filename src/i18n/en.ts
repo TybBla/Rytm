@@ -73,6 +73,9 @@ export const en: Translation = {
       notifyUnsupported: 'This browser does not support notifications. You will only hear a sound.',
       notifyLimit:
         'They arrive while Rytm is open (also in the background). On iPhone — when you return to the app.',
+      strict: 'Strict mode',
+      strictHint:
+        'A session ended early (after 1 min) weakens the plant. The stage never drops. You can turn it off at any time.',
     },
     data: {
       title: 'Data',
@@ -539,6 +542,26 @@ export const en: Translation = {
     study: 'Study',
     work: 'Work',
     reading: 'Reading',
+  },
+  plant: {
+    stage: {
+      sprout: 'Sprout',
+      firstLeaves: 'First leaves',
+      young: 'Young plant',
+      shrub: 'Shrub',
+      blooming: 'In bloom',
+    },
+    progress: {
+      one: '{{n}} more session to stage “{{next}}”',
+      few: '{{n}} more sessions to stage “{{next}}”',
+      many: '{{n}} more sessions to stage “{{next}}”',
+      other: '{{n}} more sessions to stage “{{next}}”',
+    },
+    top: 'In bloom — the highest stage.',
+    grows:
+      'Grows with finished sessions of 10 min or more. A day without a session spoils nothing.',
+    neglected: 'The plant is waiting for a finished session. The stage stays.',
+    repairUsed: 'One day off was forgiven this week.',
   },
   stats: {
     title: 'Stats',

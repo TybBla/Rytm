@@ -17,12 +17,13 @@ export interface TimerRingProps {
   /** Część czasu aktywnego: `activeMs / plannedMs` (przycinana do [0, 1]). */
   progress: number;
   stage: PlantStage;
+  neglected?: boolean;
   /** `calmView`: bez przejść (systemowe `prefers-reduced-motion` — `motion-reduce:`). */
   calm: boolean;
 }
 
 /** Pierścień postępu z rośliną w środku (czysto dekoracyjny — czas podaje `role="timer"`). */
-export function TimerRing({ progress, stage, calm }: TimerRingProps) {
+export function TimerRing({ progress, stage, neglected = false, calm }: TimerRingProps) {
   const p = clamp01(progress);
   const rad = ((START_DEG + SWEEP_DEG * p) * Math.PI) / 180;
   const kx = CX + R * Math.cos(rad);
@@ -54,7 +55,7 @@ export function TimerRing({ progress, stage, calm }: TimerRingProps) {
         <circle cx={kx.toFixed(1)} cy={ky.toFixed(1)} r="3" className="fill-field" />
       </svg>
       <div className="absolute top-[26.7%] left-[24%] w-[52%] [&_svg]:h-auto [&_svg]:w-full">
-        <PlantRing stage={stage} size="card" />
+        <PlantRing stage={stage} size="card" neglected={neglected} />
       </div>
     </div>
   );
