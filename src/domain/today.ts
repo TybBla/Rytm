@@ -7,7 +7,7 @@ import { startOfISOWeek } from 'date-fns';
 import type { FocusSession, Task } from '../data/schemas';
 import { addDays, toDayKey, type DayKey } from './day';
 import { streak } from './plant';
-import { MIN_COUNTED_MS } from './session';
+import { isCountedSession } from './session';
 
 const MIN_PER_DAY = 24 * 60;
 export const MS_PER_DAY = 86_400_000;
@@ -109,13 +109,13 @@ export function daysBetween(from: DayKey, to: DayKey): number {
 }
 
 /**
- * Dni (w strefie `timeZone`) z co najmniej jedną ukończoną sesją liczoną w statystykach
- * (`accumulatedActiveMs ≥ MIN_COUNTED_MS`) — wejście do `streak` z `plant.ts`.
+ * Dni (w strefie `timeZone`) z co najmniej jedną sesją liczoną (`isCountedSession`:
+ * ukończoną lub zakończoną wcześniej, ≥ MIN_COUNTED_MS) — wejście do `streak` z `plant.ts`.
  */
 export function activeDays(sessions: readonly FocusSession[], timeZone: string): Set<DayKey> {
   const days = new Set<DayKey>();
   for (const s of sessions) {
-    if (s.status === 'completed' && s.accumulatedActiveMs >= MIN_COUNTED_MS) {
+    if (isCountedSession(s)) {
       days.add(toDayKey(s.startedAt, timeZone));
     }
   }

@@ -4,6 +4,8 @@
  * is only used to detect clock jumps within one page lifetime.
  */
 
+import type { FocusSession } from '../data/schemas';
+
 export type SessionStatus = 'running' | 'paused' | 'completed' | 'abandoned';
 
 export interface SessionState {
@@ -29,6 +31,25 @@ export type SessionCommand =
 
 /** Sessions shorter than this are not counted in statistics. */
 export const MIN_COUNTED_MS = 60_000;
+
+/** Pola sesji potrzebne do rozstrzygnięcia, czy sesja się liczy. */
+export type CountableSession = Pick<
+  FocusSession,
+  'status' | 'accumulatedActiveMs' | 'startedAt' | 'deletedAt'
+>;
+
+/**
+ * Jedyna definicja sesji liczonej (statystyki, dzień aktywny, seria): żywa, zakończona
+ * (`completed` lub `abandoned` — decyzja autora z 1d, Ruling 1) i z czasem aktywnym
+ * ≥ MIN_COUNTED_MS. Wzrost rośliny to osobna reguła (`plant.ts`: tylko `completed` ≥ 10 min).
+ */
+export function isCountedSession(s: CountableSession): boolean {
+  return (
+    s.deletedAt === undefined &&
+    (s.status === 'completed' || s.status === 'abandoned') &&
+    s.accumulatedActiveMs >= MIN_COUNTED_MS
+  );
+}
 /** Allowed divergence between Δnow and Δperf before the clock is considered suspect. */
 export const CLOCK_JUMP_TOLERANCE_MS = 2_000;
 

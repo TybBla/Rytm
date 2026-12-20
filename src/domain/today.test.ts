@@ -9,6 +9,7 @@ import {
   orderNext,
   selectTeraz,
   STREAK_LOOKBACK_DAYS,
+  streakFor,
   streakWindowStartMs,
   sumEstimates,
   timeToMinutes,
@@ -204,13 +205,44 @@ describe('daysBetween', () => {
 });
 
 describe('activeDays', () => {
-  it('liczy tylko ukończone sesje ≥ MIN_COUNTED_MS, w strefie użytkownika', () => {
+  it('liczy ukończone i zakończone wcześniej ≥ MIN_COUNTED_MS, w strefie użytkownika', () => {
     const MIN = 60_000;
     const short = session('completed', Date.parse('2026-12-17T10:00:00Z'), 30_000);
     const abandoned = session('abandoned', Date.parse('2026-12-16T10:00:00Z'), 20 * MIN);
+    const abandonedShort = session('abandoned', Date.parse('2026-12-15T10:00:00Z'), 30_000);
+    const running = session('running', Date.parse('2026-12-14T10:00:00Z'), 20 * MIN);
     const lateUtc = session('completed', Date.parse('2026-12-18T23:30:00Z'), 20 * MIN);
-    const days = activeDays([short, abandoned, lateUtc], 'Europe/Warsaw');
-    expect([...days]).toEqual(['2026-12-19']);
+    const days = activeDays([short, abandoned, abandonedShort, running, lateUtc], 'Europe/Warsaw');
+    expect([...days].sort()).toEqual(['2026-12-16', '2026-12-19']);
+  });
+
+  it('pomija usunięte sesje', () => {
+    const del = {
+      ...session('completed', Date.parse('2026-12-16T10:00:00Z'), 20 * 60_000),
+      deletedAt: 1,
+    };
+    expect(activeDays([del], 'Europe/Warsaw').size).toBe(0);
+  });
+
+  it('dzień tylko z porzuconą sesją ≥ 1 min przedłuża serię, < 1 min nie', () => {
+    const MIN = 60_000;
+    const done = (day: string) => session('completed', Date.parse(`${day}T10:00:00Z`), 20 * MIN);
+    const dropped = (day: string, ms: number) =>
+      session('abandoned', Date.parse(`${day}T10:00:00Z`), ms);
+    const today = d('2026-12-18');
+    const withLong = streakFor(
+      [done('2026-12-16'), dropped('2026-12-17', 2 * MIN), done(today)],
+      'Europe/Warsaw',
+      today,
+    );
+    expect(withLong).toEqual({ length: 3, repairUsedThisWeek: false });
+    const withShort = streakFor(
+      [done('2026-12-16'), dropped('2026-12-17', 30_000), done(today)],
+      'Europe/Warsaw',
+      today,
+    );
+    // dzień < 1 min nie jest aktywny: seria przeżywa tylko dzięki naprawie
+    expect(withShort.repairUsedThisWeek).toBe(true);
   });
 
   it('pusta lista → pusty zbiór', () => {

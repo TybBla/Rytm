@@ -4,6 +4,7 @@ import {
   applyCommand,
   CLOCK_JUMP_TOLERANCE_MS,
   clockJumped,
+  isCountedSession,
   MIN_COUNTED_MS,
   recoverSession,
   remainingMs,
@@ -396,5 +397,21 @@ describe('recoverSession', () => {
   it('terminal states are returned as-is', () => {
     const done = applyCommand(startSession(P25, 0, 0), { type: 'finish', now: MIN, perf: MIN });
     expect(recoverSession(done, 99 * MIN, 3)).toBe(done);
+  });
+});
+
+describe('isCountedSession', () => {
+  const base = { startedAt: 0, accumulatedActiveMs: MIN };
+  it('liczy ukończone i zakończone wcześniej od 1 min', () => {
+    expect(isCountedSession({ ...base, status: 'completed' })).toBe(true);
+    expect(isCountedSession({ ...base, status: 'abandoned' })).toBe(true);
+  });
+  it('pomija < 1 min, trwające, wstrzymane i usunięte', () => {
+    expect(isCountedSession({ ...base, status: 'completed', accumulatedActiveMs: MIN - 1 })).toBe(
+      false,
+    );
+    expect(isCountedSession({ ...base, status: 'running' })).toBe(false);
+    expect(isCountedSession({ ...base, status: 'paused' })).toBe(false);
+    expect(isCountedSession({ ...base, status: 'completed', deletedAt: 5 })).toBe(false);
   });
 });

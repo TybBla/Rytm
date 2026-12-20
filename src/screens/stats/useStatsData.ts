@@ -7,11 +7,11 @@ import { addDays, dayRange, toDayKey, type DayKey } from '@/domain/day';
 import { suggestionHidden } from '@/domain/estimate';
 import { suggestSessionLength } from '@/domain/personalization';
 import { toCompletedEstimates } from '@/domain/realism';
+import { isCountedSession } from '@/domain/session';
 import {
   ACCURACY_WEEKS,
   buildWeekStats,
   coefficientRows,
-  isCountedSession,
   weekStart,
   type CoefficientRow,
   type WeekStats,

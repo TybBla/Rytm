@@ -8,7 +8,8 @@ import {
 } from '../test/arbitraries';
 import { toDayKey } from './day';
 import { R_MAX, R_MIN } from './realism';
-import { buildWeekStats, isCountedSession, weekAccuracy, weekStart } from './stats';
+import { isCountedSession } from './session';
+import { buildWeekStats, weekAccuracy, weekStart } from './stats';
 import { isoWeek } from './today';
 
 const DAY_MS = 86_400_000;

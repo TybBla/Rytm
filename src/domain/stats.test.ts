@@ -6,7 +6,6 @@ import {
   buildWeekStats,
   coefficientRows,
   focusMinutesByDay,
-  isCountedSession,
   medianAbsLogRatio,
   realismTrend,
   sessionOutcomes,
@@ -14,6 +13,7 @@ import {
   weekStart,
   type StatsSession,
 } from './stats';
+import { isCountedSession } from './session';
 import { isoWeek } from './today';
 
 const TZ = 'Europe/Warsaw';

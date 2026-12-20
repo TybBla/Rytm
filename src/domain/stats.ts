@@ -3,7 +3,6 @@
  * trafność szacunków w czasie, współczynnik realizmu per kategoria i podsumowanie tygodnia.
  * Czas (`nowMs`, `today`) i strefa zawsze parametrem.
  */
-import type { FocusSession } from '../data/schemas';
 import { addDays, dayRange, toDayKey, type DayKey } from './day';
 import { weeklySummary, type WeeklySummary } from './personalization';
 import {
@@ -14,29 +13,14 @@ import {
   sampleCoefficient,
   type CompletedEstimate,
 } from './realism';
-import { MIN_COUNTED_MS } from './session';
+import { isCountedSession, type CountableSession } from './session';
 import { isoWeek } from './today';
 
 const MS_PER_MIN = 60_000;
 /** Tygodnie na wykresie trafności (wybrany i 7 wcześniejszych). */
 export const ACCURACY_WEEKS = 8;
 
-export type StatsSession = Pick<
-  FocusSession,
-  'status' | 'accumulatedActiveMs' | 'startedAt' | 'deletedAt'
->;
-
-/**
- * Sesja liczona w statystykach: żywa, zakończona (także wcześniej — decyzja autora z 1d)
- * i z czasem aktywnym ≥ MIN_COUNTED_MS.
- */
-export function isCountedSession(s: StatsSession): boolean {
-  return (
-    s.deletedAt === undefined &&
-    (s.status === 'completed' || s.status === 'abandoned') &&
-    s.accumulatedActiveMs >= MIN_COUNTED_MS
-  );
-}
+export type StatsSession = CountableSession;
 
 /** Poniedziałek tygodnia ISO zawierającego `day`. */
 export function weekStart(day: DayKey): DayKey {

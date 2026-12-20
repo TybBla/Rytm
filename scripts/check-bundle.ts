@@ -4,7 +4,7 @@
  * Rozmiary surowe (bajty, 1 kB = 1000 B jak w raporcie Vite). Główny chunk = `<script
  * type="module" src>` z `index.html` (nazwy z hashem nie są zgadywane) razem z domknięciem
  * jego statycznych importów: budżet 895 kB dotyczy sumy, zakazane znaczniki każdego pliku
- * (dziś domknięcie to sam plik wejścia, 881,6 kB), chunki Statystyk =
+ * (dziś domknięcie to sam plik wejścia, 893 kB), chunki Statystyk =
  * `StatsScreen-*.js` + chunki, które statycznie importuje (bez głównego i jego zależności),
  * chunk edytora = `extensions-*.js`, precache = unikalne `url` z `sw.js`.
  * Plik używa tylko składni wymazywalnej (Node ≥ 22.18 uruchamia go bez flag).

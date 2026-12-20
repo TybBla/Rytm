@@ -101,7 +101,9 @@ Pomiar NFR1 w 1f (Chromium, czas w stronie; budżet w nawiasie):
 - Opadanie liści w stanie „Zaniedbana” jest słabo widoczne; do oceny, czy wzmocnić.
 - Ocena rysunku rośliny (Ruling 24), zrzuty w `docs/mockups/1f-roslina/`.
 - W zainstalowanej PWA na iOS nie ma linku wyjścia z trwającej sesji Fokus (zweryfikowane w kodzie: `FocusSessionView` bez linku i `navigate`, `AppLayout` ukrywa `NavBar` w trybie immersyjnym).
-- Dwie definicje „dnia aktywnego”: seria liczy tylko sesje ukończone, a „dni z sesją” w podsumowaniu tygodnia także porzucone ≥ 1 min (opisane w metodologii §7.9 pkt 8); do decyzji, czy ujednolicić (zmiana kodu).
+- „Dzień aktywny” ujednolicony po przeglądzie końcowym 1f: seria i „dni z sesją” liczą sesje `completed` i `abandoned` ≥ 1 min (`isCountedSession`, zgodnie z Rulingiem 1 z 1d); roślina rośnie nadal tylko z `completed` ≥ 10 min. Koszt: seria w nagłówku Dziś jest łagodniejsza; autor może to cofnąć.
+- Plan etapu 2 zaczyna się od audytu głównego chunka: zapas ok. 1,6 kB (893,37/895 kB), Statystyki ok. 2,2 kB (447,85/450). Widok „Miesiąc” nie zmieści się w budżecie Statystyk bez oszczędności.
+- CI działa tylko po scaleniu do `main` albo na PR. Pierwszy przebieg Lighthouse (perf) lub NFR na runnerze GitHuba może wyjść czerwony; jeśli przyczyną jest wolny runner, te kroki przechodzą na `continue-on-error` decyzją (Ruling), a progi zostają.
 - Budżet precache podniesiony do 2,75 MB (Recharts w precache dla offline).
 - Pomiary w CI (Lighthouse, zrzuty, NFR) pojawią się dopiero po scaleniu; zrzuty wizualne mają krok nieblokujący, do czasu pierwszego stabilnego przebiegu.
 - Ruling 3 (1e): kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Zrzuty pasków narzędzi pokazałem po T8; paleta nadal czeka na Twoją ocenę wizualną.
