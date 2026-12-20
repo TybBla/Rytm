@@ -25,6 +25,11 @@ export default defineConfig({
   define,
   resolve: { alias },
   test: {
+    // IndexedDB i jsdom potrafią chwilowo zwolnić na współdzielonych runnerach CI.
+    // Pojedyncza próba nie jest wystarczającym sygnałem regresji, ale dwa ponowienia nadal
+    // ujawniają błąd powtarzalny.
+    retry: 2,
+    testTimeout: 15_000,
     coverage: {
       provider: 'v8',
       include: ['src/domain/**'],

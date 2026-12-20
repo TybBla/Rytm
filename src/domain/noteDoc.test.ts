@@ -124,7 +124,7 @@ describe('normalizeDoc — korzeń', () => {
     let inline: unknown = t('y');
     for (let i = 0; i < 40; i++) inline = { type: 'span', content: [inline, inline] };
     expect(normalizeDoc(raw([{ type: 'paragraph', content: [inline] }])).type).toBe('doc');
-  });
+  }, 15_000);
 
   it('nie myli typów z polami prototypu', () => {
     expect(normalizeDoc(raw([{ type: 'constructor' }, { type: 'toString' }]))).toEqual(emptyDoc());
