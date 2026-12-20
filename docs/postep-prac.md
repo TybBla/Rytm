@@ -13,7 +13,7 @@ Kolejność etapów pochodzi z `docs/superpowers/plans/2026-12-18-roadmap.md`, a
 | 1d | Fokus: sesja, blokada kart, powiadomienia, podsumowanie | zrobione, na main |
 | Dziś v1 | Przeprojektowanie Dziś (wariant 1, białe bloki, kolorowe godziny) | zrobione, na main (0d3ebe3) |
 | **1e** | **Notatki: TipTap, `[[linki]]`, backlinki, eksport MD/HTML, druk + animacje zakładek** | zrobione, na main (przegląd końcowy + fala poprawek) |
-| 1f | Statystyki, roślina, podsumowanie tygodnia; NFR1, axe, Lighthouse, code-splitting | po zadaniach 1–12, przed przeglądem końcowym (gałąź `etap-1f`) |
+| 1f | Statystyki, roślina, podsumowanie tygodnia; NFR1, axe, Lighthouse, code-splitting | zrobione, scalone do `main` |
 
 ## 2. Jak pracuję
 
@@ -58,7 +58,7 @@ Pomiar NFR1 (500 notatek po 10 linków, Chromium, czas w stronie):
 
 Etap 1e jest skończony i scalony do `main`.
 
-Etap 1f: wszystkie 12 zadań jest zrobionych na gałęzi `etap-1f`. Zostały przegląd końcowy (Opus), fala poprawek i scalenie do `main`. Plan: `docs/superpowers/plans/2026-12-20-etap-1f-statystyki.md` (12 zadań, 31 rulingów).
+Etap 1f jest skończony i scalony do `main` (przegląd końcowy Opus: gotowe po 2 poprawkach; fala poprawek przejrzana i zatwierdzona). Plan: `docs/superpowers/plans/2026-12-20-etap-1f-statystyki.md` (12 zadań, 31 rulingów).
 
 | Zadanie | Co powstało | Stan |
 |---|---|---|
@@ -92,7 +92,7 @@ Pomiar NFR1 w 1f (Chromium, czas w stronie; budżet w nawiasie):
 
 ## 5. Co zostało
 
-**Etap 1f:** przegląd końcowy (Opus), fala poprawek, fast-forward do `main` i push.
+**Etap 1f:** zrobione. Następny krok: plan etapu 2 (zaczyna od odchudzenia głównego chunka).
 
 **Decyzje 1f do Twojej oceny:** Ruling 1 (porzucone sesje ≥ 1 min liczą się do minut skupienia; opisane w metodologii §7.9), Ruling 10 (w fazie A ukryte trafność i współczynniki; metodologia §7.9), Ruling 3 (tylko widok tygodnia, bez miesiąca), Rulingi 9 i 22 (bez „Najlepszego dnia” i delty +12%), Ruling 24 (grafika rośliny do oceny wizualnej), Ruling 13 (jasne słupki mają kontrast < 3:1, wartości są w tekście i tabeli), Ruling 20 (wyłączenie trybu ścisłego przywraca pełne zdrowie rośliny).
 
