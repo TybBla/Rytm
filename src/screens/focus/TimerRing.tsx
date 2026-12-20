@@ -8,7 +8,8 @@ const START_DEG = 135;
 const SWEEP_DEG = 270;
 const ARC_LEN = (R * Math.PI * SWEEP_DEG) / 180;
 const ARC = 'M58.2 273.8 A144 144 0 1 1 261.8 273.8';
-const BLOB = 'M160 70 C220 68 262 114 260 174 C258 240 220 284 160 284 C98 284 60 242 60 180 C60 118 102 72 160 70Z';
+const BLOB =
+  'M160 70 C220 68 262 114 260 174 C258 240 220 284 160 284 C98 284 60 242 60 180 C60 118 102 72 160 70Z';
 
 const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
 
@@ -26,7 +27,9 @@ export function TimerRing({ progress, stage, calm }: TimerRingProps) {
   const rad = ((START_DEG + SWEEP_DEG * p) * Math.PI) / 180;
   const kx = CX + R * Math.cos(rad);
   const ky = CY + R * Math.sin(rad);
-  const motion = calm ? '' : 'transition-[stroke-dasharray] duration-700 motion-reduce:transition-none';
+  const motion = calm
+    ? ''
+    : 'transition-[stroke-dasharray] duration-700 motion-reduce:transition-none';
   return (
     <div aria-hidden="true" className="relative aspect-[320/344] w-full max-w-[320px]">
       <svg viewBox="0 0 320 344" className="absolute inset-0 size-full">

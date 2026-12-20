@@ -75,6 +75,8 @@ export interface NoteSession {
   setTitle: (v: string) => void;
   setStatus: (s: NoteStatus) => void;
   flush: () => Promise<void>;
+  /** Bieżący stan zapisu (bez czekania na render) — po `flush()` `'error'` = nie zapisano. */
+  saveStateNow: () => SaveState;
   takeOver: () => Promise<void>;
   restore: () => Promise<void>;
   /** `true` = notatka usunięta (tombstone); `false` = nie było czego usuwać (pusty szkic). */
@@ -817,6 +819,7 @@ export function useNoteSession(
     setTitle: (v) => ctlRef.current?.setTitle(v),
     setStatus: (s) => ctlRef.current?.setStatus(s),
     flush: () => ctlRef.current?.flush() ?? Promise.resolve(),
+    saveStateNow: () => ctlRef.current?.saveState ?? 'saved',
     takeOver: () => ctlRef.current?.takeOver() ?? Promise.resolve(),
     restore: () => ctlRef.current?.restore() ?? Promise.resolve(),
     remove: () => ctlRef.current?.remove() ?? Promise.resolve(false),

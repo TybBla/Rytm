@@ -239,6 +239,7 @@ export const pl = {
       failed: 'Nie udało się wyeksportować notatki. Spróbuj ponownie.',
     },
     print: {
+      notSaved: 'Nie można drukować — notatka nie jest zapisana',
       back: 'Wróć',
       print: 'Drukuj',
     },

@@ -91,6 +91,7 @@ function openTab(url: string, name = 'a', strict = false, deps: NoteSessionDeps 
           <div data-testid={`tab-${name}`}>
             <Routes>
               <Route path="/notatki/:id" element={<NoteEditorScreen deps={deps} />} />
+              <Route path="/notatki/:id/druk" element={<p>Widok druku</p>} />
               <Route path="/notatki" element={<p>Lista notatek</p>} />
             </Routes>
             <Loc id={name} />
@@ -150,6 +151,29 @@ describe('NoteEditorScreen', () => {
   it('nieznane id bez ?nowa → „Nie ma takiej notatki”', async () => {
     openTab('/notatki/nieznana');
     expect(await screen.findByText(pl.notes.editor.missingBar)).toBeVisible();
+  });
+
+  it('Drukuj: pusty, niezapisany szkic → toast zamiast przejścia do druku', async () => {
+    const user = userEvent.setup();
+    openTab('/notatki/szkic-druk?nowa=1');
+    await ownerEditor();
+    await user.click(screen.getByRole('button', { name: pl.notes.editor.more }));
+    await user.click(await screen.findByRole('menuitem', { name: pl.notes.export.print }));
+    expect(await screen.findByText(pl.notes.print.notSaved)).toBeVisible();
+    expect(screen.getByTestId('loc-a')).toHaveTextContent('/notatki/szkic-druk');
+  });
+
+  it('Drukuj: zapisana notatka → przejście na /druk', async () => {
+    const user = userEvent.setup();
+    const note = await repos.notes.create({ title: 'Notatka A', doc: para('Treść A') }, T0);
+    const base = tabDeps();
+    openTab(`/notatki/${note.id}`, 'a', false, base);
+    await ownerEditor();
+    await user.click(screen.getByRole('button', { name: pl.notes.editor.more }));
+    await user.click(await screen.findByRole('menuitem', { name: pl.notes.export.print }));
+    await waitFor(() => {
+      expect(screen.getByTestId('loc-a')).toHaveTextContent(`/notatki/${note.id}/druk`);
+    });
   });
 
   it('szkic ?nowa=1 bez zmian i odmontowanie → brak rekordu', async () => {

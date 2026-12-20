@@ -32,9 +32,7 @@ function RunningBanner({ session, timeZone }: { session: FocusSession; timeZone:
   return (
     <div className={BAR}>
       <p className="text-sm font-semibold tabular-nums">
-        {session.status === 'paused'
-          ? t('focus.banner.paused')
-          : t('focus.banner.running', { n })}
+        {session.status === 'paused' ? t('focus.banner.paused') : t('focus.banner.running', { n })}
       </p>
       <Link to={ROUTES.focus} className={LINK}>
         {t('focus.banner.back')}

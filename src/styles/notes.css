@@ -306,7 +306,8 @@
   .print-hide,
   [data-print-hide],
   nav,
-  [data-sonner-toaster] {
+  [data-sonner-toaster],
+  [data-sonner-toast] {
     display: none !important;
   }
   html,
@@ -317,6 +318,11 @@
   }
   body::before {
     display: none !important;
+  }
+  .note-content h1,
+  .note-content h2,
+  .note-content h3 {
+    break-after: avoid;
   }
   .note-callout,
   .note-content tr,

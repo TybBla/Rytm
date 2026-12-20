@@ -180,9 +180,18 @@ function NoteEditor({
             runExport('html');
           },
           onPrint: () => {
+            // Widok druku czyta bazę — bez potwierdzonego zapisu wydrukowałby starą wersję.
+            // Pusty, nigdy niezapisany szkic nie ma rekordu → ten sam komunikat.
             void session
               .flush()
-              .then(() => navigate(notePrintHref(id), { state: { autoPrint: true, listSearch } }));
+              .then(async () => {
+                const saved = session.saveStateNow() !== 'error' && (await db.notes.get(id));
+                if (!saved) throw new Error('not saved');
+                await navigate(notePrintHref(id), { state: { autoPrint: true } });
+              })
+              .catch(() => {
+                toast.error(t('notes.print.notSaved'));
+              });
           },
         })}
       />

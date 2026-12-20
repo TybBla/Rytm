@@ -242,6 +242,7 @@ export const en: Translation = {
       failed: 'Could not export the note. Try again.',
     },
     print: {
+      notSaved: 'Cannot print — the note is not saved',
       back: 'Back',
       print: 'Print',
     },

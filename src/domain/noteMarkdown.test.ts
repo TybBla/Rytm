@@ -241,6 +241,15 @@ describe('exportFileName', () => {
     );
   });
 
+  it('zarezerwowane nazwy Windows dostają sufiks (bez względu na wielkość liter)', () => {
+    const d = day('2026-12-19');
+    for (const t of ['CON', 'prn', 'Aux', 'NUL', 'com1', 'LPT9']) {
+      expect(exportFileName(t, 'md', d)).toBe(`${t.toLowerCase()}-notatka.md`);
+    }
+    expect(exportFileName('console', 'md', d)).toBe('console.md');
+    expect(exportFileName('com10', 'md', d)).toBe('com10.md');
+  });
+
   it('pusty tytuł → notatka-<dzień>', () => {
     expect(exportFileName('  ', 'html', day('2026-12-19'))).toBe('notatka-2026-12-19.html');
     expect(exportFileName('???', 'md', day('2026-12-19'))).toBe('notatka-2026-12-19.md');

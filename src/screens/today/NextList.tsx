@@ -57,11 +57,7 @@ export function NextList({
         </div>
       )}
       {shown.length > 0 && (
-        <ul
-          aria-label={title}
-          data-view={view}
-          className={taskListClass(view)}
-        >
+        <ul aria-label={title} data-view={view} className={taskListClass(view)}>
           {shown.map((task) => (
             <TaskBlock
               key={task.id}

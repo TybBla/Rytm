@@ -354,11 +354,15 @@ export function docToMarkdown(
 export const MAX_FILE_STEM_CHARS = 60;
 
 /** `lodz-plan-notatka.md`; pusty tytuł → `notatka-<dzień>.<ext>`. */
+const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+
 export function exportFileName(title: string, ext: 'md' | 'html', day: DayKey): string {
   const stem = foldForSearch(title)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, MAX_FILE_STEM_CHARS)
     .replace(/-+$/, '');
-  return `${stem === '' ? `notatka-${day}` : stem}.${ext}`;
+  // Windows nie pozwala na pliki o nazwach urządzeń (CON.md, NUL.html…) — dopisujemy sufiks
+  const safeStem = WINDOWS_RESERVED_RE.test(stem) ? `${stem}-notatka` : stem;
+  return `${safeStem === '' ? `notatka-${day}` : safeStem}.${ext}`;
 }
