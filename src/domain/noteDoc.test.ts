@@ -245,6 +245,10 @@ describe('normalizeDoc — atrybuty', () => {
     expect(
       normalizeDoc(raw([{ type: 'orderedList', attrs: { start: 0, type: 'x' }, content: [item] }])),
     ).toEqual(doc({ type: 'orderedList', content: [item] }));
+    // '1' (zwykłe 1, 2, 3) = brak typu — postać kanoniczna, jak w schemacie TipTapa
+    expect(
+      normalizeDoc(raw([{ type: 'orderedList', attrs: { start: 1, type: '1' }, content: [item] }])),
+    ).toEqual(doc({ type: 'orderedList', attrs: { start: 1 }, content: [item] }));
   });
 
   it('taskItem: checked tylko boolean', () => {

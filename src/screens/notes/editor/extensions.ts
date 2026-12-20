@@ -9,9 +9,9 @@ import { StarterKit } from '@tiptap/starter-kit';
 import { Suggestion, type SuggestionOptions } from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
 import {
-  LINK_PROTOCOLS,
+  isAllowedHref,
   MAX_CODE_LANGUAGE_CHARS,
-  ORDERED_LIST_TYPES,
+  orderedListType,
   TEXT_ALIGNS,
 } from '@/domain/noteDoc';
 import { Callout } from './callout';
@@ -27,16 +27,6 @@ import { WikiLink } from './wikiLink';
  * co `normalizeDoc` by zmienił (test w `extensions.test.tsx`).
  */
 
-/** Ta sama reguła co `isAllowedHref` w domenie: tylko bezwzględne http/https/mailto. */
-export function isAllowedHref(href: string): boolean {
-  try {
-    const protocol = new URL(href).protocol;
-    return LINK_PROTOCOLS.some((p) => p === protocol);
-  } catch {
-    return false;
-  }
-}
-
 const NoteLink = Link.extend({
   addAttributes() {
     // Tylko `href`; `target`/`rel` dokłada `renderHTML` z `HTMLAttributes` opcji.
@@ -46,6 +36,8 @@ const NoteLink = Link.extend({
 
 const NoteOrderedList = OrderedList.extend({
   addAttributes() {
+    const parent = this.parent?.();
+    const parentType = parent !== undefined && 'type' in parent ? parent.type.parseHTML : undefined;
     return {
       start: {
         default: 1,
@@ -56,7 +48,9 @@ const NoteOrderedList = OrderedList.extend({
       },
       type: {
         default: null,
-        parseHTML: (el) => ORDERED_LIST_TYPES.find((t) => t === el.getAttribute('type')) ?? null,
+        // Rodzic czyta `type` i `list-style-type` (Google Docs); wynik zawężony do palety
+        // typów, `'1'` = brak (postać kanoniczna jak w `normalizeDoc`).
+        parseHTML: (el) => orderedListType(parentType?.(el) ?? el.getAttribute('type')) ?? null,
       },
     };
   },

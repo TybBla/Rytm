@@ -150,7 +150,8 @@ const SIMPLE_MARKS: ReadonlySet<string> = new Set([
   'code',
 ]);
 
-function isAllowedHref(href: string): boolean {
+/** Link www tylko bezwzględny http/https/mailto (ta sama reguła w schemacie edytora). */
+export function isAllowedHref(href: string): boolean {
   try {
     const protocol = new URL(href).protocol;
     return LINK_PROTOCOLS.some((p) => p === protocol);
@@ -459,7 +460,7 @@ function normBlock(raw: Obj, depth: number): NoteNode[] {
         type === 'orderedList'
           ? attrs({
               start: intAtLeast(own(a, 'start'), 1),
-              type: oneOf(ORDERED_LIST_TYPES, own(a, 'type')),
+              type: orderedListType(own(a, 'type')),
             })
           : undefined;
       return [node(type, listAttrs, items)];
@@ -473,6 +474,17 @@ function normBlock(raw: Obj, depth: number): NoteNode[] {
 }
 
 // ---------- listy ----------
+
+/**
+ * Typ numeracji listy; `'1'` (zwykłe 1, 2, 3) = brak typu — postać kanoniczna, bo TipTap
+ * renderuje `type="1"` jak brak atrybutu.
+ */
+export function orderedListType(
+  v: unknown,
+): Exclude<(typeof ORDERED_LIST_TYPES)[number], '1'> | undefined {
+  const t = oneOf(ORDERED_LIST_TYPES, v);
+  return t === '1' ? undefined : t;
+}
 
 type ItemType = 'listItem' | 'taskItem';
 

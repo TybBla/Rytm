@@ -60,13 +60,25 @@ export default defineConfig(
               message:
                 'TipTap/ProseMirror/DOMPurify tylko w src/screens/notes/{editor,export}/** i leniwych ekranach NoteEditorScreen/NotePrintScreen (bundle).',
             },
+            {
+              group: [
+                '@/screens/notes/editor/*',
+                '@/screens/notes/export/*',
+                '**/notes/editor/*',
+                '**/notes/export/*',
+                './editor/*',
+                './export/*',
+              ],
+              message:
+                'Moduły edytora/eksportu ciągną TipTapa — importuj je tylko z leniwych ekranów NoteEditorScreen/NotePrintScreen (bundle).',
+            },
           ],
         },
       ],
     },
   },
   {
-    files: ['src/domain/**/*.ts'],
+    files: ['src/domain/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',

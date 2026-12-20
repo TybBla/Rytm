@@ -337,12 +337,19 @@ const inlineArb: fc.Arbitrary<NoteNode> = fc.oneof(
       return n;
     }),
   },
-  { weight: 1, arbitrary: fc.constant<NoteNode>({ type: 'hardBreak' }) },
+  {
+    weight: 1,
+    arbitrary: marksArb.map((marks) => mk('hardBreak', undefined, undefined, marks)),
+  },
   {
     weight: 2,
     arbitrary: fc
-      .tuple(noteIdArb, fc.string({ unit: fc.constantFrom(...NOTE_CHARS), maxLength: 20 }))
-      .map(([noteId, label]): NoteNode => ({ type: WIKI_LINK, attrs: { noteId, label } })),
+      .tuple(
+        noteIdArb,
+        fc.string({ unit: fc.constantFrom(...NOTE_CHARS), maxLength: 20 }),
+        marksArb,
+      )
+      .map(([noteId, label, marks]) => mk(WIKI_LINK, { noteId, label }, undefined, marks)),
   },
 );
 
@@ -412,7 +419,8 @@ function blockArb(depth: number): fc.Arbitrary<NoteNode> {
       arbitrary: fc
         .tuple(
           optional(fc.integer({ min: 1, max: 50 })),
-          optional(fc.constantFrom(...ORDERED_LIST_TYPES)),
+          // '1' = brak typu (postać kanoniczna normalizeDoc)
+          optional(fc.constantFrom(...ORDERED_LIST_TYPES.filter((t) => t !== '1'))),
           items('listItem'),
         )
         .map(([start, type, c]) => mk('orderedList', compact({ start, type }), c)),

@@ -1,6 +1,6 @@
 import { Editor, generateHTML, generateJSON, getSchema, type JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { DOMParser as PMDOMParser, type Schema } from '@tiptap/pm/model';
+import { DOMParser as PMDOMParser, Fragment, Slice, type Schema } from '@tiptap/pm/model';
 import { render, screen } from '@testing-library/react';
 import * as fc from 'fast-check';
 import { MemoryRouter } from 'react-router';
@@ -19,7 +19,7 @@ import { initI18n, pl } from '@/i18n';
 import { deepMessyDocArb, messyDocArb, noteDocArb } from '@/test/arbitraries';
 import { NoteTitlesContext, type NoteTitles } from '../noteTitles';
 import { buildExtensions } from './extensions';
-import { isPasteTooLong, MAX_PASTE_CHARS, MAX_PASTE_HTML_CHARS } from './pasteGuard';
+import { isPasteTooLong, MAX_PASTE_CHARS, MAX_PASTE_HTML_CHARS, pasteGuardKey } from './pasteGuard';
 
 beforeAll(async () => {
   await initI18n('pl');
@@ -58,10 +58,7 @@ function dropNulls(v: unknown): unknown {
 function stripDefaults(n: NoteNode): NoteNode {
   const out: NoteNode = { type: n.type };
   const spec = schema.nodes[n.type]?.spec.attrs ?? {};
-  // TipTap renderuje `type="1"` listy numerowanej jak brak typu (1, 2, 3 — to samo)
-  const attrs =
-    n.type === 'orderedList' && n.attrs?.type === '1' ? { ...n.attrs, type: null } : n.attrs;
-  const a = withoutDefaults(attrs, spec);
+  const a = withoutDefaults(n.attrs, spec);
   if (a !== undefined) out.attrs = a;
   if (n.text !== undefined) out.text = n.text;
   if (n.marks !== undefined) {
@@ -264,6 +261,10 @@ describe('wklejka HTML (Ruling 2, 17)', () => {
     'vbscript:x',
     '/wzgledny',
     'ftp://example.org',
+    '&#106;avascript:alert(1)',
+    'java&#9;script:alert(1)',
+    'JAVASCRIPT:alert(1)',
+    'java\nscript:alert(1)',
   ])('link %s → zwykły tekst', (href) => {
     const doc = fromHtml(`<p><a href="${href}">x</a></p>`);
     expect(textOf(doc)).toBe('x');
@@ -415,9 +416,9 @@ describe('edytor (komendy, filtr wklejania)', () => {
     content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
   });
 
-  function paste(e: Editor, data: Record<string, string>): void {
-    const ev = new Event('paste', { bubbles: true, cancelable: true });
-    Object.defineProperty(ev, 'clipboardData', {
+  function paste(e: Editor, data: Record<string, string>, type = 'paste'): void {
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, type === 'drop' ? 'dataTransfer' : 'clipboardData', {
       value: {
         getData: (t: string) => data[t] ?? '',
         types: Object.keys(data),
@@ -439,6 +440,61 @@ describe('edytor (komendy, filtr wklejania)', () => {
     // „Cofnij” cofa ostatnią prawdziwą zmianę (wstawienie B), nie odrzuconą wklejkę
     e.commands.undo();
     expect(e.getText()).toBe('A');
+  });
+
+  const longHtml = `<p>${'x'.repeat(MAX_PASTE_CHARS)}</p><p>y</p>`;
+
+  it('sam HTML z tekstem > 100 000 znaków: odrzucony po parsowaniu (etap 2)', () => {
+    const onTooLong = vi.fn();
+    const e = make(para('A'), onTooLong);
+    const before = e.getJSON();
+    paste(e, { 'text/html': longHtml });
+    expect(onTooLong).toHaveBeenCalledOnce();
+    expect(e.getJSON()).toEqual(before);
+  });
+
+  it('HTML z krótkim text/plain, ale długim tekstem: odrzucony', () => {
+    const onTooLong = vi.fn();
+    const e = make(para('A'), onTooLong);
+    const before = e.getJSON();
+    paste(e, { 'text/plain': 'x', 'text/html': longHtml });
+    expect(onTooLong).toHaveBeenCalledOnce();
+    expect(e.getJSON()).toEqual(before);
+  });
+
+  it('za długie upuszczenie (drop): odrzucone przed parsowaniem', () => {
+    const onTooLong = vi.fn();
+    const e = make(para('A'), onTooLong);
+    const before = e.getJSON();
+    paste(e, { 'text/plain': 'x'.repeat(MAX_PASTE_CHARS + 1) }, 'drop');
+    expect(onTooLong).toHaveBeenCalledOnce();
+    expect(e.getJSON()).toEqual(before);
+  });
+
+  it('handlePaste/handleDrop: wycinek z tekstem > limitu odrzucony, w limicie przepuszczony', () => {
+    const onTooLong = vi.fn();
+    const e = make(para('A'), onTooLong);
+    const plugin = pasteGuardKey.get(e.state);
+    if (plugin === undefined) throw new Error('brak wtyczki pasteGuard');
+    const props = plugin.props;
+    const slice = (n: number): Slice =>
+      new Slice(
+        Fragment.from(e.schema.nodes.paragraph?.create(null, e.schema.text('x'.repeat(n)))),
+        0,
+        0,
+      );
+    const ev = new Event('drop', { cancelable: true });
+    // cast: DragEvent/ClipboardEvent nie istnieją w jsdom; handler czyta tylko preventDefault
+    const drag = ev as DragEvent;
+    // cast: jw.
+    const clip = ev as ClipboardEvent;
+    expect(props.handleDrop?.call(plugin, e.view, drag, slice(MAX_PASTE_CHARS + 1), false)).toBe(
+      true,
+    );
+    expect(props.handlePaste?.call(plugin, e.view, clip, slice(MAX_PASTE_CHARS + 1))).toBe(true);
+    expect(onTooLong).toHaveBeenCalledTimes(2);
+    expect(props.handleDrop?.call(plugin, e.view, drag, slice(MAX_PASTE_CHARS), false)).toBe(false);
+    expect(props.handlePaste?.call(plugin, e.view, clip, slice(MAX_PASTE_CHARS))).toBe(false);
   });
 
   it('zwykła wklejka HTML przechodzi przez schemat i cofa się jednym krokiem', () => {
