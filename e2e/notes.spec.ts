@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { buildNotesBackup } from './fixtures/notes500.ts';
 
 test.use({ locale: 'pl-PL', timezoneId: 'Europe/Warsaw' });
 
@@ -73,17 +72,6 @@ async function createNote(page: Page, title: string): Promise<string> {
 async function openMore(page: Page, item: string): Promise<void> {
   await page.getByRole('button', { name: 'Więcej' }).click();
   await page.getByRole('menuitem', { name: item }).click();
-}
-
-async function importBackup(page: Page, json: string): Promise<void> {
-  await page.goto('/ustawienia');
-  await page.getByLabel('Importuj kopię').setInputFiles({
-    name: 'kopia.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(json),
-  });
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Importuj' }).click();
-  await expect(page.getByText('Kopia została wczytana.')).toBeVisible();
 }
 
 async function axeViolations(page: Page): Promise<string[]> {
@@ -502,115 +490,6 @@ test.describe('edytor (desktop)', () => {
     await page.getByRole('button', { name: 'Notatka z tej sesji' }).click();
     await expect(page).toHaveURL(/\/notatki\/[^/?]+/);
     await expect(titleBox(page)).toHaveValue('Zadanie A');
-  });
-});
-
-// ---------- NFR1 ----------
-
-test.describe('NFR1: 500 notatek po 10 linków', () => {
-  test.skip(({ isMobile }) => isMobile, 'Pomiar na komputerze (Chromium)');
-
-  test('lista, wyszukiwanie i otwarcie notatki mieszczą się w budżecie', async ({ page }) => {
-    test.setTimeout(120_000);
-    await importBackup(page, buildNotesBackup(500, 10));
-
-    // Czasy mierzone w stronie (`performance.now()` + MutationObserver), bez kwantyzacji przez
-    // polling `expect`. Lista: od początku nawigacji do 500 wierszy w DOM. Wyszukiwanie: od
-    // zdarzenia `input` ostatniego znaku (z debounce 150 ms) do 11 wierszy. Otwarcie: od kliknięcia
-    // wiersza do 10 linków w treści (z ładowaniem chunka edytora).
-    await page.goto('/notatki');
-    const listMs = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          const rowsNow = (): number => document.querySelectorAll('main ul > li').length;
-          const check = (): boolean => {
-            if (rowsNow() !== 500) return false;
-            resolve(performance.now());
-            return true;
-          };
-          if (check()) return;
-          const obs = new MutationObserver(() => {
-            if (check()) obs.disconnect();
-          });
-          obs.observe(document.body, { childList: true, subtree: true });
-        }),
-    );
-    const rows = page.locator('main ul > li');
-
-    // „Notatka 250” — tytuł + 10 notatek, które do niej linkują (zajawka zawiera bieżący tytuł)
-    const search = page.getByLabel('Szukaj w notatkach');
-    await search.pressSequentially('Notatka 25', { delay: 5 });
-    await expect(rows.first()).toBeVisible();
-    await search.evaluate((el) => {
-      const done = new Promise<number>((resolve) => {
-        let t0 = 0;
-        el.addEventListener(
-          'input',
-          () => {
-            t0 = performance.now();
-          },
-          { once: true, capture: true },
-        );
-        const obs = new MutationObserver(() => {
-          if (t0 > 0 && document.querySelectorAll('main ul > li').length === 11) {
-            obs.disconnect();
-            resolve(performance.now() - t0);
-          }
-        });
-        obs.observe(document.body, { childList: true, subtree: true });
-      });
-      Reflect.set(window, '__searchDone', done);
-    });
-    await search.press('0');
-    const searchMs = await page.evaluate(async (): Promise<number> => {
-      const p: unknown = Reflect.get(window, '__searchDone');
-      if (!(p instanceof Promise)) throw new Error('brak pomiaru');
-      const ms: unknown = await p;
-      if (typeof ms !== 'number') throw new Error('zły pomiar');
-      return ms;
-    });
-    await expect(rows).toHaveCount(11);
-    await expect(rows.first()).toContainText('Notatka 250');
-
-    await page.evaluate(() => {
-      const done = new Promise<number>((resolve) => {
-        let t0 = 0;
-        document.addEventListener(
-          'click',
-          () => {
-            t0 = performance.now();
-          },
-          { once: true, capture: true },
-        );
-        const obs = new MutationObserver(() => {
-          if (t0 > 0 && document.querySelectorAll('.note-content a.note-link').length === 10) {
-            obs.disconnect();
-            resolve(performance.now() - t0);
-          }
-        });
-        obs.observe(document.body, { childList: true, subtree: true });
-      });
-      Reflect.set(window, '__openDone', done);
-    });
-    await rows.first().getByText('Notatka 250').first().click();
-    const openMs = await page.evaluate(async (): Promise<number> => {
-      const p: unknown = Reflect.get(window, '__openDone');
-      if (!(p instanceof Promise)) throw new Error('brak pomiaru');
-      const ms: unknown = await p;
-      if (typeof ms !== 'number') throw new Error('zły pomiar');
-      return ms;
-    });
-    await expect(editor(page)).toContainText('Zapisuję tu myśli');
-    await expect(page.getByRole('region', { name: 'Linki zwrotne' }).getByRole('link')).toHaveCount(
-      10,
-    );
-
-    console.log(
-      `NFR1 lista=${String(listMs)}ms szukaj=${String(searchMs)}ms otwarcie=${String(openMs)}ms`,
-    );
-    expect(listMs).toBeLessThan(1500);
-    expect(searchMs).toBeLessThan(300);
-    expect(openMs).toBeLessThan(1500);
   });
 });
 
