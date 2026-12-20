@@ -234,6 +234,17 @@ export const en: Translation = {
       readOnlyNow: 'The note is read-only now — the link was not inserted.',
       goneMeanwhile: 'This note was deleted in the meantime.',
     },
+    export: {
+      markdown: 'Download Markdown (.md)',
+      html: 'Download HTML (.html)',
+      print: 'Print / PDF',
+      done: 'Saved {{name}}',
+      failed: 'Could not export the note. Try again.',
+    },
+    print: {
+      back: 'Back',
+      print: 'Print',
+    },
     placeholder: 'Write, or type / for commands',
     editor: {
       conflictCopyTitle: '{{title}} (version from another tab, {{date}})',

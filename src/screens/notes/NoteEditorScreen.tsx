@@ -5,10 +5,17 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { useRepos } from '@/app/hooks';
-import { NoteParamsSchema, NoteSearchSchema, parseSearch, ROUTES } from '@/app/routes';
+import { useDb, useRepos, useSettings } from '@/app/hooks';
+import {
+  notePrintHref,
+  NoteParamsSchema,
+  NoteSearchSchema,
+  parseSearch,
+  ROUTES,
+} from '@/app/routes';
 import { BacklinksPanel } from './BacklinksPanel';
 import { DeleteNoteDialog } from './DeleteNoteDialog';
+import { exportNote } from './export/exportNote';
 import { NoteHeader } from './NoteHeader';
 import { NoteTitlesContext } from './noteTitles';
 import { ReadOnlyBar } from './ReadOnlyBar';
@@ -62,8 +69,10 @@ function NoteEditor({
   draftMode: boolean;
   deps: NoteSessionDeps | undefined;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const repos = useRepos();
+  const db = useDb();
+  const settings = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
   const session = useNoteSession(id, draftMode, deps);
@@ -91,6 +100,33 @@ function NoteEditor({
       </section>
     );
   }
+
+  const lang = i18n.language === 'en' ? 'en' : 'pl';
+  // Eksport czyta stan edytora po `flush()` — plik ma też ostatnie znaki; dla pustego,
+  // jeszcze niezapisanego szkicu to po prostu pusty plik z tytułem.
+  const runExport = (kind: 'md' | 'html') => {
+    void session
+      .flush()
+      .then(() =>
+        exportNote({
+          db,
+          kind,
+          title: session.title,
+          doc: editor.getJSON(),
+          lang,
+          timeZone: settings?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+          untitled: t('notes.untitled'),
+          now: Date.now(),
+        }),
+      )
+      .then((fileName) => {
+        toast(t('notes.export.done', { name: fileName }));
+      })
+      .catch(() => {
+        toast.error(t('notes.export.failed'));
+      });
+  };
+  const ready = role === 'owner' || role === 'reader';
 
   const confirmDelete = () => {
     setConfirming(false);
@@ -134,6 +170,19 @@ function NoteEditor({
         {...(role === 'owner' && {
           onDelete: () => {
             setConfirming(true);
+          },
+        })}
+        {...(ready && {
+          onExportMarkdown: () => {
+            runExport('md');
+          },
+          onExportHtml: () => {
+            runExport('html');
+          },
+          onPrint: () => {
+            void session
+              .flush()
+              .then(() => navigate(notePrintHref(id), { state: { autoPrint: true, listSearch } }));
           },
         })}
       />

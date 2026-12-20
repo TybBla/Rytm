@@ -303,8 +303,28 @@
   @page {
     margin: 2cm;
   }
-  .print-hide {
+  .print-hide,
+  [data-print-hide],
+  nav,
+  [data-sonner-toaster] {
     display: none !important;
+  }
+  html,
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body::before {
+    display: none !important;
+  }
+  .note-callout,
+  .note-content tr,
+  .note-content pre {
+    break-inside: avoid;
+  }
+  .note-content table {
+    border: 1px solid var(--color-hairline);
   }
   .note-content,
   .note-content * {

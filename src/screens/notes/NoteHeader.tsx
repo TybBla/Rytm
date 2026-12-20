@@ -1,5 +1,15 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { ArrowLeft, MoreHorizontal, Shrub, Sprout, Trash2, TreeDeciduous } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
+import {
+  ArrowLeft,
+  FileCode,
+  FileText,
+  MoreHorizontal,
+  Printer,
+  Shrub,
+  Sprout,
+  Trash2,
+  TreeDeciduous,
+} from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -39,8 +49,10 @@ export interface NoteHeaderProps {
   onTitleEnter: () => void;
   /** `undefined` = brak „Usuń notatkę” w menu. */
   onDelete?: () => void;
-  /** Dodatkowe pozycje menu „⋯” (eksport, druk — Task 9). */
-  menuItems?: ReactNode;
+  /** Pozycje menu „⋯”; `undefined` = pozycji nie ma (np. notatka jeszcze się wczytuje). */
+  onExportMarkdown?: () => void;
+  onExportHtml?: () => void;
+  onPrint?: () => void;
 }
 
 /** Nagłówek edytora (Ruling 18, 19): wstecz, tytuł, status, stan zapisu, menu „⋯”. */
@@ -55,6 +67,12 @@ export function NoteHeader(p: NoteHeaderProps) {
     el.style.height = 'auto';
     el.style.height = `${String(el.scrollHeight)}px`;
   }, [p.title]);
+
+  const hasMenu =
+    p.onDelete !== undefined ||
+    p.onExportMarkdown !== undefined ||
+    p.onExportHtml !== undefined ||
+    p.onPrint !== undefined;
 
   const saveLabel =
     p.saveState === null
@@ -81,7 +99,7 @@ export function NoteHeader(p: NoteHeaderProps) {
         >
           {saveLabel}
         </p>
-        {(p.onDelete !== undefined || p.menuItems !== undefined) && (
+        {hasMenu && (
           <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger aria-label={t('notes.editor.more')} className={ICON_BUTTON}>
               <MoreHorizontal aria-hidden size={22} />
@@ -92,7 +110,24 @@ export function NoteHeader(p: NoteHeaderProps) {
                 sideOffset={4}
                 className="bg-surface border-hairline rounded-field z-50 min-w-52 border p-1 shadow-lg"
               >
-                {p.menuItems}
+                {p.onExportMarkdown !== undefined && (
+                  <DropdownMenu.Item className={MENU_ITEM} onSelect={p.onExportMarkdown}>
+                    <FileText aria-hidden size={18} />
+                    {t('notes.export.markdown')}
+                  </DropdownMenu.Item>
+                )}
+                {p.onExportHtml !== undefined && (
+                  <DropdownMenu.Item className={MENU_ITEM} onSelect={p.onExportHtml}>
+                    <FileCode aria-hidden size={18} />
+                    {t('notes.export.html')}
+                  </DropdownMenu.Item>
+                )}
+                {p.onPrint !== undefined && (
+                  <DropdownMenu.Item className={MENU_ITEM} onSelect={p.onPrint}>
+                    <Printer aria-hidden size={18} />
+                    {t('notes.export.print')}
+                  </DropdownMenu.Item>
+                )}
                 {p.onDelete !== undefined && (
                   <DropdownMenu.Item className={MENU_ITEM} onSelect={p.onDelete}>
                     <Trash2 aria-hidden size={18} />

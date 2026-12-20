@@ -231,6 +231,17 @@ export const pl = {
       readOnlyNow: 'Notatka jest teraz tylko do odczytu — link nie został wstawiony.',
       goneMeanwhile: 'Ta notatka została w międzyczasie usunięta.',
     },
+    export: {
+      markdown: 'Pobierz Markdown (.md)',
+      html: 'Pobierz HTML (.html)',
+      print: 'Drukuj / PDF',
+      done: 'Zapisano plik {{name}}',
+      failed: 'Nie udało się wyeksportować notatki. Spróbuj ponownie.',
+    },
+    print: {
+      back: 'Wróć',
+      print: 'Drukuj',
+    },
     placeholder: 'Pisz albo wpisz / po polecenia',
     editor: {
       conflictCopyTitle: '{{title}} (wersja z innej karty, {{date}})',
