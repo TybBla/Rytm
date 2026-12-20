@@ -7,6 +7,7 @@ import { createDb, PLANT_ID, type RytmDB } from './db';
 import { newId } from './meta';
 import type { z } from 'zod';
 import type { FieldChanges } from './meta';
+import { itTiming } from '../test/timing';
 import {
   AlreadyExistsError,
   createRepositories,
@@ -418,7 +419,7 @@ describe('seedDefaults i singletony', () => {
 });
 
 describe('wydajność (fixtury)', () => {
-  it('tasks.byDay i notes.backlinks < 200 ms przy 1000 zadań / 500 notatek', async () => {
+  itTiming('tasks.byDay i notes.backlinks < 200 ms przy 1000 zadań / 500 notatek', async () => {
     const fx = buildFixtures(42);
     expect(fx.tasks).toHaveLength(1000);
     expect(fx.notes).toHaveLength(500);

@@ -18,7 +18,11 @@ import { EXTEND_MS, pickState } from '@/domain/focus';
 import { applyCommand, type SessionCommand } from '@/domain/session';
 import { FocusScreen } from '@/screens/FocusScreen';
 import { NowCard } from '@/screens/today/NowCard';
+import { initI18n } from '@/i18n';
 import { FakeLockCore } from '@/test/fakeTabApis';
+
+// AppLayout odpala prefetch ekranu Fokus po 2 s bezczynności — w teście zbędny (timer po teście).
+vi.mock('@/app/lazy/prefetch', () => ({ prefetchFocus: () => undefined }));
 
 // 2026-12-19 10:00 w Warszawie (UTC+1)
 const T0 = Date.UTC(2026, 11, 19, 9, 0);
@@ -409,6 +413,11 @@ describe('AppLayout z sesją', () => {
 });
 
 describe('NowCard z aktywną sesją', () => {
+  // bez DataProvider język bierze się z globalnego i18n — w kolejności losowej bywa jeszcze „en”
+  beforeEach(async () => {
+    await initI18n('pl');
+  });
+
   it('sesja tego zadania → „Wróć do sesji” do /fokus', async () => {
     const task = await repos.tasks.create({ title: 'Zadanie A', done: false, source: 'user' }, T0);
     const s = await startSession(25, task.id);

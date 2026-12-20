@@ -1,6 +1,8 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readSources, sourceFiles, unusedColorTokens } from '@/test/tokens';
 import { CALLOUT_COLORS, NOTE_HIGHLIGHTS, NOTE_TEXT_COLORS } from '@/domain/noteDoc';
 
 const css = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
@@ -77,5 +79,25 @@ describe('paleta notatek (Ruling 2–3 planu 1e)', () => {
       expect(notesCss).toMatch(rule(`note-callout-${k}`, 'background', `callout-${k}`));
     }
     expect(notesCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('użycie tokenów kolorów (Ruling 24/29e)', () => {
+  it('unusedColorTokens: klasa, var(), granice nazw', () => {
+    const theme = '--color-a: #fff;\n--color-b: #000;';
+    expect(unusedColorTokens(theme, ['<i class="bg-a">', 'x: var(--color-b)'])).toEqual([]);
+    expect(unusedColorTokens(theme, ['<i class="bg-a">'])).toEqual(['b']);
+    expect(unusedColorTokens(theme, ['bg-ab var(--color-b)'])).toEqual(['a']);
+    expect(unusedColorTokens(theme, ['bg-a-tint var(--color-b)'])).toEqual(['a']);
+    expect(unusedColorTokens(theme, ['hover:fill-a/50 var(--color-b)'])).toEqual([]);
+    expect(unusedColorTokens(theme, ['xbg-a var(--color-b)'])).toEqual(['a']);
+  });
+
+  it('każdy --color-* z theme.css jest używany w src (poza theme.css)', () => {
+    const themePath = fileURLToPath(new URL('./theme.css', import.meta.url));
+    const srcDir = fileURLToPath(new URL('..', import.meta.url));
+    const files = sourceFiles(srcDir, [themePath]);
+    expect(files.length).toBeGreaterThan(50);
+    expect(unusedColorTokens(css, readSources(files))).toEqual([]);
   });
 });

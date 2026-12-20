@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
 import { Toaster } from '@/components/ui/sonner';
@@ -21,6 +22,7 @@ beforeEach(async () => {
   await db.settings.update(SETTINGS_ID, { language: 'pl' });
 });
 afterEach(async () => {
+  toast.dismiss(); // sonner trzyma toasty w globalnym magazynie: bez tego następny test widzi zdublowany tekst
   db.close();
   await db.delete();
 });

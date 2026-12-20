@@ -107,7 +107,10 @@ describe('checkBundle', () => {
       { expectRecharts: false },
     );
     expect(result.ok).toBe(false);
-    expect(result.errors.join('\n')).toContain('Główny chunk');
+    // błąd dotyczy sumy (wejście + statyczne importy), nie samego wejścia (500 kB < 895 kB)
+    const line = result.errors.find((e) => e.includes('Główny chunk'));
+    expect(line).toMatch(/\(wejście \+ statyczne importy\): 895\.0\d kB > budżet 895\.00 kB$/);
+    expect(result.errors).toHaveLength(1);
   });
 
   it('statyczny import brakującego chunka → błąd', () => {
@@ -129,7 +132,9 @@ describe('checkBundle', () => {
   it('główny chunk 896 kB → błąd budżetu', () => {
     const result = checkBundle(makeDist({ main: pad('//', 896_000) }), { expectRecharts: false });
     expect(result.ok).toBe(false);
-    expect(result.errors.join('\n')).toContain('Główny chunk');
+    expect(result.errors.find((e) => e.includes('Główny chunk'))).toMatch(
+      /: 896\.00 kB > budżet 895\.00 kB$/,
+    );
   });
 
   it('główny chunk dokładnie na budżecie → ok', () => {
