@@ -9,10 +9,18 @@ import type {
   ResearchState,
   Settings,
   SyncOutboxEntry,
+  SyncStateRecord,
   Task,
 } from './schemas';
 
 export { PLANT_ID } from './schemas';
+
+/** Rekordy startowe (`seedDefaults`) — migracja v3 zeruje ich zegary, gdy nietknięte. */
+const SEED_IDS: readonly (readonly [string, readonly string[]])[] = [
+  ['settings', ['settings']],
+  ['plant', ['plant']],
+  ['categories', ['category-study', 'category-work', 'category-reading']],
+];
 
 export const DEFAULT_DB_NAME = 'rytm';
 
@@ -28,6 +36,7 @@ export class RytmDB extends Dexie {
   declare settings: Table<Settings, string>;
   declare research: Table<ResearchState, string>;
   declare outbox: Table<SyncOutboxEntry, string>;
+  declare syncState: Table<SyncStateRecord, string>;
 
   constructor(name: string) {
     super(name);
@@ -67,6 +76,21 @@ export class RytmDB extends Dexie {
             rec['fieldClock'] = clock;
           }),
       );
+    // v3: stan sync (`syncState`); nietknięte dane startowe dostają zegary 0, żeby przegrywały
+    // z każdą prawdziwą zmianą z konta (świeże urządzenie nie nadpisuje danych konta).
+    this.version(3)
+      .stores({ syncState: 'key' })
+      .upgrade(async (tx) => {
+        const zero = (rec: Record<string, unknown>) => {
+          const fc = rec['fieldClock'];
+          if (rec['updatedAt'] !== rec['createdAt'] || rec['deletedAt'] !== undefined) return;
+          if (typeof fc !== 'object' || fc === null) return;
+          rec['fieldClock'] = Object.fromEntries(Object.keys(fc).map((k) => [k, 0]));
+        };
+        for (const [table, ids] of SEED_IDS) {
+          await tx.table(table).where('id').anyOf(ids).modify(zero);
+        }
+      });
   }
 }
 

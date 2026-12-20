@@ -197,6 +197,7 @@ async function insertIn<T extends RecordMeta, I>(
   input: object,
   id: string,
   now: number,
+  clockAt: number = now,
 ): Promise<T> {
   const parsed = ctx.schema.parse({
     ...withoutMeta(input),
@@ -206,7 +207,7 @@ async function insertIn<T extends RecordMeta, I>(
     fieldClock: {},
   });
   const fields = Object.keys(parsed).filter((k) => !META_KEYS.has(k));
-  const rec: T = { ...parsed, fieldClock: Object.fromEntries(fields.map((f) => [f, now])) };
+  const rec: T = { ...parsed, fieldClock: Object.fromEntries(fields.map((f) => [f, clockAt])) };
   await writeWithOutbox(ctx, rec, fields, now);
   return rec;
 }
@@ -730,6 +731,7 @@ export type Repositories = ReturnType<typeof createRepositories>;
  *   id nie ma wcale (także usuniętego: skasowana kategoria domyślna nie wraca),
  * - ustawienia z `timeZone` (strefa IANA urządzenia, np. z `Intl`) — gdy brak,
  * - roślina `{ growthPoints: 0, health: 3, strictMode: false }` — gdy brak.
+ * Zegary pól = 0: dane startowe przegrywają z każdą prawdziwą zmianą z konta (sync).
  */
 export async function seedDefaults(db: RytmDB, now: number, timeZone: string): Promise<void> {
   const c = contexts(db);
@@ -738,14 +740,14 @@ export async function seedDefaults(db: RytmDB, now: number, timeZone: string): P
       const id = DEFAULT_CATEGORY_ID[def.key];
       // get() widzi też tombstone — usunięta kategoria domyślna nie wraca
       if ((await db.categories.get(id)) === undefined) {
-        await insertIn(c.categories, def, id, now);
+        await insertIn(c.categories, def, id, now, 0);
       }
     }
     if ((await db.settings.get(SETTINGS_ID)) === undefined) {
-      await insertIn(c.settings, { timeZone }, SETTINGS_ID, now);
+      await insertIn(c.settings, { timeZone }, SETTINGS_ID, now, 0);
     }
     if ((await db.plant.get(PLANT_ID)) === undefined) {
-      await insertIn(c.plant, { growthPoints: 0, health: 3, strictMode: false }, PLANT_ID, now);
+      await insertIn(c.plant, { growthPoints: 0, health: 3, strictMode: false }, PLANT_ID, now, 0);
     }
   });
 }

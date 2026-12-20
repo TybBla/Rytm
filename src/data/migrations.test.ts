@@ -85,3 +85,46 @@ describe('migracja Dexie v1 → v2', () => {
     }
   });
 });
+
+describe('migracja Dexie → v3', () => {
+  it('zeruje zegary nietkniętych danych startowych, zmienionych nie rusza', async () => {
+    const name = uniqueName();
+    const raw = openV1(name);
+    await raw.table('plant').put({
+      id: 'plant',
+      createdAt: 100,
+      updatedAt: 100,
+      fieldClock: { growthPoints: 100, health: 100, strictMode: 100 },
+      growthPoints: 0,
+      health: 3,
+      strictMode: false,
+    });
+    const cat = (id: string, updatedAt: number) => ({
+      id,
+      createdAt: 100,
+      updatedAt,
+      fieldClock: { name: updatedAt },
+      name: 'N',
+      key: 'study',
+      color: 'sage',
+    });
+    await raw
+      .table('categories')
+      .bulkPut([cat('category-study', 100), cat('category-work', 500), cat('inna', 100)]);
+    raw.close();
+    const db = createDb(name);
+    try {
+      expect((await db.plant.get('plant'))?.fieldClock).toEqual({
+        growthPoints: 0,
+        health: 0,
+        strictMode: 0,
+      });
+      expect((await db.categories.get('category-study'))?.fieldClock).toEqual({ name: 0 });
+      expect((await db.categories.get('category-work'))?.fieldClock).toEqual({ name: 500 });
+      expect((await db.categories.get('inna'))?.fieldClock).toEqual({ name: 100 });
+      expect(await db.syncState.count()).toBe(0);
+    } finally {
+      db.close();
+    }
+  });
+});

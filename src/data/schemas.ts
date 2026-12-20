@@ -253,3 +253,30 @@ export const SyncOutboxEntrySchema = z.object({
   at: EpochMs,
 });
 export type SyncOutboxEntry = z.infer<typeof SyncOutboxEntrySchema>;
+
+// ---------- Stan synchronizacji (lokalny, nie synchronizowany) ----------
+
+/** Tabele na serwerze (etap 2): wszystkie synchronizowane poza `research`. */
+export const SERVER_TABLES = [
+  'categories',
+  'tasks',
+  'deadlines',
+  'sessions',
+  'notes',
+  'plant',
+  'settings',
+] as const satisfies readonly SyncedTable[];
+export const ServerTableSchema = z.enum(SERVER_TABLES);
+export type ServerTable = z.infer<typeof ServerTableSchema>;
+
+export const SYNC_STATE_KEY = 'state';
+
+/** `noteBase[id]` = `fieldClock.doc` ostatnio uzgodniony z serwerem (baza kopii konfliktu). */
+export const SyncStateRecordSchema = z.object({
+  key: z.literal(SYNC_STATE_KEY),
+  ownerId: Id.exactOptional(),
+  cursors: z.partialRecord(ServerTableSchema, z.number().nonnegative()),
+  lastSyncAt: EpochMs.exactOptional(),
+  noteBase: z.record(z.string(), z.number().nonnegative()),
+});
+export type SyncStateRecord = z.infer<typeof SyncStateRecordSchema>;

@@ -168,7 +168,7 @@ describe('DataProvider', () => {
     expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
 
     const newer = new Dexie('rytm-test-vc');
-    newer.version(3).stores({});
+    newer.version(4).stores({});
     const blocked = vi.fn();
     newer.on('blocked', blocked);
     await newer.open();
@@ -251,7 +251,7 @@ describe('DataProvider', () => {
       expect(db.isOpen()).toBe(true);
     });
     const newer = new Dexie('rytm-test-vc-mid');
-    newer.version(3).stores({});
+    newer.version(4).stores({});
     await newer.open();
     release();
     expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
@@ -284,7 +284,7 @@ describe('DataProvider', () => {
       expect(persistCalled).toBe(true);
     });
     const newer = new Dexie('rytm-test-vc-persist');
-    newer.version(3).stores({});
+    newer.version(4).stores({});
     await newer.open();
     release();
     expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
@@ -330,7 +330,7 @@ describe('DataProvider', () => {
 
       // druga instancja (nowsza wersja); tabela `notes` zadeklarowana, żeby przeżyła aktualizację
       const newer = new Dexie(name);
-      newer.version(3).stores({ notes: 'id, title, *linkedNoteIds, updatedAt' });
+      newer.version(4).stores({ notes: 'id, title, *linkedNoteIds, updatedAt' });
       await newer.open();
 
       expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('DataProvider', () => {
       expect(await screen.findByText('gotowe')).toBeInTheDocument();
       const started = Date.now();
       const newer = new Dexie(name);
-      newer.version(3).stores({});
+      newer.version(4).stores({});
       await newer.open();
       expect(Date.now() - started).toBeGreaterThanOrEqual(900);
       expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
@@ -384,7 +384,7 @@ describe('DataProvider', () => {
         </DataProvider>,
       );
       const newer = new Dexie(name);
-      newer.version(3).stores({});
+      newer.version(4).stores({});
       await newer.open();
       expect(await screen.findByText(pl.errors.dbOutdatedTitle)).toBeInTheDocument();
       expect(order).toEqual([]);
