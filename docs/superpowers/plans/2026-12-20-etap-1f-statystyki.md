@@ -53,7 +53,7 @@ Format: decyzja — dlaczego — koszt, jeśli błędna.
    - Dlaczego: to ta sama reguła, która zasila `actualMin` (§20). Autor zdecydował w 1d, że porzucone ≥ 1 min się liczą, więc statystyki i eksport badawczy mówią to samo.
    - Koszt: trwająca sesja pojawia się w statystykach dopiero po końcu (`useLiveQuery` odświeży ekran). Do opisu w metodologii (Task 12).
 2. **Dzień i tydzień:** sesja należy do dnia swojego `startedAt` w `settings.timeZone` (`toDayKey`), także gdy przekracza północ. Tydzień to tydzień ISO poniedziałek–niedziela (`isoWeek`). Zmiana strefy w Ustawieniach przelicza historię w nowej strefie.
-   - Dlaczego: tak samo liczy `activeDays`/`streak` z 1c, więc seria i słupki się zgadzają.
+   - Dlaczego: strefa i dzień startu jak w `activeDays`/`streak` z 1c. Uwaga: seria liczy tylko sesje `completed`, a „dni z sesją” w podsumowaniu także porzucone ≥ 1 min (metodologia §7.9 pkt 8).
    - Koszt: sesja 23:50–00:15 cała trafia na dzień startu.
 3. **Wybór tygodnia:** w URL jako `?tydzien=YYYY-MM-DD` (`StatsSearchSchema`). Dowolny dzień normalizuje się do poniedziałku (`weekStart`). Wartość niepoprawna albo z przyszłości daje bieżący tydzień (`replace`). Brak parametru = bieżący tydzień. Przyciski „‹ Poprzedni” / „Następny ›” (44 px, `aria-label` z zakresem dat). „Następny” jest wyłączony na bieżącym tygodniu. „Poprzedni” jest wyłączony na tygodniu najstarszej sesji liczonej lub ukończonego zadania; bez danych jest wyłączony.
    - Dlaczego: URL jak w 1c (`?widok=`), działa „wstecz” przeglądarki.

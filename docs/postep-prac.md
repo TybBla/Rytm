@@ -44,7 +44,7 @@ Każdy etap przechodzi przez te kroki:
 | T11 E2E i dokumentacja | `e2e/notes.spec.ts` (autozapis, zamknięcie w oknie debounce, cofanie, IME, linki, wklejka, dwie karty, aktualizacja bazy, eksport, druk, NFR1, telefon, axe, 360 px, przesuwanie palcem), poprawione dwa niestabilne testy Fokusu, dokumentacja | Vitest, typecheck, lint, build, e2e (Chromium + Pixel 7) |
 | T12 Animacje zakładek | przejście 220 ms po kliknięciu zakładki, przesuwanie palcem do sąsiedniej (próg 30% szerokości albo szybki ruch), wyłączone w dialogach, polach tekstowych, podczas sesji Fokus i na szerokim ekranie; bez animacji przy „ograniczonym ruchu” | przegląd (zatwierdzony) + runda drobnych poprawek |
 
-Stan: Vitest 1209/1209, e2e (Chromium + Pixel 7) 72 przeszło, typecheck i lint czyste. Główny chunk 911,21 kB przy limicie 916 kB; Notatki, Ustawienia, edytor i druk ładują się dopiero po wejściu w zakładkę. Firefox i WebKit nie były uruchamiane lokalnie.
+Stan: Vitest 1209/1209, e2e (Chromium + Pixel 7) 72 przeszło, typecheck i lint czyste. Główny chunk 911,21 kB przy limicie 916 kB (1e); Notatki, Ustawienia, edytor i druk ładują się dopiero po wejściu w zakładkę. Firefox i WebKit nie były uruchamiane lokalnie.
 
 Pomiar NFR1 (500 notatek po 10 linków, Chromium, czas w stronie):
 
@@ -96,16 +96,15 @@ Pomiar NFR1 w 1f (Chromium, czas w stronie; budżet w nawiasie):
 
 **Decyzje 1f do Twojej oceny:** Ruling 1 (porzucone sesje ≥ 1 min liczą się do minut skupienia; opisane w metodologii §7.9), Ruling 10 (w fazie A ukryte trafność i współczynniki; metodologia §7.9), Ruling 3 (tylko widok tygodnia, bez miesiąca), Rulingi 9 i 22 (bez „Najlepszego dnia” i delty +12%), Ruling 24 (grafika rośliny do oceny wizualnej), Ruling 13 (jasne słupki mają kontrast < 3:1, wartości są w tekście i tabeli), Ruling 20 (wyłączenie trybu ścisłego przywraca pełne zdrowie rośliny).
 
-**Do Twojej decyzji (1f, z realizacji):**
+**Do Twojej decyzji (lub promotora):**
 - Kolor kropki „Czytanie” na skali współczynnika (#b08a3e z makiety) ma kontrast ok. 2,85:1; kropka ma etykietę tekstową, ale kolor czeka na decyzję.
 - Opadanie liści w stanie „Zaniedbana” jest słabo widoczne; do oceny, czy wzmocnić.
 - Ocena rysunku rośliny (Ruling 24), zrzuty w `docs/mockups/1f-roslina/`.
-- W zainstalowanej PWA na iOS nie ma linku wyjścia z trwającej sesji Fokus.
+- W zainstalowanej PWA na iOS nie ma linku wyjścia z trwającej sesji Fokus (zweryfikowane w kodzie: `FocusSessionView` bez linku i `navigate`, `AppLayout` ukrywa `NavBar` w trybie immersyjnym).
+- Dwie definicje „dnia aktywnego”: seria liczy tylko sesje ukończone, a „dni z sesją” w podsumowaniu tygodnia także porzucone ≥ 1 min (opisane w metodologii §7.9 pkt 8); do decyzji, czy ujednolicić (zmiana kodu).
 - Budżet precache podniesiony do 2,75 MB (Recharts w precache dla offline).
 - Pomiary w CI (Lighthouse, zrzuty, NFR) pojawią się dopiero po scaleniu; zrzuty wizualne mają krok nieblokujący, do czasu pierwszego stabilnego przebiegu.
-
-**Do Twojej decyzji (lub promotora):**
-- Ruling 3: kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Zrzuty pasków narzędzi pokazałem po T8; paleta nadal czeka na Twoją ocenę wizualną.
+- Ruling 3 (1e): kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Zrzuty pasków narzędzi pokazałem po T8; paleta nadal czeka na Twoją ocenę wizualną.
 - Ruling 29 (1e): „liczba linków” w eksporcie badawczym liczy tylko żywe notatki; zapisane w metodologii §7.9.
 - Ruling 10 (1d, potwierdzony przez Ciebie): przerwane sesje od 1 minuty liczą się do czasu faktycznego; zapisane w metodologii §7.9.
 - Ruling 19: pominąłem filtr „Do powtórki” z makiety, bo nie ma go w specyfikacji.

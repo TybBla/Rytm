@@ -41,7 +41,7 @@
 ### iPhone (PWA dodana do ekranu głównego)
 - [ ] Dotknięcie słupka na wykresie minut pokazuje tooltip, a przewijanie strony palcem po wykresie działa (wykres nie przechwytuje gestu).
 - [ ] Roślina „Zaniedbana” (tryb ścisły, minimalne zdrowie) wygląda spokojnie, nie alarmująco.
-- [ ] W zainstalowanej PWA z trwającą sesją Fokus da się wyjść na inny ekran (brak linku wyjścia z sesji na iOS jest znany; sprawdź, czy nie blokuje).
+- [ ] W zainstalowanej PWA z trwającą sesją Fokus da się wyjść na inny ekran (brak wyjścia z trwającej sesji Fokus w zainstalowanej PWA — zweryfikowane w kodzie: `FocusSessionView` nie ma linku ani `navigate`, a `AppLayout` ukrywa `NavBar` w trybie immersyjnym; sprawdź, czy da się wyjść systemowym gestem).
 
 ### Android (Chrome)
 - [ ] Pomiar wejścia w Statystyki na słabym telefonie (stoper od dotknięcia zakładki do pełnej treści, po wcześniejszej wizycie na Dziś): ≤ 3 s.
