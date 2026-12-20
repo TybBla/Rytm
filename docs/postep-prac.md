@@ -12,7 +12,7 @@ Kolejność etapów pochodzi z `docs/superpowers/plans/2026-12-18-roadmap.md`, a
 | 1c | Dziś / Tydzień, Terminy, dodawanie zadań | zrobione, na main |
 | 1d | Fokus: sesja, blokada kart, powiadomienia, podsumowanie | zrobione, na main |
 | Dziś v1 | Przeprojektowanie Dziś (wariant 1, białe bloki, kolorowe godziny) | zrobione, na main (0d3ebe3) |
-| **1e** | **Notatki: TipTap, `[[linki]]`, backlinki, eksport MD/HTML, druk + animacje zakładek** | zadania T1–T12 zrobione na gałęzi `etap-1e`; czeka przegląd końcowy i scalenie |
+| **1e** | **Notatki: TipTap, `[[linki]]`, backlinki, eksport MD/HTML, druk + animacje zakładek** | zrobione, na main (przegląd końcowy + fala poprawek) |
 | 1f | Statystyki, roślina, podsumowanie tygodnia; NFR1, axe, Lighthouse, code-splitting | do zrobienia |
 
 ## 2. Jak pracuję
@@ -56,11 +56,11 @@ Pomiar NFR1 (500 notatek po 10 linków, Chromium, czas w stronie):
 
 ## 4. Gdzie jestem teraz
 
-Wszystkie zadania etapu 1e (T1–T12) są zrobione i zacommitowane na gałęzi `etap-1e`. Zostały: przegląd końcowy całej gałęzi, jedna fala poprawek z odłożonych drobiazgów i scalenie do `main`.
+Etap 1e jest skończony i scalony do `main` (przegląd końcowy: gotowe po poprawkach; fala poprawek przejrzana i zatwierdzona). Następny krok: plan etapu 1f.
 
 ## 5. Co zostało
 
-**Etap 1e:** przegląd końcowy, fala poprawek (m.in. `hourCycle h23`, klucz `taskSheet.newNoteError`, `TaskSheet` gubi niezapisane zmiany formularza przy „Nowa notatka z tego zadania”, drobiazgi z testów FocusSummary), fast-forward do `main` i push.
+**Etap 1e:** zrobione.
 
 **Etap 1f:** Statystyki (Recharts), roślina, podsumowanie tygodnia, Lighthouse, dalszy podział kodu, odłożone drobiazgi z dzienników.
 
