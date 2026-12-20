@@ -15,6 +15,7 @@ import {
 } from '@/app/routes';
 import { BacklinksPanel } from './BacklinksPanel';
 import { DeleteNoteDialog } from './DeleteNoteDialog';
+import { isDocEmpty, normalizeDoc } from '@/domain/noteDoc';
 import { exportNote } from './export/exportNote';
 import { NoteHeader } from './NoteHeader';
 import { NoteTitlesContext } from './noteTitles';
@@ -187,6 +188,11 @@ function NoteEditor({
               .then(async () => {
                 const saved = session.saveStateNow() !== 'error' && (await db.notes.get(id));
                 if (!saved) throw new Error('not saved');
+                // Notatka zapisana, ale pusta (np. skasowano wszystko po utworzeniu): nic do druku
+                if (saved.title.trim() === '' && isDocEmpty(normalizeDoc(saved.doc))) {
+                  toast(t('notes.print.empty'));
+                  return;
+                }
                 await navigate(notePrintHref(id), { state: { autoPrint: true } });
               })
               .catch(() => {

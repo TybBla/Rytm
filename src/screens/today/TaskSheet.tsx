@@ -31,7 +31,7 @@ import {
 } from '@/data/schemas';
 import { addDays, type DayKey } from '@/domain/day';
 import { buildEstimateFields, suggestionHidden } from '@/domain/estimate';
-import { suggestEstimate, type CompletedEstimate } from '@/domain/realism';
+import { suggestEstimate, toCompletedEstimates } from '@/domain/realism';
 import { categoryName } from './categoryName';
 import { CHIP as chip } from './styles';
 import { useTaskActions } from './useTaskActions';
@@ -88,21 +88,6 @@ function durationKey(min: number | undefined): string {
   if (min === undefined) return '';
   const s = String(min);
   return (PRESETS as readonly string[]).includes(s) ? s : CUSTOM;
-}
-
-function toCompleted(history: Task[]): CompletedEstimate[] {
-  return history.flatMap((h): CompletedEstimate[] =>
-    h.doneAt === undefined
-      ? []
-      : [
-          {
-            estimateMin: h.estimateMin,
-            actualMin: h.actualMin,
-            doneAt: h.doneAt,
-            categoryId: h.categoryId,
-          },
-        ],
-  );
 }
 
 interface FormProps {
@@ -185,7 +170,7 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
   const suggestion =
     data === undefined || ownMin === undefined
       ? undefined
-      : suggestEstimate(ownMin, toCompleted(data.history), categoryId, {
+      : suggestEstimate(ownMin, toCompletedEstimates(data.history), categoryId, {
           hidden: suggestionHidden(data.research, nowMs, settings.timeZone),
         });
   const visible = existing === undefined ? suggestion : undefined;
@@ -193,7 +178,7 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
   const dirty =
     task !== undefined &&
     (trimmed !== task.title ||
-      day !== task.plannedFor ||
+      day !== (task.plannedFor ?? defaultDay) ||
       start !== (task.plannedStart ?? '') ||
       categoryId !== task.categoryId ||
       firstStep.trim() !== (task.firstStep ?? '') ||
@@ -208,6 +193,8 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
       suggestion,
       ...(existing === undefined ? {} : { existing }),
     });
+    // zadanie bez plannedFor z nieruszonym dniem zostaje bez plannedFor (Ruling 29a)
+    const keepUnplanned = task !== undefined && task.plannedFor === undefined && day === defaultDay;
     const base = {
       title: trimmed,
       plannedFor: DayKeySchema.parse(day),
@@ -233,7 +220,11 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
       await repos.tasks.update(
         task.id,
         {
-          ...base,
+          title: base.title,
+          ...(keepUnplanned ? {} : { plannedFor: base.plannedFor }),
+          plannedStart: base.plannedStart,
+          categoryId: base.categoryId,
+          firstStep: base.firstStep,
           estimateInitialMin: fields.estimateInitialMin,
           estimateMin: fields.estimateMin,
           suggestedMin: fields.suggestedMin,

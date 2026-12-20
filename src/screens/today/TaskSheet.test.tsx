@@ -466,6 +466,54 @@ describe('TaskSheet: nowa notatka z zadania', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(`/notatki/${note?.id ?? ''}`);
   });
 
+  describe('zadanie bez plannedFor (Ruling 29a)', () => {
+    const seedUnplanned = (): Promise<Task> =>
+      createRepositories(db).tasks.create(
+        { title: 'Zadanie A', actualMin: 0, done: false, source: 'user' },
+        NOW,
+      );
+
+    it('„Nowa notatka” jest aktywna, a zadanie zostaje bez plannedFor', async () => {
+      const task = await seedUnplanned();
+      const user = userEvent.setup();
+      renderSheet(task);
+      const btn = await screen.findByRole('button', { name: pl.taskSheet.newNote });
+      expect(btn).toBeEnabled();
+      await user.click(btn);
+      await waitFor(async () => {
+        expect(await db.notes.count()).toBe(1);
+      });
+      const [note] = await db.notes.toArray();
+      expect(note?.title).toBe('Zadanie A');
+      const rec = await db.tasks.get(task.id);
+      expect(rec?.plannedFor).toBeUndefined();
+    });
+
+    it('zmiana tytułu bez ruszania dnia nie planuje zadania na dziś', async () => {
+      const task = await seedUnplanned();
+      const user = userEvent.setup();
+      renderSheet(task);
+      const title = await screen.findByLabelText(pl.taskSheet.title);
+      await user.type(title, ' 2');
+      await user.click(saveBtn());
+      await waitFor(async () => {
+        expect((await db.tasks.get(task.id))?.title).toBe('Zadanie A 2');
+      });
+      expect((await db.tasks.get(task.id))?.plannedFor).toBeUndefined();
+    });
+
+    it('zmiana dnia na jutro + Zapisz ustawia plannedFor', async () => {
+      const task = await seedUnplanned();
+      const user = userEvent.setup();
+      renderSheet(task);
+      await user.click(await screen.findByRole('radio', { name: pl.taskSheet.tomorrow }));
+      await user.click(saveBtn());
+      await waitFor(async () => {
+        expect((await db.tasks.get(task.id))?.plannedFor).toBe(addDays(TODAY, 1));
+      });
+    });
+  });
+
   it('podwójne kliknięcie tworzy jedną notatkę', async () => {
     const task = await seed('Zadanie A');
     renderSheet(task);

@@ -7,7 +7,7 @@ import { useActiveSession, useDb, useRepos } from '@/app/hooks';
 import { parseSearch, TodaySearchSchema } from '@/app/routes';
 import { suggestionHidden } from '@/domain/estimate';
 import { isNeglected, plantStage } from '@/domain/plant';
-import { realismCoefficient, type CompletedEstimate } from '@/domain/realism';
+import { realismCoefficient, toCompletedEstimates } from '@/domain/realism';
 import { selectTeraz, streakFor, streakWindowStartMs } from '@/domain/today';
 import type { DayKey } from '@/domain/day';
 import type { Category, Deadline, Settings, Task } from '@/data/schemas';
@@ -193,18 +193,7 @@ function NowSection({
     task.suggestionDecision !== 'accepted' &&
     task.suggestedMin !== task.estimateMin
   ) {
-    const completed = history.flatMap((h): CompletedEstimate[] =>
-      h.doneAt === undefined
-        ? []
-        : [
-            {
-              estimateMin: h.estimateMin,
-              actualMin: h.actualMin,
-              doneAt: h.doneAt,
-              categoryId: h.categoryId,
-            },
-          ],
-    );
+    const completed = toCompletedEstimates(history);
     const coef = realismCoefficient(completed, task.categoryId);
     if (coef !== null) suggestionRow = { k: coef.k, min: task.suggestedMin };
   }

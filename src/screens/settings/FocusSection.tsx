@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { browserNotifyEnv, type NotifyEnv } from '@/app/focus/notify';
 import { useDb, useRepos } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -33,8 +34,11 @@ export function FocusSection({
   }, [notifyEnv]);
   const repos = useRepos();
   const db = useDb();
+  const failed = (): void => {
+    toast.error(t('settings.saveError'));
+  };
   const save = (changes: Parameters<typeof repos.settings.update>[0]): void => {
-    void repos.settings.update(changes, Date.now());
+    repos.settings.update(changes, Date.now()).catch(failed);
   };
   /** Odczyt, przycięcie i zapis w jednej transakcji — szybkie kliknięcia nie gubią kroków. */
   const step = (
@@ -98,7 +102,7 @@ export function FocusSection({
         hint={t('settings.focus.strictHint')}
         checked={plant?.strictMode ?? false}
         onCheckedChange={(on) => {
-          void repos.plant.setStrictMode(on, Date.now());
+          repos.plant.setStrictMode(on, Date.now()).catch(failed);
         }}
       />
       <div className="flex flex-col gap-1 py-1">

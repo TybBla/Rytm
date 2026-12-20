@@ -38,6 +38,7 @@ export const en: Translation = {
   },
   settings: {
     title: 'Settings',
+    saveError: 'Could not save the setting. Try again.',
     appearance: {
       title: 'Appearance',
       language: 'Language',
@@ -251,6 +252,7 @@ export const en: Translation = {
     },
     print: {
       notSaved: 'Cannot print — the note is not saved',
+      empty: 'Empty note — nothing to print.',
       back: 'Back',
       print: 'Print',
     },
@@ -443,6 +445,7 @@ export const en: Translation = {
     noTime: 'no time',
     streakZero: 'Start a streak today',
     growthLabel: 'Growth: stage {{n}} of 5',
+    neglectedLabel: 'neglected',
     modeLabel: 'View range',
     modeToday: 'Today',
     modeWeek: 'Week',

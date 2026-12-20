@@ -59,7 +59,11 @@ export function TodayHeader({
         </ToggleGroup>
         <div
           role="img"
-          aria-label={`${t('today.growthLabel', { n: stage })}, ${streakText}`}
+          aria-label={[
+            t('today.growthLabel', { n: stage }),
+            ...(neglected ? [t('today.neglectedLabel')] : []),
+            streakText,
+          ].join(', ')}
           className="ml-auto flex min-w-0 items-center gap-2"
         >
           <PlantRing stage={stage} size="header" neglected={neglected} />

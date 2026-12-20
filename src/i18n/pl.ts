@@ -37,6 +37,7 @@ export const pl = {
   },
   settings: {
     title: 'Ustawienia',
+    saveError: 'Nie udało się zapisać ustawienia. Spróbuj ponownie.',
     appearance: {
       title: 'Wygląd',
       language: 'Język',
@@ -248,6 +249,7 @@ export const pl = {
     },
     print: {
       notSaved: 'Nie można drukować — notatka nie jest zapisana',
+      empty: 'Pusta notatka — nie ma czego drukować.',
       back: 'Wróć',
       print: 'Drukuj',
     },
@@ -440,6 +442,7 @@ export const pl = {
     noTime: 'bez godziny',
     streakZero: 'Zacznij serię dziś',
     growthLabel: 'Wzrost: etap {{n}} z 5',
+    neglectedLabel: 'zaniedbana',
     modeLabel: 'Zakres widoku',
     modeToday: 'Dziś',
     modeWeek: 'Tydzień',

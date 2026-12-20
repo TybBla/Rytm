@@ -7,33 +7,18 @@ import { useFocusActions } from '@/app/focus/store';
 import { useRepos, useSettings } from '@/app/hooks';
 import { noteHref, ROUTES } from '@/app/routes';
 import { useClock } from '@/app/useClock';
-import type { FocusSession, Settings, Task } from '@/data/schemas';
+import type { FocusSession, Settings } from '@/data/schemas';
 import { toDayKey } from '@/domain/day';
 import { suggestionHidden } from '@/domain/estimate';
 import { countedActiveMin, planVsActual, type PlanVsActual } from '@/domain/focus';
 import { MIN_GROWTH_SESSION_MS } from '@/domain/plant';
-import { suggestEstimate, type CompletedEstimate, type Suggestion } from '@/domain/realism';
+import { suggestEstimate, toCompletedEstimates, type Suggestion } from '@/domain/realism';
 import { MIN_COUNTED_MS } from '@/domain/session';
 import type { Lang } from '@/i18n';
 import { NotifyOptIn } from './NotifyOptIn';
 import { useBusyAction } from './useBusyAction';
 
 const HISTORY_LIMIT = 10_000;
-
-function toCompleted(history: Task[]): CompletedEstimate[] {
-  return history.flatMap((h): CompletedEstimate[] =>
-    h.doneAt === undefined
-      ? []
-      : [
-          {
-            estimateMin: h.estimateMin,
-            actualMin: h.actualMin,
-            doneAt: h.doneAt,
-            categoryId: h.categoryId,
-          },
-        ],
-  );
-}
 
 const PRIMARY =
   'bg-field text-on-field rounded-button h-13 w-full px-4 text-base font-semibold disabled:opacity-50';
@@ -88,7 +73,7 @@ function Summary({ session, settings }: { session: FocusSession; settings: Setti
   const suggestion: Suggestion | null =
     hidden || task?.estimateMin === undefined
       ? null
-      : suggestEstimate(task.estimateMin, toCompleted(data.history), task.categoryId);
+      : suggestEstimate(task.estimateMin, toCompletedEstimates(data.history), task.categoryId);
   const ratioFmt = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
   const distractions = session.distractions.length;
   const plantGrew = completed && session.accumulatedActiveMs >= MIN_GROWTH_SESSION_MS;

@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Fragment, StrictMode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
 import type { TabCoordinator } from '@/app/focus/tabCoordinator';
@@ -57,6 +58,7 @@ beforeEach(async () => {
   bus = new ChannelBus();
 });
 afterEach(async () => {
+  toast.dismiss(); // toasty sonnera są globalne: „Cofnij” z poprzedniego testu zdublowałby przycisk
   vi.useRealTimers();
   db.close();
   await db.delete();
@@ -161,6 +163,27 @@ describe('NoteEditorScreen', () => {
     await user.click(await screen.findByRole('menuitem', { name: pl.notes.export.print }));
     expect(await screen.findByText(pl.notes.print.notSaved)).toBeVisible();
     expect(screen.getByTestId('loc-a')).toHaveTextContent('/notatki/szkic-druk');
+  });
+
+  it('Drukuj: notatka utworzona w tej wizycie i opróżniona → toast „pusta”, bez druku i usunięcia', async () => {
+    const user = userEvent.setup();
+    openTab('/notatki/szkic-pusta?nowa=1');
+    await ownerEditor();
+    const title = screen.getByRole('textbox', { name: pl.notes.editor.titleLabel });
+    await user.type(title, 'X');
+    await waitFor(async () => {
+      expect((await db.notes.get('szkic-pusta'))?.title).toBe('X');
+    }, SAVE_WAIT);
+    await user.clear(title);
+    await waitFor(async () => {
+      expect((await db.notes.get('szkic-pusta'))?.title).toBe('');
+    }, SAVE_WAIT);
+    await user.click(screen.getByRole('button', { name: pl.notes.editor.more }));
+    await user.click(await screen.findByRole('menuitem', { name: pl.notes.export.print }));
+    expect(await screen.findByText(pl.notes.print.empty)).toBeVisible();
+    expect(screen.getByTestId('loc-a')).toHaveTextContent('/notatki/szkic-pusta');
+    expect(screen.getByTestId('loc-a').textContent).not.toContain('druk');
+    expect(await db.notes.get('szkic-pusta')).toBeDefined();
   });
 
   it('Drukuj: zapisana notatka → przejście na /druk', async () => {
