@@ -11,7 +11,9 @@ export default defineConfig({
     { name: 'webkit', testIgnore: VISUAL, use: { ...devices['Desktop Safari'] } },
     { name: 'Pixel 7', testIgnore: VISUAL, use: { ...devices['Pixel 7'] } },
     {
-      // Zrzuty wizualne (Linux/Chromium): wzorce `-visual-linux` w e2e/visual.spec.ts-snapshots/
+      // Zrzuty wizualne (Chromium). Wzorce `-visual-linux` powstają WYŁĄCZNIE na Linuksie (WSL,
+      // Docker albo artefakt `visual-results` z CI). Projekt nie wchodzi do `npm run e2e`
+      // (lista projektów w package.json); uruchamia go `npm run e2e:visual` (w CI osobny krok).
       name: 'visual',
       testMatch: VISUAL,
       use: {

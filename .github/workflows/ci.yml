@@ -24,6 +24,17 @@ jobs:
         run: |
           npx playwright install --with-deps
           npm run e2e -- --grep-invert @nfr
+      - name: Zrzuty wizualne (Linux, nie blokują)
+        id: visual
+        if: ${{ hashFiles('e2e/**') != '' }}
+        continue-on-error: true
+        run: npm run e2e:visual
+      - name: Wyniki zrzutów (przy różnicach)
+        if: ${{ steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-results
+          path: test-results/
       - name: NFR1 (Chromium, sekwencyjnie)
         if: ${{ hashFiles('e2e/**') != '' }}
         run: npm run e2e:nfr -- --retries=2

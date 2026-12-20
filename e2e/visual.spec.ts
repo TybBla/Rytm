@@ -58,11 +58,11 @@ const SHOT = {
   fullPage: true,
 } as const;
 
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, mask: Locator[] = []): Promise<void> {
   await settle(page);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
   const style = tall ? await page.addStyleTag({ content: HIDE_FIXED_NAV }) : undefined;
-  await expect(page).toHaveScreenshot(name, SHOT);
+  await expect(page).toHaveScreenshot(name, { ...SHOT, mask });
   await style?.evaluate((el) => {
     el.parentNode?.removeChild(el);
   });
@@ -105,7 +105,8 @@ test('Notatki: lista i edytor', async ({ page }) => {
   await shot(page, 'notatki-lista.png');
   await open(page, `/notatki/${RICH_NOTE_ID}`, page.locator('.ProseMirror'));
   await expect(page.locator('.ProseMirror table')).toBeVisible();
-  await shot(page, 'notatka-edytor.png');
+  // emoji callouta zależy od czcionki systemowej (różni się między środowiskami), więc maska
+  await shot(page, 'notatka-edytor.png', [page.locator('.note-callout-emoji')]);
 });
 
 test('Statystyki: dane, pusto, faza A, ustawienia', async ({ page }) => {
