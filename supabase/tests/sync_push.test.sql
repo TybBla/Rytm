@@ -1,7 +1,7 @@
 -- sync_push: scalanie LWW per pole (jak mergeRecords), rev, konflikty notatek, purge_tombstones.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(26);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -69,6 +69,17 @@ select is((select data->>'doc' from public.notes where id = 'n1' and owner_id = 
 select is(
   public.sync_push('notes', '[{"id":"n1","data":{"doc":"V"},"field_clock":{"doc":7},"created_at":1,"updated_at":7,"base_doc_clock":6}]'),
   '{"conflicts":[]}'::jsonb, 'no conflict when base is current');
+
+-- 7b. Brak base_doc_clock = 0: konflikt nadal wykrywany.
+select public.sync_push('notes', '[{"id":"n2","data":{"doc":"P"},"field_clock":{"doc":2},"created_at":1,"updated_at":2}]');
+select is(
+  public.sync_push('notes', '[{"id":"n2","data":{"doc":"Q"},"field_clock":{"doc":3},"created_at":1,"updated_at":3}]'),
+  '{"conflicts":[{"id":"n2","doc":"P","field_clock_doc":2}]}'::jsonb, 'missing base_doc_clock treated as 0');
+select is(
+  public.sync_push('notes', '[{"id":"n2","data":{"doc":"R"},"field_clock":{"doc":4},"created_at":1,"updated_at":4,"base_doc_clock":null}]'),
+  '{"conflicts":[{"id":"n2","doc":"Q","field_clock_doc":3}]}'::jsonb, 'null base_doc_clock treated as 0');
+select throws_ok($$select public.sync_push('notes', '[{"id":"n2","data":{"doc":"S"},"field_clock":{"doc":5},"created_at":1,"updated_at":5,"base_doc_clock":"3"}]')$$, '22023', null, 'non-number base_doc_clock rejected');
+select throws_ok($$select public.sync_push('tasks', '[{"id":"t9","data":{"updatedAt":5},"field_clock":{},"created_at":1,"updated_at":1}]')$$, '22023', null, 'reserved key in data rejected');
 
 -- 8. purge_tombstones: tylko starsze niż 90 dni.
 reset role;

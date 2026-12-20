@@ -123,6 +123,12 @@ begin
       or jsonb_typeof(r->'deleted_at') not in ('number', 'null') then
       raise exception 'sync_push: invalid row %', left(r::text, 200) using errcode = '22023';
     end if;
+    if r->'data' ?| array['id', 'createdAt', 'updatedAt', 'deletedAt', 'fieldClock', 'ownerId'] then
+      raise exception 'sync_push: reserved key in data %', left(r::text, 200) using errcode = '22023';
+    end if;
+    if jsonb_typeof(r->'base_doc_clock') not in ('number', 'null') and (r ? 'base_doc_clock') then
+      raise exception 'sync_push: invalid base_doc_clock' using errcode = '22023';
+    end if;
     inc := jsonb_build_object(
       'data', r->'data', 'field_clock', r->'field_clock',
       'created_at', r->'created_at', 'updated_at', r->'updated_at',
@@ -141,10 +147,19 @@ begin
         'updated_at', updated_at, 'deleted_at', deleted_at)
       from public.%I where owner_id = $1 and id = $2 for update$q$, p_table)
       into ex using uid, r->>'id';
+    if ex is null then
+      -- wiersz zniknął między insertem a blokadą (purge) — wstaw scalony (przychodzący) wiersz
+      execute format($q$
+        insert into public.%I (owner_id, id, data, field_clock, created_at, updated_at, deleted_at)
+        values ($1, $2, $3, $4, $5, $6, $7) on conflict (owner_id, id) do nothing$q$, p_table)
+        using uid, r->>'id', inc->'data', inc->'field_clock', (inc->>'created_at')::bigint,
+          (inc->>'updated_at')::bigint, (inc->>'deleted_at')::bigint;
+      continue;
+    end if;
     m := public.sync_merge(ex, inc);
 
-    if p_table = 'notes' and jsonb_typeof(r->'base_doc_clock') = 'number' then
-      base := (r->>'base_doc_clock')::numeric;
+    if p_table = 'notes' then
+      base := coalesce((r->>'base_doc_clock')::numeric, 0);
       ex_doc := coalesce((ex->'field_clock'->>'doc')::numeric, 0);
       in_doc := coalesce((inc->'field_clock'->>'doc')::numeric, 0);
       if ex_doc > base and in_doc > base and (ex->'data'->'doc') is distinct from (inc->'data'->'doc') then
@@ -203,6 +218,7 @@ revoke all on function public.sync_merge(jsonb, jsonb) from public, anon;
 revoke all on function public.sync_push(text, jsonb) from public, anon;
 revoke all on function public.delete_account() from public, anon;
 revoke all on function public.purge_tombstones() from public, anon, authenticated;
+-- sync_merge zostaje dostępne dla authenticated: sync_push jest security invoker i wywołuje je jako użytkownik.
 grant execute on function public.sync_merge(jsonb, jsonb) to authenticated;
 grant execute on function public.sync_push(text, jsonb) to authenticated;
 grant execute on function public.delete_account() to authenticated;
