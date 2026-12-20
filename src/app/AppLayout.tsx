@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { matchPath, Outlet, useLocation } from 'react-router';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
@@ -8,6 +8,7 @@ import { FocusRuntime, type FocusRuntimeDeps } from './focus/FocusRuntime';
 import { useServiceWorkerNavigate } from './focus/swMessages';
 import { useFocusStore } from './focus/store';
 import { useActiveSession } from './hooks';
+import { prefetchFocus } from './lazy/prefetch';
 import { NavBar } from './NavBar';
 import { ROUTES } from './routes';
 import { UpdatePrompt } from './UpdatePrompt';
@@ -24,6 +25,10 @@ export function AppLayout() {
   const mainRef = useRef<HTMLElement>(null);
   // Task 12: przesunięcie palcem między zakładkami (tylko na dokładnych ścieżkach zakładek)
   const swipe = useTabSwipe(mainRef);
+  // Ruling 17: chunk ekranu Fokus w tle (bezczynność), żeby start sesji z Dziś nie czekał
+  useEffect(() => {
+    prefetchFocus();
+  }, []);
   // Ruling 24: sesja (także wstrzymana) na /fokus jest pełnoekranowa — bez nawigacji
   // Ruling 27: druk notatki bez nawigacji i banera sesji (FocusRuntime dalej działa)
   const printing = matchPath(ROUTES.notePrint, pathname) !== null;

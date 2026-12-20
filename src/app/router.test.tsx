@@ -1,15 +1,27 @@
 import { render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n, pl } from '@/i18n';
 import { routes } from './router';
 
 // cast: atrapa sesji — tylko `status` czyta AppLayout; null = brak sesji
-const state = vi.hoisted(() => ({ session: null as { status: string } | null | undefined }));
+const state = vi.hoisted(() => ({
+  session: null as { status: string } | null | undefined, // cast: atrapa sesji (jw.)
+  runtimeMounts: 0,
+}));
 
 // UpdatePrompt wymaga DataProvider i rejestracji SW, FocusRuntime — bazy; tu niepotrzebne
 vi.mock('./UpdatePrompt', () => ({ UpdatePrompt: () => null }));
-vi.mock('./focus/FocusRuntime', () => ({ FocusRuntime: () => null }));
+// atrapa silnika liczy montowania: błąd chunka ekranu Fokus nie może go odmontować
+vi.mock('./focus/FocusRuntime', () => ({
+  FocusRuntime: function FocusRuntimeStub() {
+    useEffect(() => {
+      state.runtimeMounts += 1;
+    }, []);
+    return null;
+  },
+}));
 // baner sesji czyta ustawienia (DataProvider) — testowany w FocusSessionView.test
 vi.mock('@/screens/focus/ActiveSessionBanner', () => ({ ActiveSessionBanner: () => null }));
 vi.mock('./hooks', async (importOriginal) => ({
@@ -17,7 +29,9 @@ vi.mock('./hooks', async (importOriginal) => ({
   useActiveSession: () => state.session,
 }));
 // ekrany z danymi nie są tu testowane
-vi.mock('@/screens/FocusScreen', () => ({ FocusScreen: () => <p>fokus</p> }));
+const focusStub = vi.hoisted(() => () => ({ FocusScreen: () => <p>fokus</p> }));
+vi.mock('@/screens/FocusScreen', focusStub);
+vi.mock('@/screens/StatsScreen', () => ({ StatsScreen: () => <p>statystyki</p> }));
 vi.mock('@/screens/notes/NoteEditorScreen', () => ({
   NoteEditorScreen: () => <p>edytor-zaślepka</p>,
 }));
@@ -32,6 +46,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   state.session = null;
+  state.runtimeMounts = 0;
 });
 
 function renderAt(url: string) {
@@ -58,10 +73,10 @@ describe('AppLayout: pełny ekran sesji (Ruling 24)', () => {
     expect(nav()).not.toBeNull();
   });
 
-  it('/fokus z sesją running lub paused → bez nawigacji', () => {
+  it('/fokus z sesją running lub paused → bez nawigacji', async () => {
     state.session = { status: 'paused' };
     renderAt('/fokus');
-    expect(screen.getByText('fokus')).toBeVisible();
+    expect(await screen.findByText('fokus')).toBeVisible();
     expect(nav()).toBeNull();
   });
 
@@ -69,6 +84,53 @@ describe('AppLayout: pełny ekran sesji (Ruling 24)', () => {
     state.session = { status: 'running' };
     renderAt('/');
     expect(nav()).not.toBeNull();
+  });
+});
+
+/** Świeży moduł routera: `React.lazy` pamięta wynik pierwszego `import()` (także prefetchu). */
+async function freshRouter(url: string) {
+  vi.resetModules();
+  const fresh = await import('./router');
+  const router = createMemoryRouter(fresh.routes, { initialEntries: [url] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+describe('leniwe ekrany Fokus i Statystyki (Ruling 17)', () => {
+  afterEach(() => {
+    vi.doMock('@/screens/FocusScreen', focusStub);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['/fokus', 'fokus'],
+    ['/fokus?sesja=abc', 'fokus'],
+    ['/fokus?zadanie=abc', 'fokus'],
+    ['/statystyki', 'statystyki'],
+  ])('%s: najpierw RouteLoading, potem ekran', async (url, text) => {
+    await freshRouter(url);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByText(text)).toBeNull();
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('odrzucony chunk Fokusu → „Odśwież”, nawigacja i silnik sesji zostają', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.session = { status: 'running' };
+    // odrzucony `import()` chunka (offline bez precache)
+    vi.doMock('@/screens/FocusScreen', () => {
+      throw new Error('chunk');
+    });
+    const router = await freshRouter('/');
+    expect(state.runtimeMounts).toBe(1);
+    await router.navigate('/fokus');
+    expect(await screen.findByRole('alert')).toHaveTextContent(pl.notes.loadFailed);
+    expect(screen.getByRole('button', { name: pl.notes.retry })).toBeVisible();
+    await router.navigate('/');
+    expect(await screen.findByText('dziś')).toBeVisible();
+    expect(screen.getByRole('navigation', { name: pl.nav.label })).toBeVisible();
+    expect(state.runtimeMounts).toBe(1);
   });
 });
 

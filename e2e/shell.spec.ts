@@ -139,3 +139,34 @@ test('offline: po aktywacji SW /ustawienia działa bez sieci', async ({
   await page.goto('/ustawienia');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
+
+test.describe('PL offline', () => {
+  test.use({ locale: 'pl-PL' });
+
+  test('offline: po aktywacji SW leniwe Statystyki i Fokus wczytują się z precache, sesja trwa', async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'tylko chromium');
+    test.skip(test.info().project.name !== 'chromium', 'tylko desktop chromium');
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    if (!(await page.evaluate(() => navigator.serviceWorker.controller !== null))) {
+      await page.reload();
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    }
+    await context.setOffline(true);
+    // pierwsze wejście w tym dokumencie: chunk Statystyk z precache
+    await page.goto('/statystyki');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // przejście w aplikacji: chunk Fokusu (albo jego prefetch) też z precache
+    await nav(page).getByRole('link', { name: 'Fokus' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/statystyki$/);
+    await expect(page.getByText(/^Sesja trwa · zostało \d+ min$/)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+});

@@ -255,7 +255,10 @@ test('przeładowanie karty sesji przy drugiej otwartej: pytanie w przeładowanej
 
   await page.getByRole('button', { name: 'Wznów' }).click();
   await expect(page.getByRole('button', { name: 'Pauza' })).toBeVisible();
-  await expect(timer(page)).toHaveText('20:00');
+  // Ekran Fokus jest leniwy (plan 1f, Ruling 17): po przeładowaniu `pump` przesuwa wirtualny
+  // czas także przez wczytanie chunka i próg odsłonięcia Suspense (~300 ms), więc odczyt może
+  // spaść o sekundę; podwójne liczenie dałoby 15:00
+  await expect(timer(page)).toHaveText(/^(20:00|19:59)$/);
   await expect(second.getByText('Sesja trwa w innej karcie')).toBeVisible();
 });
 

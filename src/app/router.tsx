@@ -1,19 +1,24 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { ErrorScreen } from '@/screens/ErrorScreen';
-import { FocusScreen } from '@/screens/FocusScreen';
-import { LazyRouteBoundary } from '@/screens/notes/LazyRouteBoundary';
-import { RouteLoading } from '@/screens/notes/RouteLoading';
-import { StatsScreen } from '@/screens/StatsScreen';
 import { NotFoundScreen } from '@/screens/NotFoundScreen';
 import { TodayScreen } from '@/screens/TodayScreen';
 import { AppLayout } from './AppLayout';
+import { LazyRouteBoundary } from './lazy/LazyRouteBoundary';
+import { loadFocusScreen } from './lazy/prefetch';
+import { RouteLoading } from './lazy/RouteLoading';
 import { ROUTES } from './routes';
 
 // edytor i druk ciągną TipTapa — osobne chunki (Ruling 30); lista notatek też leniwa
 // (budżet głównego chunka ≤ 891 + 25 kB, Task 12)
-// Ustawienia (kopia zapasowa, import, tryb badania) też leniwe — zapas budżetu na Task 6–11;
-// Statystyki to na razie pusty stan (0,2 kB), leniwe ładowanie kosztowałoby więcej niż daje
+// Ustawienia (kopia zapasowa, import, tryb badania) też leniwe — zapas budżetu na Task 6–11.
+// Plan 1f, Ruling 17: Statystyki (Recharts) i ekran Fokus leniwe. Silnik sesji (FocusRuntime),
+// baner sesji i blokada kart zostają w AppLayout (eager) — sesja trwa bez chunka Fokusu.
+// Chunk Fokusu pobiera wcześniej `prefetchFocus()` (AppLayout), tym samym `loadFocusScreen`.
+const FocusScreen = lazy(() => loadFocusScreen().then((m) => ({ default: m.FocusScreen })));
+const StatsScreen = lazy(() =>
+  import('@/screens/StatsScreen').then((m) => ({ default: m.StatsScreen })),
+);
 const SettingsScreen = lazy(() =>
   import('@/screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })),
 );
@@ -33,7 +38,16 @@ export const routes: RouteObject[] = [
     errorElement: <ErrorScreen kind="route" />,
     children: [
       { path: ROUTES.today, element: <TodayScreen /> },
-      { path: ROUTES.focus, element: <FocusScreen /> },
+      {
+        path: ROUTES.focus,
+        element: (
+          <LazyRouteBoundary>
+            <Suspense fallback={<RouteLoading />}>
+              <FocusScreen />
+            </Suspense>
+          </LazyRouteBoundary>
+        ),
+      },
       {
         path: ROUTES.notes,
         element: (
@@ -64,7 +78,16 @@ export const routes: RouteObject[] = [
           </LazyRouteBoundary>
         ),
       },
-      { path: ROUTES.stats, element: <StatsScreen /> },
+      {
+        path: ROUTES.stats,
+        element: (
+          <LazyRouteBoundary>
+            <Suspense fallback={<RouteLoading />}>
+              <StatsScreen />
+            </Suspense>
+          </LazyRouteBoundary>
+        ),
+      },
       {
         path: ROUTES.settings,
         element: (
