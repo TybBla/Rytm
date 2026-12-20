@@ -268,15 +268,22 @@ describe('wydajność (NFR1)', () => {
 
   const queries = ['plan', 'łąka fakt', 'notatka 4', 'zrodlo', 'xyz'];
 
+  it('500 notatek × ~2 kB: lista ma 500 pozycji, każde zapytanie zwraca podzbiór', () => {
+    const list = buildNoteList(fixtures(42));
+    expect(list).toHaveLength(500);
+    for (const q of queries) {
+      const found = filterNotes(list, { query: q, status: null });
+      expect(found.length).toBeLessThanOrEqual(500);
+    }
+  });
+
   itTiming('500 notatek × ~2 kB: lista + 5 wyszukiwań, mediana < 50 ms', () => {
     const notes = fixtures(42);
     const run = (): number => {
       const start = performance.now();
       const list = buildNoteList(notes);
       for (const q of queries) filterNotes(list, { query: q, status: null });
-      const ms = performance.now() - start;
-      expect(list).toHaveLength(500);
-      return ms;
+      return performance.now() - start;
     };
     // Rozgrzewka JIT (jak po pierwszym otwarciu listy), potem mediana z 9 pomiarów.
     for (let r = 0; r < 3; r++) run();

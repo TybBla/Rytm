@@ -65,4 +65,23 @@ describe('FocusSection › Tryb ścisły', () => {
     expect(await screen.findByText(pl.settings.saveError)).toBeVisible();
     expect((await db.plant.get(PLANT_ID))?.strictMode).not.toBe(true);
   });
+
+  it('błąd kroku steppera: toast, wartość bez zmian', async () => {
+    const user = userEvent.setup();
+    await renderSection();
+    const inc = await screen.findByRole('button', { name: /Zwiększ: Długość sesji/ });
+    vi.spyOn(db, 'transaction').mockRejectedValue(new Error('awaria zapisu'));
+    await user.click(inc);
+    expect(await screen.findByText(pl.settings.saveError)).toBeVisible();
+    expect((await db.settings.get(SETTINGS_ID))?.sessionMin).toBe(25);
+  });
+
+  it('błąd zapisu przełącznika (save): toast', async () => {
+    const user = userEvent.setup();
+    await renderSection();
+    const sw = await screen.findByRole('switch', { name: /Dźwięk/ });
+    vi.spyOn(db, 'transaction').mockRejectedValue(new Error('awaria zapisu'));
+    await user.click(sw);
+    expect(await screen.findByText(pl.settings.saveError)).toBeVisible();
+  });
 });

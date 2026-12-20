@@ -419,29 +419,37 @@ describe('seedDefaults i singletony', () => {
 });
 
 describe('wydajność (fixtury)', () => {
-  itTiming('tasks.byDay i notes.backlinks < 200 ms przy 1000 zadań / 500 notatek', async () => {
+  async function loadAndPick() {
     const fx = buildFixtures(42);
     expect(fx.tasks).toHaveLength(1000);
     expect(fx.notes).toHaveLength(500);
     expect(fx.sessions).toHaveLength(300);
     await loadFixtures(db, fx);
-
     const targetDay = fx.tasks[0]?.plannedFor;
     const targetNote = fx.notes[0]?.id;
     if (targetDay === undefined || targetNote === undefined) throw new Error('puste fixtury');
-    await repo.tasks.byDay(targetDay); // rozgrzewka
-    await repo.notes.backlinks(targetNote);
+    return { targetDay, targetNote };
+  }
 
-    let t = performance.now();
+  it('tasks.byDay i notes.backlinks zwracają poprawne wyniki przy 1000 zadań / 500 notatek', async () => {
+    const { targetDay, targetNote } = await loadAndPick();
     const tasks = await repo.tasks.byDay(targetDay);
-    const byDayMs = performance.now() - t;
-    t = performance.now();
     const links = await repo.notes.backlinks(targetNote);
-    const backlinksMs = performance.now() - t;
-
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((x) => x.plannedFor === targetDay)).toBe(true);
     expect(links.every((n) => n.linkedNoteIds.includes(targetNote))).toBe(true);
+  });
+
+  itTiming('tasks.byDay i notes.backlinks < 200 ms przy 1000 zadań / 500 notatek', async () => {
+    const { targetDay, targetNote } = await loadAndPick();
+    await repo.tasks.byDay(targetDay); // rozgrzewka
+    await repo.notes.backlinks(targetNote);
+    let t = performance.now();
+    await repo.tasks.byDay(targetDay);
+    const byDayMs = performance.now() - t;
+    t = performance.now();
+    await repo.notes.backlinks(targetNote);
+    const backlinksMs = performance.now() - t;
     // próg 200 ms z zapasem na wolne CI (decyzja: ≤ 300 ms)
     expect(byDayMs, `byDay ${byDayMs.toFixed(1)} ms`).toBeLessThan(200);
     expect(backlinksMs, `backlinks ${backlinksMs.toFixed(1)} ms`).toBeLessThan(200);

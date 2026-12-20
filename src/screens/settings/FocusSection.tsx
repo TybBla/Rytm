@@ -48,12 +48,12 @@ export function FocusSection({
     by: number,
     dir: 1 | -1,
   ): void => {
-    void db.transaction('rw', db.settings, db.outbox, async () => {
+    db.transaction('rw', db.settings, db.outbox, async () => {
       const cur = await repos.settings.get();
       if (cur === undefined) return;
       const next = Math.min(hi, Math.max(lo, cur[key] + dir * by));
       if (next !== cur[key]) await repos.settings.update({ [key]: next }, Date.now());
-    });
+    }).catch(failed);
   };
   const plant = useLiveQuery(() => repos.plant.get(), [repos]);
   const min = (v: number): string => t('settings.focus.unitMin', { count: v });

@@ -17,6 +17,10 @@ const alias = {
   ),
 };
 
+// Pokrycie spowalnia kod 2–5×: testy z progami czasu (`itTiming`) pomijamy. Zmienna dziedziczona
+// przez workery; zapis niezależny od powłoki (bez `VAR=1 cmd`).
+if (process.argv.includes('--coverage')) process.env['RYTM_SKIP_TIMING'] = '1';
+
 export default defineConfig({
   define,
   resolve: { alias },
