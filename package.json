@@ -21,7 +21,11 @@
     "e2e:visual:update": "playwright test --project=visual --trace off --update-snapshots",
     "e2e:nfr": "playwright test e2e/nfr.spec.ts --project=chromium --workers=1 --trace off",
     "lhci": "lhci autorun",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:start": "supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,supavisor,postgres-meta",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -83,6 +87,7 @@
     "globals": "^17.15.0",
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
+    "supabase": "^3.7.0",
     "typescript": "~6.0",
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.4",

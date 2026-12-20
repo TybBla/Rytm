@@ -7,3 +7,6 @@ docs
 CLAUDE.md
 README.md
 .lighthouseci
+supabase/config.jsonc
+supabase/.temp
+supabase/.branches
