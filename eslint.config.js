@@ -42,6 +42,8 @@ export default defineConfig(
       'dist',
       'coverage',
       'node_modules',
+      '.lighthouseci',
+      'lighthouserc.cjs',
       '.superpowers',
       'docs',
       'playwright-report',

@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "e2e": "playwright test --trace off",
     "e2e:nfr": "playwright test e2e/nfr.spec.ts --project=chromium --workers=1 --trace off",
+    "lhci": "lhci autorun",
     "format": "prettier --write ."
   },
   "dependencies": {
@@ -59,6 +60,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@lhci/cli": "^0.18.0",
     "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
