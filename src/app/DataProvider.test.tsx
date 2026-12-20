@@ -66,6 +66,35 @@ describe('DataProvider', () => {
     expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
   });
 
+  it('persist bez odpowiedzi (Firefox czeka na zgodę) nie wstrzymuje startu', async () => {
+    const persist = vi.fn(() => new Promise<boolean>(() => undefined));
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist } });
+    render(
+      <DataProvider db={freshDb()}>
+        <Probe />
+      </DataProvider>,
+    );
+    expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
+    expect(persist).toHaveBeenCalled();
+  });
+
+  it('persist rzucające synchronicznie nie jest błędem', async () => {
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: {
+        persist: () => {
+          throw new Error('nie');
+        },
+      },
+    });
+    render(
+      <DataProvider db={freshDb()}>
+        <Probe />
+      </DataProvider>,
+    );
+    expect(await screen.findByText('widok:blocks')).toBeInTheDocument();
+  });
+
   it('błąd po otwarciu (seed) → ekran błędu, ponowienie działa', async () => {
     vi.spyOn(repositories, 'seedDefaults').mockRejectedValueOnce(new Error('seed'));
     render(

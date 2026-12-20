@@ -249,6 +249,9 @@ test('360 px, bardzo duży tekst: Statystyki bez poziomego przewijania', async (
 });
 
 test.describe('axe (wcag2a, wcag2aa)', () => {
+  // Toast „gotowa offline” pojawia się, gdy SW skończy instalację — w losowej chwili skanu
+  // i w trakcie animacji (fałszywy błąd kontrastu). SW sprawdza shell.spec (offline).
+  test.use({ serviceWorkers: 'block' });
   test('Statystyki: pełne, z tabelą otwartą i zamkniętą, z tooltipem', async ({ page }) => {
     await openStats(page, { earlyAbandons: true });
     expect(await axeViolations(page), 'pełne, tabela zamknięta').toEqual([]);

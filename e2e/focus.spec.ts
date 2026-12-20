@@ -313,13 +313,28 @@ test('powiadomienia: prośba dopiero po ukończonej sesji, zgoda → Ustawienia 
   page,
   context,
 }) => {
+  // Atrapa Notification: stan zgody różni się między przeglądarkami i trybami headless (w CI
+  // bywa od razu „denied”), a test sprawdza przepływ aplikacji, nie okno przeglądarki.
+  // Stan zgody w sessionStorage — przeżywa page.goto.
+  await page.addInitScript(() => {
+    const KEY = 'e2e.notifyPermission';
+    const fake = {
+      get permission(): string {
+        return sessionStorage.getItem(KEY) ?? 'default';
+      },
+      requestPermission(): Promise<string> {
+        sessionStorage.setItem(KEY, 'granted');
+        return Promise.resolve('granted');
+      },
+    };
+    Object.defineProperty(window, 'Notification', { configurable: true, value: fake });
+  });
   await startBare(page);
   await context.clock.runFor('25:00');
   await expect(page).toHaveURL(/\?sesja=/);
   await pump(page, page.getByText(/Dać znać, gdy sesja/));
   await expect(page.getByText(/Dać znać, gdy sesja/)).toBeVisible();
 
-  await context.grantPermissions(['notifications']);
   await page.getByRole('button', { name: 'Włącz powiadomienia' }).click();
 
   await page.goto('/ustawienia');

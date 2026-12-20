@@ -321,7 +321,10 @@ test.describe('edytor (desktop)', () => {
 
   test('wklejka: HTML z Worda jest czyszczony, zbyt długi tekst odrzucony z komunikatem', async ({
     page,
+    browserName,
   }) => {
+    // Firefox nie wstawia treści z syntetycznego ClipboardEvent (dane schowka chronione).
+    test.skip(browserName === 'firefox', 'Syntetyczna wklejka nie działa w Firefoksie');
     await createNote(page, 'Notatka A');
     await page.keyboard.type('Start ');
     await editor(page).evaluate((el) => {
@@ -548,6 +551,9 @@ test.describe('telefon (Pixel 7)', () => {
 // ---------- axe ----------
 
 test.describe('axe', () => {
+  // Toast „gotowa offline” pojawia się, gdy SW skończy instalację — w losowej chwili skanu
+  // i w trakcie animacji (fałszywy błąd kontrastu). SW sprawdza shell.spec (offline).
+  test.use({ serviceWorkers: 'block' });
   test.skip(({ isMobile }) => isMobile, 'Jeden przebieg na komputerze');
 
   test('lista (pusta i z wynikami)', async ({ page }) => {
@@ -675,6 +681,7 @@ test.describe('360 px, bardzo duży tekst', () => {
 // ---------- przesunięcie między zakładkami (Task 12) ----------
 
 test.describe('przesunięcie między zakładkami (390 px, dotyk przez CDP)', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Dotyk przez CDP — tylko Chromium');
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
   });

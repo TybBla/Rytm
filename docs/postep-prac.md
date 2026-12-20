@@ -90,6 +90,15 @@ Pomiar NFR1 w 1f (Chromium, czas w stronie; budżet w nawiasie):
 | otwarcie notatki | ≈ 0,10 s (1,5 s) |
 | CPU ×4: lista notatek / Statystyki | ≈ 1,6–1,7 s / ≈ 1,5–1,6 s (3 s) |
 
+### Pierwszy przebieg CI po scaleniu 1f
+
+Krok Playwright na GitHubie: 63 błędy, prawie wszystkie w Firefoksie (lokalnie nieuruchamiany do tej pory). Przyczyny i poprawki:
+- **Błąd aplikacji (Firefox):** start czekał na `navigator.storage.persist()`, a Firefox pyta o zgodę i obietnica potrafi się nie rozstrzygnąć → pusty ekran ładowania także u użytkowników. Teraz prośba idzie w tle (`DataProvider`), test regresji w Vitest.
+- **Ograniczenia narzędzi:** gesty przez CDP tylko w Chromium (WebKit/Firefox pominięte), syntetyczna wklejka nie działa w Firefoksie (pominięta tam).
+- **Niestabilne testy:** prośba o powiadomienia zależała od stanu zgody przeglądarki headless (teraz atrapa `Notification` w teście); w skanach axe toast „gotowa offline” z SW pojawiał się w trakcie animacji (bloki axe bez SW; offline sprawdza `shell.spec`).
+- CI zapisuje `test-results/` jako artefakt `e2e-results` przy błędzie.
+Lokalnie: Firefox 50/50 (12 pominiętych), Chromium całość zielona.
+
 ## 5. Co zostało
 
 **Etap 1f:** zrobione. Następny krok: plan etapu 2 (zaczyna od odchudzenia głównego chunka).

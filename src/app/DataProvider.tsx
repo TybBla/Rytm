@@ -101,11 +101,13 @@ export function DataProvider({ db: injected, children }: { db?: RytmDB; children
             ? resolveLanguage('system', navigator.languages)
             : applySettingsToDocument(settings, document, navigator.languages);
         await initI18n(lang);
-        // Prośba o trwałą pamięć; brak API lub odrzucenie nie jest błędem.
+        // Prośba o trwałą pamięć bez czekania: Firefox pyta o zgodę i obietnica może nie
+        // rozstrzygnąć się nigdy — start nie może od niej zależeć. Brak API lub odrzucenie
+        // nie jest błędem.
         try {
           // cast: lib.dom deklaruje storage zawsze, ale starsze przeglądarki go nie mają
           const storage = navigator.storage as StorageManager | undefined;
-          await storage?.persist();
+          void storage?.persist().catch(() => undefined);
         } catch {
           // ignorujemy
         }
