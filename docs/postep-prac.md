@@ -1,4 +1,4 @@
-# Rytm — postęp prac (stan na 19.12.2026, wieczór)
+# Rytm — postęp prac (stan na 20.12.2026)
 
 ## 1. Plan pracy
 
@@ -12,7 +12,7 @@ Kolejność etapów pochodzi z `docs/superpowers/plans/2026-12-18-roadmap.md`, a
 | 1c | Dziś / Tydzień, Terminy, dodawanie zadań | zrobione, na main |
 | 1d | Fokus: sesja, blokada kart, powiadomienia, podsumowanie | zrobione, na main |
 | Dziś v1 | Przeprojektowanie Dziś (wariant 1, białe bloki, kolorowe godziny) | zrobione, na main (0d3ebe3) |
-| **1e** | **Notatki: TipTap, `[[linki]]`, backlinki, eksport MD/HTML, druk + animacje zakładek** | **w toku** (gałąź `etap-1e`) |
+| **1e** | **Notatki: TipTap, `[[linki]]`, backlinki, eksport MD/HTML, druk + animacje zakładek** | zadania T1–T12 zrobione na gałęzi `etap-1e`; czeka przegląd końcowy i scalenie |
 | 1f | Statystyki, roślina, podsumowanie tygodnia; NFR1, axe, Lighthouse, code-splitting | do zrobienia |
 
 ## 2. Jak pracuję
@@ -27,7 +27,7 @@ Każdy etap przechodzi przez te kroki:
 6. **Testy.** W każdym zadaniu działają Vitest (jednostkowe, właściwościowe przez fast-check, jsdom), typecheck i lint, a e2e (Playwright + axe) w zadaniach UI. Testy są ważne, ale nie są celem samym w sobie.
 7. **Dziennik.** Lokalny dziennik etapu (`.superpowers/sdd/…/progress.md`, poza repo) zapisuje commity, decyzje i odłożone drobiazgi.
 
-## 3. Co zrobiono w etapie 1e (gałąź `etap-1e`, 15 commitów ponad main)
+## 3. Co zrobiono w etapie 1e (gałąź `etap-1e`)
 
 | Zadanie | Co powstało | Jak sprawdzone |
 |---|---|---|
@@ -37,33 +37,28 @@ Każdy etap przechodzi przez te kroki:
 | T4 Autozapis | zapis 800 ms po pisaniu (maks. 5 s), szkic awaryjny w localStorage przy chowaniu i zamykaniu karty, blokada notatki między kartami, zapis przed aktualizacją bazy, obsługa klawiatur z kompozycją (IME) | 2 rundy poprawek: usunięta ścieżka, w której starszy nieudany zapis nadpisywał nowszy szkic; szkic przy wyjściu z notatki |
 | T5 Trasy i lista | `/notatki/:id`, `/notatki/:id/druk`, lista z wyszukiwaniem i filtrem statusu; edytor i druk ładowane leniwie; błąd ładowania offline nie zabija sesji Fokus | przegląd z poprawką |
 | T12 Animacje zakładek | przejście 220 ms po kliknięciu zakładki, przesuwanie palcem do sąsiedniej (próg 30% szerokości albo szybki ruch), wyłączone w dialogach, polach tekstowych, podczas sesji Fokus i na szerokim ekranie; bez animacji przy „ograniczonym ruchu” | przegląd (zatwierdzony) + runda drobnych poprawek |
+| T6 TipTap | zależności, schemat zgodny z białą listą z T1, znaczniki, callout, link `[[…]]`, filtr wklejania, reguła ESLint trzymająca edytor poza głównym chunkiem, paleta kolorów | testy, przegląd z poprawkami |
+| T7 Ekran edytora | wczytanie, autozapis, odczyt w drugiej karcie z „Edytuj tutaj”, backlinki, usuwanie z cofnięciem, stan błędu | testy, przegląd z poprawkami |
+| T8 Paski i menu | pływający pasek, pasek nad klawiaturą, menu `/`, wyszukiwarka `[[`, martwe linki | testy, przegląd z poprawkami |
+| T9 Eksport i druk | Markdown, HTML (DOMPurify), widok druku `/notatki/:id/druk` | testy, przegląd z poprawkami |
+| T10 Wejścia | „Nowa notatka z tej sesji” i „…z tego zadania” | testy, przegląd |
+| T11 E2E i dokumentacja | `e2e/notes.spec.ts` (autozapis, zamknięcie w oknie debounce, cofanie, IME, linki, wklejka, dwie karty, aktualizacja bazy, eksport, druk, NFR1, telefon, axe, 360 px, przesuwanie palcem), poprawione dwa niestabilne testy Fokusu, dokumentacja | Vitest, typecheck, lint, build, e2e (Chromium + Pixel 7) |
 
-Stan testów: 1091/1091 Vitest, typecheck i lint czyste, e2e Chromium 24/24.
-
-Rozmiar startowego kodu: 900,79 kB przy limicie 916 kB. Notatki i Ustawienia ładują się dopiero po wejściu w zakładkę.
+Stan testów i rozmiar kodu startowego: patrz `.superpowers/sdd/2026-12-19-etap-1e-notatki/task-11-report.md` (Vitest, e2e Chromium i Pixel 7, NFR1, główny chunk 911,21 kB przy limicie 916 kB). Notatki, Ustawienia, edytor i druk ładują się dopiero po wejściu w zakładkę. Firefox i WebKit nie były uruchamiane lokalnie.
 
 ## 4. Gdzie jestem teraz
 
-**Task 6 — TipTap**: zależności, schemat zgodny z białą listą z T1, znaczniki, callout, link `[[…]]`, filtr wklejania z Worda i WWW, reguła ESLint pilnująca, żeby edytor nie trafił do kodu startowego, paleta kolorów notatek.
-
-Agent został przerwany przez limit użycia, zanim cokolwiek zacommitował (drzewo robocze jest czyste). Wznawiam go od tego miejsca.
+Wszystkie zadania etapu 1e (T1–T12) są zrobione i zacommitowane na gałęzi `etap-1e`. Zostały: przegląd końcowy całej gałęzi, jedna fala poprawek z odłożonych drobiazgów i scalenie do `main`.
 
 ## 5. Co zostało
 
-**Etap 1e:**
-- T6 TipTap (w toku)
-- T7 Ekran edytora: wczytanie, autozapis (używa T4), tryb tylko do odczytu w drugiej karcie, backlinki, usuwanie z cofnięciem
-- T8 Paski narzędzi, menu `/`, wyszukiwarka `[[`
-- T9 Eksport Markdown/HTML i widok druku
-- T10 Wejścia „Nowa notatka z tego zadania/sesji”
-- T11 E2E (w tym przesuwanie palcem), NFR1 (50 ms), axe, dokumentacja, CLAUDE.md
-- Przegląd końcowy całej gałęzi, poprawki, scalenie do main
+**Etap 1e:** przegląd końcowy, fala poprawek (m.in. `hourCycle h23`, klucz `taskSheet.newNoteError`, `TaskSheet` gubi niezapisane zmiany formularza przy „Nowa notatka z tego zadania”, drobiazgi z testów FocusSummary), fast-forward do `main` i push.
 
-**Etap 1f:** Statystyki (Recharts), roślina, podsumowanie tygodnia, NFR1, Lighthouse, dalszy podział kodu, odłożone drobiazgi z dzienników.
+**Etap 1f:** Statystyki (Recharts), roślina, podsumowanie tygodnia, Lighthouse, dalszy podział kodu, odłożone drobiazgi z dzienników.
 
 **Do Twojej decyzji (lub promotora):**
 - Ruling 3: kolory tekstu, zakreślaczy i calloutów są dobrane pod kontrast AA, ale nikt jeszcze nie ocenił ich wizualnie. Pokażę zrzuty po T8.
 - Ruling 29: „liczba linków” w eksporcie badawczym liczy tylko żywe notatki. Trzeba to zapisać w metodologii.
 - Ruling 10 (1d, potwierdzony przez Ciebie): przerwane sesje od 1 minuty liczą się do czasu faktycznego. To też trzeba opisać w metodologii.
 - Ruling 19: pominąłem filtr „Do powtórki” z makiety, bo nie ma go w specyfikacji.
-- Do ręcznego sprawdzenia w Safari i Firefoksie: animacje zakładek i przesuwanie palcem (testowane tylko w Chromium).
+- Do ręcznego sprawdzenia w Safari i Firefoksie: animacje zakładek i przesuwanie palcem (testowane tylko w Chromium); lista w `docs/manual-checklist.md` (Notatki 1e).

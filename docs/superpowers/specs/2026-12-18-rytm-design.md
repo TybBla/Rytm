@@ -257,3 +257,16 @@ Struktura katalogów, nazwy plików, dokładne progi etapów rośliny, teksty ko
 - **Powiadomienia:** prośba o zgodę raz, po pierwszej ukończonej sesji, własnym ekranem; później tylko w Ustawieniach.
 - **iOS:** bez Web Push (etap 6) powiadomienie przyjdzie dopiero po powrocie do aplikacji; sesja kończy się wtedy z właściwym `endedAt`.
 - **Przerwa** nie jest `FocusSession` (`localStorage`), nie wchodzi do statystyk ani eksportu.
+
+## 21. Uwagi z etapu 1e
+- **Dokument zawsze przez `normalizeDoc`** (biała lista węzłów, znaczników i atrybutów); `NoteDocSchema` zostaje luźny, więc kopie zapasowe z dowolnym JSON-em nadal się importują. Bez nowej wersji Dexie (Ruling 1).
+- **Kolory** tekstu i zakreślaczy to klucze palety (`note-c-*`, `note-hl-*`), nie hex; kolory wklejone z Worda/WWW odpadają (Ruling 2). Wartości palety do akceptacji autora wizualnie.
+- **`wikiLink { noteId, label }`** wyświetla bieżący tytuł celu; cel usunięty → link „martwy” (przekreślenie, ikona, `title`). `linkedNoteIds` liczy wyłącznie repozytorium, bez własnego id (Rulingi 5, 6).
+- **Nowa notatka nie istnieje w bazie, dopóki nie ma treści** (`?nowa=1`); pusta, porzucona w tej wizycie notatka jest usuwana (Ruling 9).
+- **Autozapis i szkic awaryjny:** 800 ms debounce, maks. 5 s ciągłego pisania; przy ukryciu karty, `pagehide`, odmontowaniu, oddaniu karty i `versionchange` najpierw synchronicznie szkic w `localStorage['rytm.noteDraft.<id>']`, potem zapis do Dexie (Ruling 11); kompozycja IME odkłada zapis z timera (Ruling 16).
+- **Jedna karta edytuje notatkę** (`rytm-note:<id>`), druga widzi odczyt na żywo z „Edytuj tutaj”; zapis to compare-and-set na `fieldClock.doc`, a wyścig kończy się kopią „(wersja z innej karty, …)”, nigdy cichą utratą (Rulingi 12, 13).
+- **Wklejanie:** schemat ProseMirrora filtruje HTML; linki tylko `http(s)`/`mailto`; `text/plain` > 100 000 znaków odrzucany w całości z komunikatem (Ruling 17).
+- **Markdown jest stratny** (bez podkreślenia, kolorów, zakreślaczy, wyrównania); HTML przez DOMPurify, linki do notatek bez `href`; druk to widok `/notatki/:id/druk` z `window.print()` (Rulingi 25–27). Na iPhonie druk i pobieranie plików do sprawdzenia ręcznie.
+- **Eksport badawczy:** `notes.links` liczy tylko pary żywa notatka → żywy cel ≠ ona sama — zmiana definicji zmiennej przed startem pilotażu, do zapisania w metodologii (Ruling 29).
+- **NFR1 (Chromium, e2e):** import 500 notatek po 10 linków; lista 500 wierszy ≈ 0,9 s od nawigacji, wyszukiwanie ≈ 0,25 s od ostatniego znaku, otwarcie notatki z 10 linkami i 10 backlinkami ≈ 0,2 s (budżety: 1,5 s / 0,3 s / 1,5 s).
+- **Zakładki:** przejście widokowe po kliknięciu i przesuwanie palcem (próg 30% szerokości albo ≥ 0,5 px/ms przy ≥ 40 px, pas krawędzi 24 px); wyłączone w dialogach, polach i `contenteditable`, w trakcie sesji Fokus, na podtrasach i od 840 px.
