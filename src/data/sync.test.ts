@@ -6,13 +6,18 @@ import {
   applyRemote,
   collectPush,
   enqueueAll,
+  fromServerRow,
+  SERVER_TABLES,
   getSyncState,
   purgeLocalTombstones,
   setSyncState,
   toServerRow,
   wipeLocal,
 } from './sync';
+import type { RecordMeta } from './schemas';
+import type { DayKey } from '../domain/day';
 import type { NoteDoc } from '../domain/noteDoc';
+import { buildFixtures, loadFixtures } from '../test/fixtures';
 import { TOMBSTONE_TTL_MS } from '../domain/sync';
 
 const T0 = 1_800_000_000_000;
@@ -57,7 +62,7 @@ describe('applyRemote', () => {
       fieldClock: { ...local.fieldClock, language: T0 - 1000 },
     });
     const r = await applyRemote(db, 'settings', [remote]);
-    expect(r).toEqual({ applied: 1, invalid: 0 });
+    expect(r).toEqual({ applied: 1, invalid: 0, repaired: 0 });
     const s = await db.settings.get('settings');
     expect(s?.language).toBe('en');
     expect(s?.ownerId).toBe(OWNER);
@@ -106,7 +111,7 @@ describe('applyRemote', () => {
       },
       null,
     ]);
-    expect(r).toEqual({ applied: 0, invalid: 3 });
+    expect(r).toEqual({ applied: 0, invalid: 3, repaired: 0 });
     expect(await db.tasks.count()).toBe(0);
   });
 
@@ -171,6 +176,7 @@ describe('enqueueAll / purge / wipe', () => {
     expect(await enqueueAll(db, T0)).toBe(5);
     const repo = createRepositories(db);
     await repo.categories.remove('category-work', T0);
+    await db.outbox.clear();
     expect(await purgeLocalTombstones(db, T0 + TOMBSTONE_TTL_MS + 1)).toBe(1);
     await setSyncState(db, { ownerId: OWNER });
     await wipeLocal(db, T0);
@@ -178,5 +184,96 @@ describe('enqueueAll / purge / wipe', () => {
     expect(await db.categories.count()).toBe(3);
     expect((await getSyncState(db)).ownerId).toBeUndefined();
     expect((await db.settings.get('settings'))?.timeZone).toBe('Europe/Warsaw');
+  });
+});
+
+describe('poprawki przeglądu 1', () => {
+  it('noteBase nie maleje (stary wiersz z zakładki pull, ackPush ze starszym zegarem)', async () => {
+    const repo = createRepositories(db);
+    const note = await repo.notes.create({ title: 'A', doc: textDoc('x') }, T0);
+    const newer = toServerRow({ ...note, fieldClock: { ...note.fieldClock, doc: T0 + 50 } });
+    const older = toServerRow({ ...note, fieldClock: { ...note.fieldClock, doc: T0 + 10 } });
+    await applyRemote(db, 'notes', [newer]);
+    await applyRemote(db, 'notes', [older]);
+    expect((await getSyncState(db)).noteBase[note.id]).toBe(T0 + 50);
+    await ackPush(db, [], [{ id: note.id, docClock: T0 + 1 }]);
+    expect((await getSyncState(db)).noteBase[note.id]).toBe(T0 + 50);
+  });
+
+  it('scalenie łamiące schemat (kategoria key/name) → wygrywa wersja serwera, liczone w repaired', async () => {
+    const repo = createRepositories(db);
+    const local = await repo.categories.create(
+      { name: 'Moja', key: 'custom', color: 'sage', icon: 'leaf' },
+      T0 + 100,
+    );
+    // serwer: key 'study' bez name; zegar key nowszy, name lokalnie nowszy → mieszanka nieprawidłowa
+    const rest: Record<string, unknown> = { ...local };
+    delete rest['name'];
+    const remote = toServerRow({
+      ...local,
+      ...rest,
+      name: undefined,
+      key: 'study',
+      color: 'blue',
+      fieldClock: { ...local.fieldClock, key: T0 + 200, name: 0, color: T0 + 50 },
+    });
+    const r = await applyRemote(db, 'categories', [remote]);
+    expect(r).toEqual({ applied: 1, invalid: 0, repaired: 1 });
+    const got = await db.categories.get(local.id);
+    expect(got?.key).toBe('study');
+    expect(got?.name).toBeUndefined();
+    expect(got?.color).toBe('blue');
+  });
+
+  it.each(SERVER_TABLES)('toServerRow → fromServerRow round-trip: %s', async (t) => {
+    const fx = buildFixtures(7);
+    await loadFixtures(db, fx);
+    await seedDefaults(db, T0, 'Europe/Warsaw');
+    const repo = createRepositories(db);
+    await repo.deadlines.create({ title: 'Bez kategorii', date: '2026-12-24' as DayKey }, T0); // cast: literał poprawnej daty
+    await repo.deadlines.create(
+      { title: 'Z kategorią', date: '2026-12-25' as DayKey, categoryId: 'category-work' }, // cast: jw.
+      T0,
+    );
+    const recs: RecordMeta[] = await db[t].toArray();
+    expect(recs.length).toBeGreaterThan(0);
+    for (const rec of recs) {
+      const row = toServerRow(rec);
+      expect(Object.values(row.data)).not.toContain(undefined);
+      const plain: Record<string, unknown> = { ...rec };
+      delete plain['ownerId'];
+      expect(fromServerRow(t, JSON.parse(JSON.stringify(row)), undefined)).toEqual(plain);
+    }
+  });
+
+  it('toServerRow pomija klucze z wartością undefined', () => {
+    const row = toServerRow({ id: 'a', createdAt: 1, updatedAt: 1, fieldClock: {}, x: undefined });
+    expect(row.data).not.toHaveProperty('x');
+  });
+
+  it('purgeLocalTombstones pomija rekordy z wpisem outbox', async () => {
+    await seedDefaults(db, T0, 'Europe/Warsaw');
+    await db.outbox.clear();
+    const repo = createRepositories(db);
+    await repo.categories.remove('category-work', T0);
+    expect(await purgeLocalTombstones(db, T0 + TOMBSTONE_TTL_MS + 1)).toBe(0);
+    await db.outbox.clear();
+    expect(await purgeLocalTombstones(db, T0 + TOMBSTONE_TTL_MS + 1)).toBe(1);
+  });
+
+  it('applyRemote nie odpala haka creating na outbox', async () => {
+    let fired = 0;
+    const hook = () => {
+      fired++;
+    };
+    db.outbox.hook('creating', hook);
+    const repo = createRepositories(db);
+    const t = await repo.tasks.create({ title: 'T', done: false, source: 'user' }, T0);
+    fired = 0;
+    await applyRemote(db, 'tasks', [
+      toServerRow({ ...t, title: 'Z', fieldClock: { ...t.fieldClock, title: T0 + 9 } }),
+    ]);
+    db.outbox.hook('creating').unsubscribe(hook);
+    expect(fired).toBe(0);
   });
 });

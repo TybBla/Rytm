@@ -86,7 +86,9 @@ export async function setSyncState(
 
 /** Rekord klienta → wiersz serwera (bez `ownerId`, meta poza `data`). */
 export function toServerRow(rec: RecordMeta & Record<string, unknown>): ServerRow {
-  const data = Object.fromEntries(Object.entries(rec).filter(([k]) => !NOT_DATA.has(k)));
+  const data = Object.fromEntries(
+    Object.entries(rec).filter(([k, v]) => !NOT_DATA.has(k) && v !== undefined),
+  );
   return {
     id: rec.id,
     data,
@@ -182,7 +184,7 @@ export async function ackPush(
     if (pushedNotes.length === 0) return;
     const state = await getSyncState(db);
     const noteBase = { ...state.noteBase };
-    for (const n of pushedNotes) noteBase[n.id] = n.docClock;
+    for (const n of pushedNotes) noteBase[n.id] = Math.max(noteBase[n.id] ?? 0, n.docClock);
     await db.syncState.put({ ...state, noteBase });
   });
 }
@@ -190,19 +192,21 @@ export async function ackPush(
 /**
  * Zapis strony pull: walidacja Zod (nieprawidłowe pomijane i liczone), `mergeRecords(local,
  * remote)`, `ownerId` = `syncState.ownerId`, zapis bez outboxu, jedna transakcja.
- * Notatki: `noteBase[id] = remote.fieldClock.doc` (wersja uzgodniona z serwerem).
+ * Notatki: `noteBase[id] = max(noteBase[id], remote.fieldClock.doc)` (nigdy nie maleje).
+ * Scalenie łamiące schemat → zapisany rekord serwera, liczony w `repaired` (także w `applied`).
  */
 export async function applyRemote(
   db: RytmDB,
   t: ServerTable,
   rows: unknown[],
-): Promise<{ applied: number; invalid: number }> {
+): Promise<{ applied: number; invalid: number; repaired: number }> {
   const tbl = table(db, t);
   return db.transaction('rw', tbl, db.syncState, async () => {
     const state = await getSyncState(db);
     const noteBase = { ...state.noteBase };
     let applied = 0;
     let invalid = 0;
+    let repaired = 0;
     for (const row of rows) {
       const remote = fromServerRow(t, row, state.ownerId);
       if (remote === undefined) {
@@ -215,15 +219,21 @@ export async function applyRemote(
         local === undefined
           ? remote
           : (mergeRecords(local as SyncRecord, remote as SyncRecord) as RecordMeta);
-      const out: RecordMeta = { ...merged };
+      const checked = SCHEMAS[t].safeParse(merged);
+      // mieszanka pól dwóch poprawnych wersji może złamać refine (np. kategoria key/name) —
+      // wtedy wygrywa cała wersja serwera (źródło prawdy)
+      if (!checked.success) repaired++;
+      const out: RecordMeta = { ...(checked.success ? checked.data : remote) };
       if (state.ownerId !== undefined) out.ownerId = state.ownerId;
       await tbl.put(out);
       const docClock = remote.fieldClock['doc'];
-      if (t === 'notes' && docClock !== undefined) noteBase[remote.id] = docClock;
+      if (t === 'notes' && docClock !== undefined) {
+        noteBase[remote.id] = Math.max(noteBase[remote.id] ?? 0, docClock);
+      }
       applied++;
     }
     if (t === 'notes') await db.syncState.put({ ...state, noteBase });
-    return { applied, invalid };
+    return { applied, invalid, repaired };
   });
 }
 
@@ -250,23 +260,24 @@ export async function enqueueAll(db: RytmDB, now: number): Promise<number> {
   });
 }
 
-/** Usuwa lokalnie tombstony starsze niż 90 dni (po udanym sync). Zwraca liczbę usuniętych. */
+/**
+ * Usuwa lokalnie tombstony starsze niż 90 dni. Wołać po udanym sync. Pomija rekordy, które
+ * mają jeszcze wpis w outboxie (usunięcie nie dotarło na serwer). Zwraca liczbę usuniętych.
+ */
 export async function purgeLocalTombstones(db: RytmDB, now: number): Promise<number> {
-  return db.transaction(
-    'rw',
-    SERVER_TABLES.map((t) => db.table(t)),
-    async () => {
-      let n = 0;
-      for (const t of SERVER_TABLES) {
-        const ids = (await table(db, t).toArray())
-          .filter((r) => isPurgeableTombstone(r, now))
-          .map((r) => r.id);
-        await table(db, t).bulkDelete(ids);
-        n += ids.length;
-      }
-      return n;
-    },
-  );
+  return db.transaction('rw', [db.outbox, ...SERVER_TABLES.map((t) => db.table(t))], async () => {
+    const key = (t: string, id: string) => `${t}\u0000${id}`;
+    const pending = new Set((await db.outbox.toArray()).map((e) => key(e.table, e.recordId)));
+    let n = 0;
+    for (const t of SERVER_TABLES) {
+      const ids = (await table(db, t).toArray())
+        .filter((r) => isPurgeableTombstone(r, now) && !pending.has(key(t, r.id)))
+        .map((r) => r.id);
+      await table(db, t).bulkDelete(ids);
+      n += ids.length;
+    }
+    return n;
+  });
 }
 
 /**
