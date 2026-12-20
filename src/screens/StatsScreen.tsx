@@ -12,6 +12,7 @@ import { weekStart } from '@/domain/stats';
 import { EmptyState } from './EmptyState';
 import { AccuracyPanel } from './stats/AccuracyPanel';
 import { FocusTotal } from './stats/FocusTotal';
+import { CoefficientList } from './stats/CoefficientList';
 import { langOf } from './stats/lang';
 import { SessionLengthHint } from './stats/SessionLengthHint';
 import { SessionOutcomes } from './stats/SessionOutcomes';
@@ -104,9 +105,11 @@ function StatsBody({
           <StatsSection id="accuracy" title={t('stats.accuracy.title')}>
             {stats.accuracy !== null && <AccuracyPanel points={stats.accuracy} />}
           </StatsSection>
-          <StatsSection id="realism" title={t('stats.realism.title')}>
-            {/* Task 5: lista współczynników */}
-          </StatsSection>
+          {data.coefficients.length > 0 && (
+            <StatsSection id="realism" title={t('stats.realism.title')}>
+              <CoefficientList rows={data.coefficients} categories={data.categories} lang={lang} />
+            </StatsSection>
+          )}
         </>
       )}
       <SessionLengthHint min={data.sessionHint} />

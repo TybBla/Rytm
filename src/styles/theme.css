@@ -25,7 +25,8 @@
   /* Kategorie (klucze z domeny: study / work / reading) */
   --color-cat-study: #55735a;
   --color-cat-work: #b8693f;
-  --color-cat-reading: #c9a75e; /* tylko kropki; na skali realizmu #b08a3e */
+  --color-cat-reading: #c9a75e; /* tylko kropki; na skali realizmu cat-reading-scale */
+  --color-cat-reading-scale: #b08a3e; /* kropka skali realizmu (kropka #c9a75e jest za jasna) */
   --color-cat-study-tint: #c9d6c3;
   --color-cat-work-tint: #ebcdb8;
   --color-cat-reading-tint: #eadbb5;

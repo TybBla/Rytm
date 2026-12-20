@@ -589,6 +589,16 @@ export const en: Translation = {
     realism: {
       title: 'Realism coefficient',
       note: 'Median of the last 10 completed tasks with an estimate. A hint, not a judgement.',
+      all: 'All',
+      planHeader: 'plan = ×1.0 (middle of the scale)',
+      listLabel: 'Realism coefficients',
+      scaleHint: 'Scale from ×0.5 to ×2; the dot shows the coefficient.',
+      word: {
+        accurate: 'accurate',
+        longer: 'usually takes longer than planned',
+        shorter: 'usually shorter than planned',
+      },
+      noData: 'not enough data ({{n}} of {{min}})',
     },
     sessionHint:
       'Lately some sessions ended early. A shorter session, e.g. {{min}}, may be easier.',

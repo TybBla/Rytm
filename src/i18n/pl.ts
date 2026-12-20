@@ -587,6 +587,16 @@ export const pl = {
     realism: {
       title: 'Współczynnik realizmu',
       note: 'Mediana z ostatnich 10 ukończonych zadań z szacunkiem. To podpowiedź, nie ocena.',
+      all: 'Wszystkie',
+      planHeader: 'plan = ×1,0 (środek skali)',
+      listLabel: 'Lista współczynników realizmu',
+      scaleHint: 'Skala od ×0,5 do ×2; kropka pokazuje współczynnik.',
+      word: {
+        accurate: 'trafnie',
+        longer: 'zwykle trwa dłużej niż plan',
+        shorter: 'zwykle krócej niż plan',
+      },
+      noData: 'za mało danych ({{n}} z {{min}})',
     },
     sessionHint:
       'Ostatnio część sesji kończyła się wcześniej. Krótsza sesja, np. {{min}}, może być łatwiejsza.',
