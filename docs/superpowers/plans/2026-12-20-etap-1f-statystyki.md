@@ -4,7 +4,7 @@
 
 **Goal:** Działający ekran Statystyki dla wybranego tygodnia ISO: łączny czas skupienia, słupki minut na dzień, ukończone i zakończone wcześniej sesje, trafność szacunków z ostatnich 8 tygodni, współczynnik realizmu per kategoria, sugestia długości sesji, podsumowanie tygodnia z szablonów i panel rośliny (5 etapów, seria z naprawą, opcjonalny tryb ścisły ze stanem „Zaniedbana”). Do tego zamknięcie etapu 1: Recharts tylko w leniwym chunku, nowy budżet bundla pilnowany skryptem, NFR1 dla 1000 zadań i 500 notatek (także przy dławieniu CPU), axe na wszystkich ekranach i stanach, Lighthouse CI, zrzuty wizualne kluczowych ekranów i triaż odłożonych drobiazgów z 1d–1e.
 
-**Architecture:** Wszystkie liczby ekranu wylicza czysta funkcja `buildWeekStats` w `src/domain/stats.ts` z sesji, historii zadań, dnia, `nowMs` i strefy (bez React, Dexie i `Date.now`). Funkcja korzysta z tych samych reguł co sugestia szacunku: `ratioOf`/`medianOf` wydzielone z `realism.ts`, `MIN_COUNTED_MS`, `MIN_SAMPLES`. Ekran (`StatsScreen`, `React.lazy`) czyta dane jednym `useKeyedLiveQuery` po kluczu tygodnia. Wykresy Recharts żyją wyłącznie w `src/screens/stats/charts/**`, co pilnuje ESLint `no-restricted-imports` (wzorzec TipTapa z 1e) i skrypt `scripts/check-bundle.mjs` uruchamiany po buildzie. Dostępność wykresów zapewnia tabela (zawsze w DOM dla czytników ekranu i z przyciskiem „Pokaż tabelę”); SVG ma `aria-hidden`. Roślina dostaje jeden komponent rysunku `PlantArt` (5 etapów + „Zaniedbana”) używany w nagłówku Dziś, na Fokusie i w Statystykach; tryb ścisły włącza się w Ustawieniach › Fokus.
+**Architecture:** Wszystkie liczby ekranu wylicza czysta funkcja `buildWeekStats` w `src/domain/stats.ts` z sesji, historii zadań, dnia, `nowMs` i strefy (bez React, Dexie i `Date.now`). Funkcja korzysta z tych samych reguł co sugestia szacunku: `ratioOf`/`medianOf` wydzielone z `realism.ts`, `MIN_COUNTED_MS`, `MIN_SAMPLES`. Ekran (`StatsScreen`, `React.lazy`) czyta dane jednym `useKeyedLiveQuery` po kluczu tygodnia. Wykresy Recharts żyją wyłącznie w `src/screens/stats/charts/**`, co pilnuje ESLint `no-restricted-imports` (wzorzec TipTapa z 1e) i skrypt `scripts/check-bundle.ts` uruchamiany po buildzie. Dostępność wykresów zapewnia tabela (zawsze w DOM dla czytników ekranu i z przyciskiem „Pokaż tabelę”); SVG ma `aria-hidden`. Roślina dostaje jeden komponent rysunku `PlantArt` (5 etapów + „Zaniedbana”) używany w nagłówku Dziś, na Fokusie i w Statystykach; tryb ścisły włącza się w Ustawieniach › Fokus.
 
 **Tech Stack:** React 19, React Router 7 (Zod w parametrach), Dexie 4 + dexie-react-hooks, **Recharts 3 (nowa zależność `recharts@^3` + peer `react-is@^19`)**, date-fns 4 + @date-fns/tz, Zod 4, i18next, Tailwind 4 (tokeny `theme.css`), Vitest (+ fake-indexeddb, Testing Library, fast-check 5), Playwright (+ `page.clock`, CDP), @axe-core/playwright, **@lhci/cli (nowa, dev)**.
 
@@ -30,8 +30,8 @@ Inne źródła: roadmapa `docs/superpowers/plans/2026-12-18-roadmap.md` (wiersz 
 - Rdzeń naukowy bez zmian: r = actual/estimate, odrzucane poza [0,2; 5]; k = mediana z ostatnich 10 ważnych, **min. 3 próbki**; najpierw kategoria, potem globalnie (w sugestii); |k−1| ≤ 0,1 → „trafnie”; sesje < 1 min (`MIN_COUNTED_MS = 60_000`) się nie liczą; **sesje porzucone ≥ 1 min liczą się do czasu faktycznego i do minut skupienia** (decyzja autora z 1d, Ruling 1, do metodologii).
 - Faza A badania (`suggestionHidden(research, nowMs, timeZone) === true`): żadnego komunikatu o szacunkach (Ruling 10). Sugestia długości sesji zostaje widoczna (§7.2).
 - Spokojny design „Ogród o świcie”: bez czerwieni, bez strzałek w dół, bez „0 minut”, bez słów „porzucone”, „nie udało się”, „stracone”. Roślina domyślnie bez kary; etap nigdy nie spada. Polskie teksty bez form rodzajowych w 2. osobie czasu przeszłego („skupiałeś/aś” → zdania bezosobowe).
-- Recharts (`recharts`, `recharts/*`, `victory-vendor`, `victory-vendor/*`, `d3-*`) importowany **tylko** w `src/screens/stats/charts/**`. Moduły `src/screens/stats/**` importuje statycznie tylko `src/screens/StatsScreen.tsx` i pliki z `src/screens/stats/**`; router ładuje `StatsScreen` dynamicznym `import()`. Po buildzie `scripts/check-bundle.mjs` sprawdza, że główny chunk nie zawiera `ProseMirror` ani `recharts-`, a chunk Statystyk zawiera `recharts-`.
-- Budżety bundla (raw, `scripts/check-bundle.mjs`, Ruling 18): główny chunk ≤ **895 kB** (dziś 911,5 kB), chunki Statystyk łącznie ≤ **450 kB**, chunk edytora ≤ **520 kB**, precache ≤ **2,7 MB**.
+- Recharts (`recharts`, `recharts/*`, `victory-vendor`, `victory-vendor/*`, `d3-*`) importowany **tylko** w `src/screens/stats/charts/**`. Moduły `src/screens/stats/**` importuje statycznie tylko `src/screens/StatsScreen.tsx` i pliki z `src/screens/stats/**`; router ładuje `StatsScreen` dynamicznym `import()`. Po buildzie `scripts/check-bundle.ts` sprawdza, że główny chunk nie zawiera `ProseMirror` ani `recharts-`, a chunk Statystyk zawiera `recharts-`.
+- Budżety bundla (raw, `scripts/check-bundle.ts`, Ruling 18): główny chunk ≤ **895 kB** (dziś 911,5 kB), chunki Statystyk łącznie ≤ **450 kB**, chunk edytora ≤ **520 kB**, precache ≤ **2,7 MB**.
 - Tokeny tylko w `src/styles/theme.css`; w komponentach i w propsach Recharts klasy Tailwind albo `var(--color-…)`, bez hex. Każdy token `--color-*` musi być użyty (test w Task 7).
 - UX: cele dotykowe ≥ 44 px, tekst ≥ 13 px, kontrast tekstu ≥ 4,5:1, stan nigdy tylko kolorem. W 360 px przy `textScale: 'xlarge'` strona nie przewija się poziomo (`scrollWidth ≤ 360`). Etykiety nawigacji mają stałe 13 px. `prefers-reduced-motion`/`calmView` → bez animacji wykresów. Liczby w kolumnach i osiach z `tabular-nums`.
 - i18n: każdy tekst przez `t()`; klucze PL i EN identyczne (test z 1b); liczba mnoga przez `pluralKey`; minuty przez `formatMinutes`.
@@ -118,10 +118,10 @@ Format: decyzja — dlaczego — koszt, jeśli błędna.
 17. **Leniwe ekrany i prefetch:** `StatsScreen` i `FocusScreen` przechodzą na `React.lazy` w `LazyRouteBoundary` + `Suspense(RouteLoading)`. Oba komponenty przenosimy z `src/screens/notes/` do `src/app/lazy/`, bo są wspólne. `FocusRuntime`, `ActiveSessionBanner` i `UpdatePrompt` zostają w `AppLayout` (eager), więc sesja trwa bez chunka Fokusu. Po pierwszym renderze `prefetchFocus()` woła `import('@/screens/FocusScreen')` w `requestIdleCallback` (fallback `setTimeout` 2 s, pominięte przy `navigator.connection?.saveData === true`), żeby „Start fokusu” z Dziś nie czekał. Inne chunki ładują się na żądanie: po instalacji SW są w precache.
     - Dlaczego: dziennik 1d (M6) i 1e (budżet 911,5/916 kB).
     - Koszt: pierwsze wejście na Fokus przed prefetchem pokazuje „Wczytywanie…” ≤ 300 ms.
-18. **Budżety** (Global Constraints) sprawdza `scripts/check-bundle.mjs`, uruchamiany przez `npm run check:bundle` po `npm run build` w CI. Główny chunk znajdujemy przez `<script type="module" src>` w `dist/index.html`, chunki Statystyk po nazwach `StatsScreen-*.js` i chunkach, które importują, chunk edytora po `extensions-*.js`. Jeśli po Task 2 główny chunk ma > 895 kB, implementer najpierw szuka eager importu, który można przenieść (raport z `vite build --sourcemap` + agregacja źródeł z mapy), i **nie** podnosi limitu bez wpisu w raporcie.
+18. **Budżety** (Global Constraints) sprawdza `scripts/check-bundle.ts`, uruchamiany przez `npm run check:bundle` (`node scripts/check-bundle.ts`, Node ≥ 22.18 usuwa typy bez flagi; plik używa tylko składni wymazywalnej) po `npm run build` w CI. Logika to eksportowana funkcja `checkBundle(distDir, opts)`, a wywołanie CLI jest strzeżone `import.meta.main`, więc test importuje funkcję bez uruchamiania procesu. Główny chunk znajdujemy przez `<script type="module" src>` w `dist/index.html`, chunki Statystyk po nazwach `StatsScreen-*.js` i chunkach, które importują, chunk edytora po `extensions-*.js`. Jeśli po Task 2 główny chunk ma > 895 kB, implementer najpierw szuka eager importu, który można przenieść (raport z `vite build --sourcemap` + agregacja źródeł z mapy), i **nie** podnosi limitu bez wpisu w raporcie.
     - Dlaczego: budżet ma zapas ≥ 16 kB na etap 2 (Supabase będzie leniwy).
     - Koszt: limit może wymagać korekty, gdy Recharts przyniesie więcej niż 450 kB (wtedy zapis w raporcie i Ruling w dzienniku).
-19. **Granica ESLint:** w bloku `files: ['src/**/*.{ts,tsx}']` z 1e dochodzą grupy `recharts`, `recharts/*`, `victory-vendor`, `victory-vendor/*`, `d3-*` oraz `@/screens/stats/*`, `**/stats/*`, `./stats/*`. Nowy blok `ignores` obejmuje `src/screens/stats/**` i `src/screens/StatsScreen.tsx`. W samym `src/screens/stats/**` (poza `charts/**`) zakazane są `recharts*`, `victory-vendor*` i `d3-*`. Testem tych granic jest `src/test/eslintBoundaries.test.ts` (ESLint Node API `lintText`), który pokrywa też krawędzie wzorców z 1e (Minor 7 z przeglądu końcowego 1e): `./notes/editor/x` z `src/screens/Foo.tsx` i `../editor/x` z `src/screens/notes/sub/Foo.tsx` mają być błędem. Jeśli nie są, poprawiamy wzorzec.
+19. **Granica ESLint:** w bloku `files: ['src/**/*.{ts,tsx}']` z 1e dochodzą grupy `recharts`, `recharts/*`, `victory-vendor`, `victory-vendor/*`, `d3-*` oraz `@/screens/stats/*`, `**/stats/*`, `./stats/*`. Nowy blok `ignores` obejmuje `src/screens/stats/**` i `src/screens/StatsScreen.tsx`. W `src/screens/StatsScreen.tsx` i w `src/screens/stats/**` poza `charts/**` (osobny blok) zakazane są `recharts*`, `victory-vendor*` i `d3-*`. Testem tych granic jest `src/test/eslintBoundaries.test.ts` (ESLint Node API `lintText`), który pokrywa też krawędzie wzorców z 1e (Minor 7 z przeglądu końcowego 1e): `./notes/editor/x` z `src/screens/Foo.tsx` i `../editor/x` z `src/screens/notes/sub/Foo.tsx` mają być błędem. Jeśli nie są, poprawiamy wzorzec.
     - Dlaczego: to wzorzec 1e. Dynamiczny `import()` routera nie podlega regule.
     - Koszt: allowlistę trzeba trzymać w zgodzie z kodem; zapasowo działa skrypt bundla.
 
@@ -139,7 +139,7 @@ Format: decyzja — dlaczego — koszt, jeśli błędna.
 23. **Seria w Statystykach:** `streak(activeDays(...), today)` jak na Dziś. Przy `repairUsedThisWeek` dochodzi linijka „W tym tygodniu jeden dzień przerwy został wybaczony.” Bez komunikatów o utracie serii; zero → istniejące `today.streakZero`.
     - Dlaczego: §7.4, spójność z nagłówkiem Dziś.
     - Koszt: brak.
-24. **Rysunek:** `PlantArt({ stage, neglected, variant: 'paper' | 'field' | 'hero' })` w `src/components/PlantArt.tsx` rysuje 5 etapów jak w `R2-2-Roslina.png` (liście przybywają, na etapie 4 boczne gałązki, na etapie 5 kwiaty). Zastępuje wewnętrzny `Plant` w `PlantRing` (pierścień 5 segmentów zostaje). Nowe tokeny w `theme.css` (wartości z design README): `--color-plant-petal: #d9895f`, `--color-plant-petal-center: #f3ddae`, `--color-plant-neglect-stem: #6f7564`, `--color-plant-neglect-leaf-a: #a4a98e`, `--color-plant-neglect-leaf-b: #8f977e`. `--color-plant-flower` usuwamy, jeśli po zmianie nie ma użyć (test tokenów, Task 7). Doniczka „Zaniedbanej” ma `opacity-70` na istniejącym `plant-pot`.
+24. **Rysunek:** `PlantArt({ stage, neglected, variant: 'paper' | 'field' | 'hero' })` w `src/components/PlantArt.tsx` rysuje 5 etapów jak w `R2-2-Roslina.png` (liście przybywają, na etapie 4 boczne gałązki, na etapie 5 kwiaty). Zastępuje wewnętrzny `Plant` w `PlantRing` (pierścień 5 segmentów zostaje). Nowe tokeny w `theme.css` (wartości z design README): `--color-plant-petal: #d9895f`, `--color-plant-petal-center: #f3ddae`, `--color-plant-neglect-stem: #6f7564`, `--color-plant-neglect-leaf-a: #a4a98e`, `--color-plant-neglect-leaf-b: #8f977e`. `--color-plant-flower` usuwa Task 6, jeśli po zmianie nie ma użyć (pilnuje tego test tokenów z Task 7). Doniczka „Zaniedbanej” ma `opacity-70` na istniejącym `plant-pot`.
     - Dlaczego: komentarz w `PlantRing` („dopracuje go 1f”), a wartości pochodzą z README.
     - Koszt: ocena wizualna autora (Do decyzji).
 
@@ -185,7 +185,7 @@ Format: decyzja — dlaczego — koszt, jeśli błędna.
     - Dlaczego: pozycje z dzienników 1d/1e, małe i dotykające użytkownika albo CI.
     - Koszt: brak.
 30. **Drobiazgi dostępności z 1d** (Task 9):
-    - `DistractionPrompt` dostaje `role="status"`;
+    - pytanie `DistractionPrompt` jest ogłaszane przez istniejący uprzejmy region z `AppLayout` (`announcement` w `useFocusStore`), raz na pojawienie się pytania; sama sekcja z przyciskami **nie** dostaje `role="status"` (region na żywo z przyciskami czytałby je ponownie);
     - okruszek z `aria-label` na `<p>` w `FocusSessionView` zamieniamy na widoczny tekst albo `<nav aria-label>`;
     - axe obejmuje też stany obserwatora („Sesja trwa w innej karcie”), `RecoveryPrompt` i `DistractionPrompt`.
     - Dlaczego: rekomendacja przeglądu końcowego 1d.
@@ -247,7 +247,7 @@ src/styles/theme.css, src/styles/theme.test.ts                 # tokeny rośliny
 src/test/eslintBoundaries.test.ts, src/test/timing.ts
 src/i18n/pl.ts, en.ts                                          # stats.*, plant.*, settings.focus.strict*
 eslint.config.js, package.json, .github/workflows/ci.yml, .gitignore, lighthouserc.cjs, playwright.config.ts
-scripts/check-bundle.mjs (+ scripts/check-bundle.test.ts)
+scripts/check-bundle.ts (+ scripts/check-bundle.test.ts; oba w `tsconfig.node.json`, test w projekcie `node` Vitest)
 e2e/stats.spec.ts, e2e/nfr.spec.ts, e2e/visual.spec.ts (+ visual.spec.ts-snapshots/)
 e2e/fixtures/statsBackup.ts, loadBackup.ts, visualData.ts
 docs/research/metodologia.md (§7.9), docs/superpowers/specs/2026-12-18-rytm-design.md (§22), CLAUDE.md, roadmapa, docs/manual-checklist.md, docs/postep-prac.md
@@ -314,28 +314,29 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
 ### Task 2: Podział kodu, granica Recharts i budżet bundla
 **Model:** Opus 5.5
 
-**Files:** Create `src/app/lazy/LazyRouteBoundary.tsx`, `src/app/lazy/RouteLoading.tsx` (przeniesione z `src/screens/notes/`, testy też), `src/app/lazy/prefetch.ts` (+ `prefetch.test.ts`), `scripts/check-bundle.mjs`, `scripts/check-bundle.test.ts`, `src/test/eslintBoundaries.test.ts`, `src/screens/stats/charts/.gitkeep`; Modify `src/app/router.tsx` (+ `router.test.tsx`), `src/app/AppLayout.tsx`, `eslint.config.js`, `package.json` (`recharts@^3`, `react-is@^19`, skrypt `check:bundle`), `.github/workflows/ci.yml`, importy w `src/screens/notes/*`.
+**Files:** Create `src/app/lazy/LazyRouteBoundary.tsx`, `src/app/lazy/RouteLoading.tsx` (przeniesione z `src/screens/notes/`, testy też), `src/app/lazy/prefetch.ts` (+ `prefetch.test.ts`), `scripts/check-bundle.ts`, `scripts/check-bundle.test.ts`, `src/test/eslintBoundaries.test.ts`, `src/screens/stats/charts/.gitkeep`; Modify `src/app/router.tsx` (+ `router.test.tsx`), `src/app/AppLayout.tsx`, `eslint.config.js`, `tsconfig.node.json` (`include` + `scripts/**/*.ts`), `vitest.config.ts` (projekt `node`: `include` + `scripts/**/*.test.ts`), `package.json` (`recharts@^3`, `react-is@^19`, skrypt `check:bundle`), `.github/workflows/ci.yml`, importy w `src/screens/notes/*`.
 
 **Interfaces:**
 - Consumes: `LazyRouteBoundary`, `RouteLoading` (1e), `ROUTES`, `FocusRuntime` (zostaje w `AppLayout`).
 - Produces:
   - `src/app/lazy/prefetch.ts`: `prefetchFocus(env?: { idle?: (cb: () => void) => void; saveData?: boolean; load?: () => Promise<unknown> }): void`. Funkcja działa raz na stronę (flaga modułu) i nigdy nie rzuca (błąd `load` połknięty, bo następna nawigacja i tak pokaże `LazyRouteBoundary`).
   - Router: `StatsScreen` i `FocusScreen` leniwie (Ruling 17); `AppLayout` woła `prefetchFocus()` w `useEffect` po montażu.
-  - `scripts/check-bundle.mjs [distDir=dist]`: wypisuje tabelę rozmiarów i kończy się kodem 1 z czytelnym komunikatem przy przekroczeniu budżetu (Global Constraints) albo przy zakazanym znaczniku (`ProseMirror`, `recharts-` w głównym chunku). Przy braku chunka `StatsScreen-*.js` kończy się kodem 1. Sprawdzenie, że chunk Statystyk **zawiera** `recharts-`, jest aktywne dopiero przy fladze `--expect-recharts`, którą Task 4 dopisuje do skryptu `check:bundle`.
+  - `checkBundle(distDir: string, opts: { expectRecharts: boolean }): { ok: boolean; errors: string[]; rows: { chunk: string; bytes: number; limit: number | null }[] }` w `scripts/check-bundle.ts`; CLI `node scripts/check-bundle.ts [distDir=dist] [--expect-recharts]` wypisuje tabelę rozmiarów i kończy się kodem 1 z czytelnym komunikatem przy przekroczeniu budżetu (Global Constraints) albo przy zakazanym znaczniku (`ProseMirror`, `recharts-` w głównym chunku). Przy braku chunka `StatsScreen-*.js` kończy się kodem 1. Sprawdzenie, że chunk Statystyk **zawiera** `recharts-`, jest aktywne dopiero przy fladze `--expect-recharts`, którą Task 4 dopisuje do skryptu `check:bundle`.
   - ESLint (Ruling 19).
 - [ ] **Step 1: Testy:**
   - `router.test.tsx`: `/statystyki` i `/fokus` pokazują najpierw `RouteLoading`, potem ekran; odrzucony `import()` ekranu Fokus → „Odśwież” z `LazyRouteBoundary`, a `FocusRuntime` dalej zamontowany (atrapa runtime z licznikiem montowań = 1);
   - `prefetch.test.ts`: `idle` wywołany raz także przy dwóch wywołaniach; `saveData: true` → `load` nie wołany; `load` odrzucony → bez nieobsłużonego odrzucenia;
-  - `eslintBoundaries.test.ts` (`new ESLint({ cwd: process.cwd() }).lintText(code, { filePath })`, liczymy tylko wiadomości z `ruleId === 'no-restricted-imports'`):
+  - `eslintBoundaries.test.ts` (`new ESLint({ cwd: process.cwd(), overrideConfig: [tseslint.configs.disableTypeChecked, { languageOptions: { parserOptions: { projectService: false, project: null } } }] }).lintText(code, { filePath })`, timeout testu 60 s; pliki z `filePath` nie muszą istnieć. **Każdy przypadek najpierw sprawdza `messages.filter((m) => m.fatal)` = `[]`**, potem liczy wiadomości z `ruleId === 'no-restricted-imports'`):
     - `import { BarChart } from 'recharts'` w `src/screens/TodayScreen.tsx` → 1 błąd;
     - to samo w `src/screens/stats/charts/WeekBarChart.tsx` → 0;
-    - to samo w `src/screens/stats/WeekNav.tsx` → 1;
+    - to samo w `src/screens/stats/WeekNav.tsx` → 1; to samo w `src/screens/StatsScreen.tsx` → 1;
+    - `import { WeekBarChart } from '@/screens/stats/charts/WeekBarChart'` w `src/screens/TodayScreen.tsx` → 1;
     - `import { X } from '@/screens/stats/WeekNav'` w `src/screens/TodayScreen.tsx` → 1;
     - to samo w `src/screens/StatsScreen.tsx` → 0;
     - `import 'd3-scale'` w `src/app/format.ts` → 1;
     - `import { a } from './notes/editor/extensions'` w `src/screens/Foo.tsx` → 1;
     - `import { a } from '../editor/extensions'` w `src/screens/notes/sub/Foo.tsx` → 1;
-  - `check-bundle.test.ts` (katalog tymczasowy z `index.html` i plikami): główny chunk z `ProseMirror` → kod 1 i komunikat zawiera „ProseMirror”; główny 896 kB → kod 1; poprawny układ → kod 0; brak chunka Statystyk → kod 1.
+  - `check-bundle.test.ts` (katalog tymczasowy z `index.html` i plikami, wołamy `checkBundle`): główny chunk z `ProseMirror` → `ok: false` i błąd zawiera „ProseMirror”; główny 896 kB → `ok: false`; poprawny układ → `ok: true`; brak chunka Statystyk → `ok: false`; `expectRecharts: true` i chunk Statystyk bez `recharts-` → `ok: false`.
 - [ ] **Step 2:** Run `npx vitest run src/app/router.test.tsx src/app/lazy src/test/eslintBoundaries.test.ts scripts` → FAIL.
 - [ ] **Step 3:** Implementacja. Po przeniesieniu `LazyRouteBoundary`/`RouteLoading` aktualizujemy importy (Notatki, Ustawienia). `.gitkeep` w `charts/` zostaje do Task 4. Wzorce ESLint poprawiamy, jeśli przypadki z notatkami nie dają błędu.
 - [ ] **Step 4:** Run `npm run typecheck && npm run lint && npm test && npm run build && npm run check:bundle` → PASS. Zapisz w raporcie rozmiar głównego chunka (oczekiwane ≤ 895 kB) i nowych chunków `FocusScreen-*.js`/`StatsScreen-*.js`. Jeśli limit nie wyszedł, wykonaj procedurę z Rulingu 18.
@@ -347,14 +348,15 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
 ### Task 3: Ekran Statystyki — dane, układ, podsumowanie
 **Model:** Sonnet 5.5
 
-**Files:** Modify `src/screens/StatsScreen.tsx` (+ `StatsScreen.test.tsx`), `src/app/routes.ts` (+ test), `src/app/format.ts` (+ test), `src/i18n/{pl,en}.ts`; Create `src/screens/stats/useStatsData.ts`, `WeekNav.tsx`, `FocusTotal.tsx`, `SessionOutcomes.tsx`, `WeeklySummaryText.tsx`, `SessionLengthHint.tsx`, `StatsSection.tsx`.
+**Files:** Modify `src/screens/StatsScreen.tsx` (+ `StatsScreen.test.tsx`), `src/app/routes.ts` (+ test), `src/app/format.ts` (+ test), `src/domain/today.ts` (+ test), `src/screens/today/TodayView.tsx`, `src/i18n/{pl,en}.ts`; Create `src/screens/stats/useStatsData.ts`, `WeekNav.tsx`, `FocusTotal.tsx`, `SessionOutcomes.tsx`, `WeeklySummaryText.tsx`, `SessionLengthHint.tsx`, `StatsSection.tsx`.
 
 **Interfaces:**
 - Consumes: Task 1 (`buildWeekStats`, `weekStart`, `coefficientRows`, `toCompletedEstimates`), `suggestionHidden` (`estimate.ts`), `suggestSessionLength`, `useClock`, `useKeyedLiveQuery`, `useSettings`, `repos.sessions.recent`, `repos.tasks.completedHistory(10_000)`, `repos.categories.all`, `repos.research.get`, `repos.plant.get`, `formatMinutes`, `formatDayMonth`, `pluralKey`, `EmptyState`.
 - Produces:
   - `StatsSearchSchema = z.object({ tydzien: z.string().optional() })` + `statsWeekFromParam(raw: string | undefined, today: DayKey): DayKey` (Ruling 3) i `statsHref(week?: DayKey): string`;
   - `formatRatio(k: number, lang: Lang): string` → „×1,4” / „×1.4”;
-  - `useStatsData(week: DayKey, settings: Settings): StatsData | undefined`. Klucz `${week}|${today}|${timeZone}`. Sesje: `db.sessions.where('startedAt').between(start − 1 dzień, end + 1 dzień)` dla 9 tygodni (8 tygodni trafności + poprzedni do porównania). Historia: `completedHistory(10_000)`. Oprócz tego plant, kategorie, research, `recent(10)` i `earliest` (najmniejsze `startedAt` sesji liczonej albo `doneAt`, przez `orderBy(...).first()`, potrzebne do blokady „Poprzedni”);
+  - `STREAK_LOOKBACK_DAYS = 60` i `streakWindowStartMs(today: DayKey): number` (= `Date.parse(`${addDays(today, −(STREAK_LOOKBACK_DAYS + 1))}T00:00:00Z`)`) przeniesione z `TodayView` do `src/domain/today.ts`. `TodayView` i `useStatsData` liczą serię z tego samego okna **względem `today`**, nie wybranego tygodnia, więc Statystyki i nagłówek Dziś pokazują tę samą serię;
+  - `useStatsData(week: DayKey, settings: Settings): StatsData | undefined`. Klucz `${week}|${today}|${timeZone}`. Sesje: `db.sessions.where('startedAt').between(start − 1 dzień, end + 1 dzień)` dla 9 tygodni (8 tygodni trafności + poprzedni do porównania). Historia: `completedHistory(10_000)`. Osobno sesje od `streakWindowStartMs(today)` do serii. Oprócz tego plant, kategorie, research, `recent(10)` i `earliest` (najmniejsze `startedAt` sesji liczonej albo `doneAt`, przez `orderBy(...).first()`, potrzebne do blokady „Poprzedni”);
   - `interface StatsData { stats: WeekStats; coefficients: CoefficientRow[] | null; categories: Category[]; plant: PlantStateRecord | undefined; streak: { length: number; repairUsedThisWeek: boolean }; sessionHint: number | null; earliestWeek: DayKey | null; hasAnyData: boolean }`; `coefficients === null` w fazie A;
   - `StatsSection({ id, title, children, aside? })`: `<section aria-labelledby>` z nagłówkiem `h2` (Fraunces `text-h2`), bez kart z ramkami (design);
   - układ ekranu (makieta `R2-2-Statystyki.png`), od góry:
@@ -368,13 +370,14 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
     8. `SessionLengthHint`;
     9. sekcja „Roślina” (miejsce na Task 6);
   - i18n `stats.*`: `title`, `weekLabel`, `prevWeek`, `nextWeek`, `totalThisWeek`, `totalWeek`, `outcomes.completed`, `outcomes.endedEarly`, `summary.<6 kluczy>` (Ruling 9), `accuracy.title`, `accuracy.empty`, `realism.*`, `sessionHint`, `plant.*`, `startSession`.
-- [ ] **Step 1: Testy** (`StatsScreen.test.tsx`, jsdom + fake-indexeddb, fałszywe tylko `Date` ustawione na środę 10:30 Europe/Warsaw, `settings.timeZone` Europe/Warsaw, wykresy zastąpione atrapą przez `vi.mock('./stats/charts/...')`):
+- [ ] **Step 1: Testy** (`StatsScreen.test.tsx`, jsdom + fake-indexeddb, fałszywe tylko `Date` ustawione na środę 10:30 Europe/Warsaw, `settings.timeZone` Europe/Warsaw; w Task 3 wykresów jeszcze nie ma, a od Task 4 w jsdom renderują się puste, bo `useElementWidth` daje 0, więc atrapy nie są potrzebne):
   - pusta baza → `EmptyState` „Jeszcze nic do pokazania” i jeden przycisk „Zacznij sesję” → `/fokus`;
   - sesje 25 + 2 + 20 min w bieżącym tygodniu → duża liczba „47 min”, „Ukończone sesje: 2”, „Zakończone wcześniej: 1”; brak tekstu „0 min” na ekranie;
   - `?tydzien=<poniedziałek poprzedniego tygodnia>` → podpis „w tygodniu …”, „Następny ›” aktywny; `?tydzien=xyz` i przyszła data → bieżący tydzień, URL poprawiony (`replace`); „Poprzedni” wyłączony na tygodniu najstarszej sesji;
   - tydzień bez sesji przy istniejącej historii → tekst `stats.summary.empty`, brak dużej liczby;
   - `research` zapisany i zgoda wczoraj (dzień 2) → brak nagłówków „Trafność szacunków” i „Współczynnik realizmu”; ten sam stan przy zapisie 3 dni temu (dzień 4) → oba widoczne;
   - 5 z 10 ostatnich sesji zakończonych wcześniej przed 60% przy `sessionMin` 25 → tekst z „20 min”;
+  - seria: 3 dni z ukończoną sesją do wczoraj, oglądany tydzień sprzed 10 tygodni → panel serii pokazuje 3 dni, tak samo jak nagłówek Dziś;
   - zmiana `settings.timeZone` na `America/New_York` → minuty przeliczone (sesja w poniedziałek 01:00 w Warszawie ląduje w niedzielę poprzedniego tygodnia).
   - `routes.test.ts`: `statsWeekFromParam` (niedziela → poniedziałek, przyszłość → bieżący, śmieci → bieżący); `format.test.ts`: `formatRatio(1.44,'pl') === '×1,4'`, `formatRatio(1,'en') === '×1.0'`.
 - [ ] **Step 2:** Run `npx vitest run src/screens/StatsScreen.test.tsx src/app/routes.test.ts src/app/format.test.ts` → FAIL.
@@ -387,7 +390,7 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
 ### Task 4: Wykresy Recharts z tabelą
 **Model:** Sonnet 5.5
 
-**Files:** Create `src/screens/stats/charts/WeekBarChart.tsx`, `src/screens/stats/charts/AccuracyChart.tsx`, `src/screens/stats/charts/charts.test.tsx`, `src/screens/stats/ChartTable.tsx`, `src/screens/stats/useElementWidth.ts` (+ test); Modify `src/screens/StatsScreen.tsx`, `src/i18n/{pl,en}.ts`, `package.json` (`check:bundle` z `--expect-recharts`); Delete `src/screens/stats/charts/.gitkeep`.
+**Files:** Create `src/screens/stats/charts/WeekBarChart.tsx`, `src/screens/stats/charts/AccuracyChart.tsx`, `src/screens/stats/charts/charts.test.tsx`, `src/screens/stats/charts/charts.motion.test.tsx`, `src/screens/stats/ChartTable.tsx`, `src/screens/stats/useElementWidth.ts` (+ test); Modify `src/screens/StatsScreen.tsx`, `src/i18n/{pl,en}.ts`, `package.json` (`check:bundle` z `--expect-recharts`); Delete `src/screens/stats/charts/.gitkeep`.
 
 **Interfaces:**
 - Consumes: Task 1 (`WeekStats`), Task 3 (`StatsSection`, `formatRatio`), `formatWeekday`, `formatDayMonth`, `formatMinutes`, `useMotionReduced`.
@@ -397,11 +400,11 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
   - `useElementWidth(ref: RefObject<HTMLElement | null>): number`;
   - w `StatsScreen`: słupki pod `FocusTotal`; trafność w swojej sekcji z `ChartTable` „Tydzień | Mediana faktyczny/plan” („—” dla `null`). Gdy wszystkie punkty są `null`, zamiast wykresu stoi tekst `stats.accuracy.empty`: „Wykres pojawi się, gdy w tygodniu będą co najmniej 3 ukończone zadania z szacunkiem.”
 - [ ] **Step 1: Testy** (`charts.test.tsx`, jsdom, bez IndexedDB, `width={360}`):
-  - `WeekBarChart` z `[25,2,0,0,0,0,20]`: kontener ma `aria-hidden="true"`; etykieta „25 min” obecna dokładnie raz (wyróżniony słupek); brak elementu z `fill` zawierającym `#` (tylko `var(`);
+  - `WeekBarChart` z `[25,2,0,0,0,0,20]`: kontener ma `aria-hidden="true"`; etykieta „25 min” obecna dokładnie raz (wyróżniony słupek); elementy `.recharts-bar-rectangle path` mają `fill` zaczynające się od `var(` (bez hex);
   - `AccuracyChart` z punktami `[null, 1.4, 0.8]`: renderuje się bez błędu; tekst „plan” obecny;
   - `ChartTable`: 7 wierszy z „pon.”…„niedz.” i wartościami `formatMinutes`; domyślnie `sr-only`; klik „Pokaż tabelę” → bez `sr-only`, `aria-expanded="true"`;
   - `useElementWidth`: atrapa `ResizeObserver` podaje 359,6 → 360; przed pomiarem 0 → wykres nie renderuje SVG;
-  - przy `useMotionReduced() === true` (atrapa `matchMedia`) `isAnimationActive` na seriach = `false` (sprawdzane przez atrapę `Bar`/`Line` z `vi.mock('recharts', …)` w osobnym `describe`).
+  - osobny plik `charts.motion.test.tsx` (bo `vi.mock` działa na cały plik): `vi.mock('recharts', …)` z atrapami `Bar`/`Line` zapisującymi propsy; przy `useMotionReduced() === true` (atrapa `matchMedia`) `isAnimationActive === false`, inaczej `true` i `animationDuration === 300`.
 - [ ] **Step 2:** Run `npx vitest run src/screens/stats` → FAIL.
 - [ ] **Step 3:** Implementacja.
 - [ ] **Step 4:** Run `npm run typecheck && npm run lint && npm test && npm run build && npm run check:bundle` → PASS. `grep -c "recharts-" dist/assets/index-*.js` → `0`. Zapisz w raporcie rozmiar chunków Statystyk (≤ 450 kB) i głównego (≤ 895 kB). Chunki Statystyk są w `dist/sw.js` (precache).
@@ -420,7 +423,7 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
   - `RealismScale({ k, tone })`: własne SVG, bez Recharts. Szerokość 120 px i wysokość 16 px. Oś log od ×0,5 do ×2 rysuje kropkowana linia `stroke-axis`. Pionowa kreska przy ×1 ma `stroke-muted`. Kropka r = 5 stoi przy `clamp(k, 0.5, 2)`, z obwódką 2 px `stroke-paper`. Odcinek od 1 do k jest w tincie kategorii: `--color-cat-*-tint`, a dla „Wszystkie” i kategorii własnych `field-tint`. Komponent ma `aria-hidden="true"`, bo wartość i słowo są tekstem obok;
   - `CoefficientList({ rows, categories, lang })`: wiersze ≥ 46 px. Tekst wiersza: „**Nauka ×1,4** — zwykle trwa dłużej niż plan”; przy `k === null` „Praca — za mało danych (2 z 3)”, bez skali. Nagłówek pomocniczy „plan = ×1,0” i objaśnienie z Rulingu 8;
   - kategorie własne (`key: 'custom'`) mają kropkę `bg-control` (jak `NEUTRAL`).
-- [ ] **Step 1: Testy** (`RealismScale.test.tsx`): dla k 1,4 kropka ma `cx` większy niż kreska ×1; dla k 0,8 mniejszy; dla k 7 (spoza osi) kropka przy krawędzi (`cx` = szerokość − promień); `CoefficientList` z wierszami z Task 1 → teksty „Nauka ×1,4 — zwykle trwa dłużej niż plan”, „Praca — za mało danych (2 z 3)”, „Wszystkie ×1,2 — zwykle trwa dłużej niż plan”, „×1,0 — trafnie” dla k 1,04; EN: „Study ×1.4 — usually takes longer than planned”.
+- [ ] **Step 1: Testy** (`RealismScale.test.tsx`): dla k 1,4 kropka ma `cx` większy niż kreska ×1; dla k 0,8 mniejszy; dla k 3 (poza osią ×0,5–×2) kropka przy krawędzi (`cx` = szerokość − promień); `CoefficientList` z wierszami z Task 1 → teksty „Nauka ×1,4 — zwykle trwa dłużej niż plan”, „Praca — za mało danych (2 z 3)”, „Wszystkie ×1,2 — zwykle trwa dłużej niż plan”, „×1,0 — trafnie” dla k 1,04; EN: „Study ×1.4 — usually takes longer than planned”.
 - [ ] **Step 2:** Run `npx vitest run src/screens/stats/RealismScale.test.tsx` → FAIL.
 - [ ] **Step 3:** Implementacja; podłączenie w `StatsScreen` (sekcja ukryta przy `coefficients === null` lub pustej liście).
 - [ ] **Step 4:** Run `npm test && npm run lint` → PASS.
@@ -443,7 +446,7 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
   - `FocusSection`: wiersz „Tryb ścisły” (Ruling 20), wartość z `useLiveQuery(repos.plant.get)`;
   - i18n `plant.stage.<STAGE_KEYS>`, `plant.progress.{one,few,many,other}`, `plant.top`, `plant.grows`, `plant.neglected`, `plant.repairUsed`, `settings.focus.strict`, `settings.focus.strictHint`.
 - [ ] **Step 1: Testy:**
-  - `repositories.test.ts`: `setStrictMode(false)` przy health 1 → health 3, `strictMode false`, jeden wpis outboxu z polami `strictMode`, `health`; `setStrictMode(true)` przy health 3 → health bez zmian. `sessions.end` w trybie ścisłym: porzucona 30 s → health bez zmian; porzucona 2 min ×5 z rzędu → health 1, `growthPoints` bez zmian;
+  - `repositories.test.ts`: `setStrictMode(false)` przy health 1 → health 3, `strictMode false`, jeden wpis outboxu z polami `strictMode`, `health`; `setStrictMode(true)` przy health 3 → health bez zmian. (Zachowania `sessions.end` w trybie ścisłym nie testujemy ponownie: pokrywają je testy 1d w `repositories.test.ts` i `plant.test.ts`.)
   - `PlantArt.test.tsx`: liczba liści/gałązek rośnie z etapem (np. `[data-part="leaf"]`: 1, 2, 3, 4, ≥ 6); etap 5 ma `[data-part="flower"]`; `neglected` → klasy `*-plant-neglect-*` i brak kwiatów; brak hex w atrybutach `fill`/`stroke`;
   - `PlantPanel.test.tsx`: `growthPoints` 10 → „Młoda roślina · Etap 3 z 5” i „Jeszcze 7 sesji do etapu „Krzew””; 25 → „Kwitnie — najwyższy etap.”; strict + health 1 → „Roślina czeka na ukończoną sesję. Etap zostaje.”; `repairUsedThisWeek` → linijka o wybaczonym dniu; seria 0 → „Zacznij serię dziś”;
   - `FocusSection.test.tsx`: przełącznik „Tryb ścisły” wyłączony domyślnie; klik → rekord `strictMode: true`; ponowny klik przy health 1 → health 3.
@@ -457,20 +460,20 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
 ### Task 7: Drobiazgi odłożone z 1d–1e
 **Model:** Sonnet 5.5
 
-**Files:** Modify `src/screens/today/TaskSheet.tsx` (+ test), `src/screens/focus/FocusSummary.tsx`, `src/screens/today/TodayView.tsx` (`toCompletedEstimates`), `src/screens/notes/NoteEditorScreen.tsx` (+ test), `src/styles/theme.test.ts`, `src/data/notesNfr.test.ts`, `src/domain/noteSearch*.test.ts`, `package.json` (`format:check`, `test:cov` z `RYTM_SKIP_TIMING=1`), `.github/workflows/ci.yml`, `e2e/today.spec.ts` (Prettier), `src/i18n/{pl,en}.ts`; Create `src/test/timing.ts`.
+**Files:** Create `src/test/tokens.ts`; Modify `src/screens/today/TaskSheet.tsx` (+ test), `src/screens/focus/FocusSummary.tsx`, `src/screens/today/TodayView.tsx` (`toCompletedEstimates`), `src/screens/notes/NoteEditorScreen.tsx` (+ test), `src/styles/theme.test.ts`, `src/data/notesNfr.test.ts`, `src/domain/noteSearch*.test.ts`, `package.json` (`format:check`, `test:cov` z `RYTM_SKIP_TIMING=1`), `.github/workflows/ci.yml`, `e2e/today.spec.ts` (Prettier), `src/i18n/{pl,en}.ts`; Create `src/test/timing.ts`.
 
 **Interfaces:**
 - Consumes: Task 1 (`toCompletedEstimates`), `isDocEmpty`, `useNoteSession` (1e).
 - Produces:
   - `itTiming(name: string, fn: () => Promise<void> | void, timeoutMs?: number): void` (Ruling 28);
-  - test użycia tokenów w `theme.test.ts` (Ruling 29e). Czyta `src/styles/theme.css` przez `node:fs`. Dla każdego `--color-<x>` szuka w `src/**/*.{ts,tsx,css}` poza `theme.css` wzorca `(bg|text|fill|stroke|border|ring|outline|decoration|divide|accent|from|to|via)-<x>\b` albo `var(--color-<x>)`. Lista nieużytych ma być pusta;
+  - `unusedColorTokens(themeCss: string, sources: readonly string[]): string[]` w `src/test/tokens.ts` i test w `theme.test.ts` (Ruling 29e). Funkcja czyta `src/styles/theme.css` przez `node:fs`. Dla każdego `--color-<x>` szuka w `src/**/*.{ts,tsx,css}` poza `theme.css` wzorca `(bg|text|fill|stroke|border|ring|outline|decoration|divide|accent|from|to|via)-<x>\b` albo `var(--color-<x>)`. Lista nieużytych ma być pusta;
   - `notes.print.empty` (PL/EN).
 - [ ] **Step 1: Testy:**
   - `TaskSheet.test.tsx`: zadanie bez `plannedFor` w trybie edycji → przycisk „Nowa notatka z tego zadania” aktywny, a po kliknięciu zadanie w bazie **nadal** bez `plannedFor` i notatka o tytule zadania; zmiana dnia na jutro + „Zapisz” → `plannedFor` = jutro;
   - `NoteEditorScreen.test.tsx`: notatka utworzona w tej wizycie, pusty tytuł i pusty dokument → „Drukuj / PDF” pokazuje toast „Pusta notatka — nie ma czego drukować.”, brak nawigacji na `/druk`, rekord nieusunięty;
-  - `theme.test.ts`: test użycia tokenów — PASS po Task 4–6 (przed nimi oczekiwany FAIL z listą nieużytych);
+  - `theme.test.ts`: `unusedColorTokens` na danych testowych (`--color-a`, `--color-b`; źródła z `bg-a` i `var(--color-b)` → `[]`; bez `var(--color-b)` → `['b']`; `bg-ab` nie liczy się jako użycie `a`); potem straż na prawdziwych plikach: lista pusta (po Task 4–6 to od razu PASS, bo to straż, nie nowa funkcja);
   - `RYTM_SKIP_TIMING=1 npx vitest run src/data/notesNfr.test.ts` → testy czasu `skipped`.
-- [ ] **Step 2:** Run `npx vitest run src/screens/today/TaskSheet.test.tsx src/screens/notes/NoteEditorScreen.test.tsx src/styles/theme.test.ts` → FAIL na nowych przypadkach.
+- [ ] **Step 2:** Run `npx vitest run src/screens/today/TaskSheet.test.tsx src/screens/notes/NoteEditorScreen.test.tsx src/styles/theme.test.ts` → FAIL na nowych przypadkach (TaskSheet, druk, `unusedColorTokens`).
 - [ ] **Step 3:** Implementacja (Ruling 29a–f); `npx prettier --write e2e/today.spec.ts`.
 - [ ] **Step 4:** Run `npm run typecheck && npm run lint && npm run format:check && npm test && npm run test:cov` → PASS. Potem `npx vitest run --sequence.shuffle` ×3 → PASS; flaki naprawione i opisane w raporcie.
 - [ ] **Step 5:** Commit „Porządki: plannedFor w arkuszu, wspólne toCompletedEstimates, druk pustej notatki, tokeny, Prettier w CI, testy czasu poza pokryciem”.
@@ -499,7 +502,7 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
 ### Task 9: E2E Statystyk, axe na wszystkich ekranach i stanach
 **Model:** Sonnet 5.5
 
-**Files:** Create `e2e/stats.spec.ts`, `e2e/fixtures/statsBackup.ts`; Modify `e2e/focus.spec.ts` (axe stanów), `src/screens/focus/DistractionPrompt.tsx`, `src/screens/focus/FocusSessionView.tsx` (+ testy), `e2e/shell.spec.ts` (manifest + SW).
+**Files:** Create `e2e/stats.spec.ts`, `e2e/fixtures/statsBackup.ts`; Modify `e2e/focus.spec.ts` (axe stanów), `src/screens/focus/DistractionPrompt.tsx`, `src/app/focus/store.ts` (jeśli ogłoszenie potrzebuje akcji), `src/screens/focus/FocusSessionView.tsx` (+ testy), `e2e/shell.spec.ts` (manifest + SW).
 
 **Interfaces:**
 - Consumes: wszystko z Task 1–7; technika SW/offline z `e2e/shell.spec.ts`; technika dwóch kart i `RecoveryPrompt` z `e2e/focus.spec.ts`.
@@ -510,11 +513,11 @@ Kolejność wykonania: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 
   - *faza A*: `phaseADay: 2` → brak nagłówków „Trafność szacunków”, „Współczynnik realizmu”; `phaseADay: 4` → oba widoczne, „Nauka ×1,4 — zwykle trwa dłużej niż plan”, „Praca — za mało danych (2 z 3)”;
   - *roślina i tryb ścisły*: Ustawienia › „Tryb ścisły” → wł.; z `strict: { health: 1 }` w Statystykach tekst „Roślina czeka na ukończoną sesję. Etap zostaje.”, a w nagłówku Dziś etap bez zmian; wyłączenie → tekst znika od razu (bez przeładowania);
   - *offline*: po aktywacji SW `context.setOffline(true)` → `/statystyki` i `/fokus` renderują się; w trakcie trwającej sesji przejście na Statystyki i z powrotem → sesja trwa (czas biegnie);
-  - *ruch*: `emulateMedia({ reducedMotion: 'reduce' })` → po wejściu brak animacji (`document.getAnimations().length === 0` i brak elementów `.recharts-*` z `transition`);
+  - *ruch*: `emulateMedia({ reducedMotion: 'reduce' })` → wysokość pierwszego `.recharts-bar-rectangle path` (z `getBBox()`) jest niezerowa w pierwszej klatce po pojawieniu się i taka sama 100 ms później (Recharts animuje przez JS, więc `document.getAnimations()` nic by nie wykazało); bez `reduce` druga wartość różni się od pierwszej;
   - *360 px, xlarge*: Statystyki (wykresy, lista współczynników, panel rośliny) — `scrollWidth <= 360`; etykiety nawigacji `font-size: 13px`;
   - *axe* (`wcag2a`, `wcag2aa`, 0 naruszeń): Statystyki pełne, puste, w fazie A, z widoczną tabelą, z tooltipem po dotknięciu słupka, „Zaniedbana”; Ustawienia z trybem ścisłym; Fokus: obserwator („Sesja trwa w innej karcie”), `RecoveryPrompt`, `DistractionPrompt` (Ruling 30), podsumowanie; Dziś i Tydzień z danymi;
   - *shell*: `link[rel=manifest]` wskazuje manifest z `display: standalone` i ikoną 512; `navigator.serviceWorker.controller !== null` po przeładowaniu (zastępstwo dla kategorii PWA Lighthouse, Ruling 26).
-- [ ] **Step 2:** Implementacja drobiazgów z Rulingu 30 (z testem jsdom na `role="status"`).
+- [ ] **Step 2:** Implementacja drobiazgów z Rulingu 30; test jsdom: pojawienie się `DistractionPrompt` ustawia `announcement.text` na tekst pytania dokładnie raz (także po ponownym renderze).
 - [ ] **Step 3:** Run `npm run build && npx playwright test --project=chromium --project="Pixel 7"` (wszystkie specy oprócz `visual`) → PASS ×2; zapisz w raporcie, że Firefox/WebKit nie były uruchamiane lokalnie.
 - [ ] **Step 4:** Commit „E2E: Statystyki, faza A, tryb ścisły, offline; axe na wszystkich ekranach i stanach Fokusu”.
 
