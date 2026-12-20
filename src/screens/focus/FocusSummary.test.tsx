@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
 import { BREAK_KEY, clearBreak, peekBreak, readBreak, startBreak } from '@/app/focus/breakTimer';
@@ -108,12 +108,17 @@ async function taskA(estimateMin: number | undefined, actualMin: number) {
   );
 }
 
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
+
 function renderSummary(id: string, deps?: FocusRuntimeDeps) {
   return render(
     <DataProvider db={db}>
       {deps !== undefined && <FocusRuntime deps={deps} />}
       <MemoryRouter initialEntries={[`/fokus?sesja=${id}`]}>
         <FocusScreen />
+        <Where />
       </MemoryRouter>
     </DataProvider>,
   );
@@ -430,5 +435,58 @@ describe('breakTimer', () => {
     expect(() => {
       clearBreak(broken);
     }).not.toThrow();
+  });
+});
+
+describe('FocusSummary: notatka z sesji', () => {
+  it('tworzy notatkę o tytule zadania, wiąże z sesją i otwiera; ponownie → „Otwórz”', async () => {
+    const task = await taskA(25, 8);
+    const s = await endedSession(25, { taskId: task.id });
+    const user = userEvent.setup();
+    renderSummary(s.id);
+    await user.click(await screen.findByRole('button', { name: 'Notatka z tej sesji' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('where').textContent).toMatch(/^\/notatki\//);
+    });
+    const notes = await db.notes.toArray();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.title).toBe('Zadanie A');
+    expect((await db.sessions.get(s.id))?.noteId).toBe(notes[0]?.id);
+  });
+
+  it('sesja z notatką → „Otwórz notatkę z tej sesji”, bez duplikatu', async () => {
+    const s = await endedSession(25);
+    const { note } = await repos.notes.forSession(s.id, 'Moja', T0);
+    const user = userEvent.setup();
+    renderSummary(s.id);
+    await user.click(await screen.findByRole('button', { name: 'Otwórz notatkę z tej sesji' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('where')).toHaveTextContent(`/notatki/${note.id}`);
+    });
+    expect(await db.notes.count()).toBe(1);
+  });
+
+  it('sesja bez zadania → tytuł „Sesja 19 gru, 09:35” (strefa użytkownika)', async () => {
+    const s = await endedSession(25);
+    const user = userEvent.setup();
+    renderSummary(s.id);
+    await user.click(await screen.findByRole('button', { name: 'Notatka z tej sesji' }));
+    await waitFor(async () => {
+      expect(await db.notes.count()).toBe(1);
+    });
+    const [note] = await db.notes.toArray();
+    expect(note?.title).toMatch(/^Sesja 19 .+, 09:35$/);
+  });
+
+  it('sesja krótsza niż minuta też ma przycisk notatki', async () => {
+    const res = await repos.sessions.start(
+      { plannedMs: 25 * MIN, deviceId: 'dev-test' },
+      T0 - 40_000,
+      0,
+    );
+    const next = applyCommand(pickState(res.session), { type: 'finish', now: T0, perf: 40_000 });
+    await repos.sessions.end(res.session.id, next, T0, res.session);
+    renderSummary(res.session.id);
+    expect(await screen.findByRole('button', { name: 'Notatka z tej sesji' })).toBeInTheDocument();
   });
 });

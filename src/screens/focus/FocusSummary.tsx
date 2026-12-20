@@ -2,12 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { pluralKey } from '@/app/format';
+import { formatDayMonth, pluralKey } from '@/app/format';
 import { useFocusActions } from '@/app/focus/store';
 import { useRepos, useSettings } from '@/app/hooks';
-import { ROUTES } from '@/app/routes';
+import { noteHref, ROUTES } from '@/app/routes';
 import { useClock } from '@/app/useClock';
 import type { FocusSession, Settings, Task } from '@/data/schemas';
+import { toDayKey } from '@/domain/day';
 import { suggestionHidden } from '@/domain/estimate';
 import { countedActiveMin, planVsActual, type PlanVsActual } from '@/domain/focus';
 import { MIN_GROWTH_SESSION_MS } from '@/domain/plant';
@@ -59,13 +60,21 @@ function Summary({ session, settings }: { session: FocusSession; settings: Setti
   const { pending, run } = useBusyAction();
 
   const data = useLiveQuery(async () => {
-    const [task, history, research] = await Promise.all([
+    const [task, history, research, fresh] = await Promise.all([
       session.taskId === undefined ? undefined : repos.tasks.get(session.taskId),
       repos.tasks.completedHistory(HISTORY_LIMIT),
       repos.research.get(),
+      repos.sessions.get(session.id),
     ]);
-    return { task: task?.deletedAt === undefined ? task : undefined, history, research };
-  }, [repos, session.taskId]);
+    const note = fresh?.noteId === undefined ? undefined : await repos.notes.get(fresh.noteId);
+    return {
+      task: task?.deletedAt === undefined ? task : undefined,
+      history,
+      research,
+      // usunięta notatka = brak: „Notatka z tej sesji” utworzy nową (forSession)
+      noteId: note?.deletedAt === undefined ? note?.id : undefined,
+    };
+  }, [repos, session.id, session.taskId]);
   if (data === undefined) return null;
 
   const { task } = data;
@@ -88,6 +97,31 @@ function Summary({ session, settings }: { session: FocusSession; settings: Setti
   const goHome = (): void => {
     void navigate(ROUTES.today);
   };
+
+  /** Jedna notatka na sesję: istniejąca żywa → otwiera; inaczej tworzy (idempotentnie). */
+  const openNote = (): void => {
+    run('note', async () => {
+      const now = Date.now();
+      const date = `${formatDayMonth(toDayKey(session.startedAt, settings.timeZone), lang)}, ${new Intl.DateTimeFormat(
+        lang,
+        { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: settings.timeZone },
+      ).format(session.startedAt)}`;
+      const title = task?.title.trim() || t('notes.fromSession', { date });
+      const { note } = await repos.notes.forSession(session.id, title, now);
+      void navigate(noteHref(note.id));
+    });
+  };
+  const noteButton = (
+    <button
+      type="button"
+      className={SECONDARY}
+      disabled={pending !== null}
+      aria-busy={pending === 'note'}
+      onClick={openNote}
+    >
+      {data.noteId === undefined ? t('focus.summary.note') : t('focus.summary.openNote')}
+    </button>
+  );
 
   return (
     <div className="mx-auto flex max-w-prose flex-col gap-5 py-6">
@@ -112,6 +146,7 @@ function Summary({ session, settings }: { session: FocusSession; settings: Setti
           <button type="button" className={PRIMARY} onClick={goHome}>
             {t('focus.summary.backToPlan')}
           </button>
+          {noteButton}
         </>
       ) : (
         <>
@@ -180,6 +215,7 @@ function Summary({ session, settings }: { session: FocusSession; settings: Setti
                 {t('focus.summary.markDone')}
               </button>
             )}
+            {noteButton}
             {completed && (
               <button
                 type="button"

@@ -3,7 +3,9 @@ import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { useNavigate } from 'react-router';
 import { useRepos, useSettings } from '@/app/hooks';
+import { noteHref } from '@/app/routes';
 import { useClock } from '@/app/useClock';
 import {
   AlertDialog,
@@ -142,6 +144,8 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
   const [accepted, setAccepted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const busy = useRef(false);
+  const noteBusy = useRef(false);
+  const navigate = useNavigate();
 
   const trimmed = title.trim();
   const customParsed = MIN_RANGE.safeParse(
@@ -235,6 +239,20 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
       // blokada zostaje po sukcesie: arkusz się zamyka, drugi zapis byłby duplikatem
     } catch {
       busy.current = false;
+      toast.error(t('taskSheet.saveError'));
+    }
+  };
+
+  /** Ruling 28: notatka o tytule zadania; arkusz się zamyka, edytor otwiera notatkę. */
+  const newNote = async (): Promise<void> => {
+    if (task === undefined || noteBusy.current) return;
+    noteBusy.current = true;
+    try {
+      const note = await repos.notes.create({ title: task.title }, wallNow());
+      onClose();
+      void navigate(noteHref(note.id));
+    } catch {
+      noteBusy.current = false;
       toast.error(t('taskSheet.saveError'));
     }
   };
@@ -450,6 +468,17 @@ function TaskForm({ titleRef, settings, task, defaultDay, onClose }: FormProps) 
           <Button type="submit" size="lg" disabled={!canSave}>
             {t('taskSheet.save')}
           </Button>
+          {task !== undefined && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void newNote();
+              }}
+            >
+              {t('taskSheet.newNote')}
+            </Button>
+          )}
           {task !== undefined && (
             <Button
               type="button"

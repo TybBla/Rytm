@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,12 +57,24 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
+
 function renderSheet(task?: Task) {
   const onOpenChange = vi.fn();
   render(
     <DataProvider db={db}>
-      <TaskSheet open onOpenChange={onOpenChange} defaultDay={TODAY} {...(task ? { task } : {})} />
-      <Toaster />
+      <MemoryRouter>
+        <TaskSheet
+          open
+          onOpenChange={onOpenChange}
+          defaultDay={TODAY}
+          {...(task ? { task } : {})}
+        />
+        <Toaster />
+        <Where />
+      </MemoryRouter>
     </DataProvider>,
   );
   return onOpenChange;
@@ -314,7 +327,9 @@ describe('TaskSheet: fokus, podwójny zapis, drobne', () => {
     const user = userEvent.setup();
     render(
       <DataProvider db={db}>
-        <Harness task={task} />
+        <MemoryRouter>
+          <Harness task={task} />
+        </MemoryRouter>
       </DataProvider>,
     );
     const opener = await screen.findByRole('button', { name: 'opener-add' });
@@ -334,7 +349,9 @@ describe('TaskSheet: fokus, podwójny zapis, drobne', () => {
     const user = userEvent.setup();
     render(
       <DataProvider db={db}>
-        <Harness task={task} />
+        <MemoryRouter>
+          <Harness task={task} />
+        </MemoryRouter>
       </DataProvider>,
     );
     await user.click(await screen.findByRole('button', { name: 'opener-edit' }));
@@ -428,6 +445,49 @@ describe('TaskSheet: fokus, podwójny zapis, drobne', () => {
   });
 });
 
+describe('TaskSheet: nowa notatka z zadania', () => {
+  const seed = (title: string): Promise<Task> =>
+    createRepositories(db).tasks.create(
+      { title, plannedFor: TODAY, actualMin: 0, done: false, source: 'user' },
+      NOW,
+    );
+
+  it('edycja: tworzy notatkę o tytule zadania, zamyka arkusz i przechodzi do edytora', async () => {
+    const task = await seed('Zadanie A');
+    const user = userEvent.setup();
+    const onOpenChange = renderSheet(task);
+    await user.click(await screen.findByRole('button', { name: pl.taskSheet.newNote }));
+    await waitFor(async () => {
+      expect(await db.notes.count()).toBe(1);
+    });
+    const [note] = await db.notes.toArray();
+    expect(note?.title).toBe('Zadanie A');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.getByTestId('where')).toHaveTextContent(`/notatki/${note?.id ?? ''}`);
+  });
+
+  it('podwójne kliknięcie tworzy jedną notatkę', async () => {
+    const task = await seed('Zadanie A');
+    renderSheet(task);
+    const btn = await screen.findByRole('button', { name: pl.taskSheet.newNote });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await waitFor(async () => {
+      expect(await db.notes.count()).toBe(1);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(await db.notes.count()).toBe(1);
+  });
+
+  it('tryb dodawania: brak przycisku', async () => {
+    renderSheet();
+    await screen.findByLabelText(pl.taskSheet.title);
+    expect(screen.queryByRole('button', { name: pl.taskSheet.newNote })).toBeNull();
+  });
+});
+
 describe('useSheetFocus: element otwierający', () => {
   function FocusHarness() {
     const [open, setOpen] = useState(false);
@@ -453,7 +513,9 @@ describe('useSheetFocus: element otwierający', () => {
     const user = userEvent.setup();
     render(
       <DataProvider db={db}>
-        <FocusHarness />
+        <MemoryRouter>
+          <FocusHarness />
+        </MemoryRouter>
       </DataProvider>,
     );
     // `fireEvent.click` nie ustawia fokusu na przycisku, więc `activeElement` to `body`
