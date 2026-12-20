@@ -228,6 +228,7 @@ export const pl = {
       suggestEmpty: 'Brak innych notatek. Wpisz tytuł, by utworzyć nową.',
       untitledOption: 'Bez tytułu',
       createFailed: 'Nie udało się utworzyć notatki. Spróbuj ponownie.',
+      readOnlyNow: 'Notatka jest teraz tylko do odczytu — link nie został wstawiony.',
       goneMeanwhile: 'Ta notatka została w międzyczasie usunięta.',
     },
     placeholder: 'Pisz albo wpisz / po polecenia',

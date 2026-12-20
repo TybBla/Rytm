@@ -89,10 +89,12 @@ export function SuggestionPopup({
     vv?.addEventListener('resize', place);
     vv?.addEventListener('scroll', place);
     window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     return () => {
       vv?.removeEventListener('resize', place);
       vv?.removeEventListener('scroll', place);
       window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
     };
   }, [clientRect, options]);
 

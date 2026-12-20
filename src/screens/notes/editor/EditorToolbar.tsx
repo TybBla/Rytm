@@ -90,6 +90,19 @@ export function EditorToolbar({ editor, coarse }: { editor: Editor; coarse: bool
     };
   }, [editor]);
 
+  // Zmienne CSS stałego paska (React nie typuje własnych właściwości `--*`): klawiatura
+  // otwarta → tuż nad nią; zamknięta → nad dolną nawigacją (wąski ekran). Od 840 px nawigacja
+  // jest pionowa po lewej (`left-32`), więc dolny odstęp to tylko klawiatura.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (el === null) return;
+    el.style.setProperty(
+      '--tb-bottom',
+      inset > 0 ? `${String(inset)}px` : 'calc(4.75rem + env(safe-area-inset-bottom))',
+    );
+    el.style.setProperty('--tb-bottom-wide', `${String(inset)}px`);
+  });
+
   const blockPanel = blockOpen && focused;
   if (!fmt.editable) return null;
   if (coarse && !focused) return null;
@@ -104,18 +117,9 @@ export function EditorToolbar({ editor, coarse }: { editor: Editor; coarse: bool
       className={cn(
         'z-20 bg-surface',
         coarse
-          ? 'fixed right-0 left-0 border-t border-hairline shadow-[0_-2px_8px_rgb(0_0_0/0.06)]'
+          ? 'fixed right-0 bottom-[var(--tb-bottom)] left-0 border-t border-hairline shadow-[0_-2px_8px_rgb(0_0_0/0.06)] min-[840px]:bottom-[var(--tb-bottom-wide)] min-[840px]:left-32'
           : 'sticky top-0 rounded-[14px] border border-hairline',
       )}
-      style={
-        coarse
-          ? {
-              // klawiatura otwarta: tuż nad nią; zamknięta: nad dolną nawigacją
-              bottom:
-                inset > 0 ? `${String(inset)}px` : 'calc(4.75rem + env(safe-area-inset-bottom))',
-            }
-          : undefined
-      }
       onKeyDown={(e) => {
         if (e.key === 'Escape' && blockOpen) {
           e.preventDefault();

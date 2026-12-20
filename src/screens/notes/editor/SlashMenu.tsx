@@ -51,6 +51,7 @@ export function createSlashSuggestion(): NoteSuggestionOptions {
     allowSpaces: false,
     allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
     items: ({ query }) =>
+      // cast: klucze pochodzą z SLASH_ITEMS
       filterSlashItems(query, (key) => i18n.t(key as `notes.slash.${SlashItemId}`)),
     command: ({ editor, range, props }) => {
       runSlashItem(editor, range, props as SlashItemId); // cast: `items` zwraca wyłącznie SlashItemId

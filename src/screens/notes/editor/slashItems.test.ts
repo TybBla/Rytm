@@ -6,7 +6,7 @@ import { filterSlashItems, SLASH_ITEMS } from './slashItems';
 function labelsFrom(dict: typeof pl | typeof en): (key: string) => string {
   return (key) => {
     const id = key.replace('notes.slash.', '');
-    const v: unknown = (dict.notes.slash as Record<string, unknown>)[id];
+    const v: unknown = (dict.notes.slash as Record<string, unknown>)[id]; // cast: odczyt słownika po dynamicznym kluczu
     return typeof v === 'string' ? v : key;
   };
 }

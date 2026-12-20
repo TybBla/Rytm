@@ -1,6 +1,8 @@
 import { FilePlus2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Editor, Range } from '@tiptap/core';
+import { WIKI_LINK } from '@/domain/noteDoc';
+import { trackMapping } from './trackMapping';
 import type { Repositories } from '@/data/repositories';
 import {
   buildNoteList,
@@ -34,19 +36,67 @@ export function noteLinkItems(
   return items;
 }
 
-/** Wstawia link w miejsce `[[zapytanie`; gdy tekst się zmienił w trakcie (async), w kursorze. */
-function insertLink(
-  editor: Editor,
-  range: Range,
-  expected: string,
-  attrs: { noteId: string; label: string },
-): void {
-  if (editor.isDestroyed) return;
-  const doc = editor.state.doc;
-  const intact = range.to <= doc.content.size && doc.textBetween(range.from, range.to) === expected;
-  const chain = editor.chain().focus();
-  if (intact) chain.deleteRange(range);
-  chain.insertWikiLink(attrs).run();
+/** Osobna funkcja: TS nie zawęża `isDestroyed` po wcześniejszym sprawdzeniu (stan zmienia się w `await`). */
+function isGone(editor: Editor): boolean {
+  return editor.isDestroyed;
+}
+
+/**
+ * Aktywacja pozycji `[[` (wspólna dla Enter/Tab/kliknięcia). Strażnik `pending`: kolejne
+ * wywołania do czasu zakończenia są ignorowane (podwójny Enter nie tworzy drugiej notatki
+ * ani drugiego linku). Wpisany `[[zapytanie` jest usuwany **synchronicznie** (Suggestion
+ * się kończy); link trafia w to miejsce po `await`, z pozycją przeliczoną przez zmiany
+ * dokumentu. Przy błędzie wpisany tekst wraca.
+ */
+export function createNoteLinkActivator(
+  repos: Pick<Repositories, 'notes'>,
+  onSettled: () => void = () => undefined,
+): (editor: Editor, range: Range, item: NoteLinkItem) => Promise<void> {
+  let pending = false;
+  return async (editor, range, item) => {
+    if (pending || editor.isDestroyed) return;
+    pending = true;
+    const expected = editor.state.doc.textBetween(range.from, range.to);
+    const tracker = trackMapping(editor);
+    editor.chain().focus().deleteRange(range).run();
+    const restore = (message: string, error: boolean): void => {
+      if (!isGone(editor) && editor.isEditable) {
+        editor.chain().insertContentAt(tracker.map(range.from), expected).run();
+      }
+      if (error) toast.error(message);
+      else toast(message);
+    };
+    try {
+      let attrs: { noteId: string; label: string };
+      if (item.kind === 'note') {
+        const live = await repos.notes.get(item.id);
+        if (live === undefined) {
+          onSettled();
+          restore(i18n.t('notes.link.goneMeanwhile'), false);
+          return;
+        }
+        attrs = { noteId: live.id, label: live.title };
+      } else {
+        const created = await repos.notes.create({ title: item.title }, Date.now());
+        attrs = { noteId: created.id, label: created.title };
+      }
+      if (isGone(editor)) return;
+      if (!editor.isEditable) {
+        toast(i18n.t('notes.link.readOnlyNow'));
+        return;
+      }
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(tracker.map(range.from), { type: WIKI_LINK, attrs })
+        .run();
+    } catch {
+      restore(i18n.t('notes.link.createFailed'), true);
+    } finally {
+      tracker.stop();
+      pending = false;
+    }
+  };
 }
 
 export interface NoteLinkDeps {
@@ -68,6 +118,9 @@ export function createNoteLinkSuggestion({
     cache ??= repos.notes.all().then(buildNoteList);
     return cache;
   };
+  const activate = createNoteLinkActivator(repos, () => {
+    cache = null;
+  });
   const baseRender = createSuggestionRender<NoteLinkItem>({
     label: () => i18n.t('notes.link.suggestLabel'),
     emptyText: () => i18n.t('notes.link.suggestEmpty'),
@@ -99,32 +152,8 @@ export function createNoteLinkSuggestion({
       }
     },
     command: ({ editor, range, props }) => {
-      const item = props as NoteLinkItem; // cast: `items` zwraca wyłącznie NoteLinkItem
-      const expected = editor.state.doc.textBetween(range.from, range.to);
-      if (item.kind === 'note') {
-        void repos.notes.get(item.id).then(
-          (live) => {
-            if (live === undefined) {
-              toast(i18n.t('notes.link.goneMeanwhile'));
-              cache = null;
-              return;
-            }
-            insertLink(editor, range, expected, { noteId: live.id, label: live.title });
-          },
-          () => {
-            toast.error(i18n.t('notes.link.createFailed'));
-          },
-        );
-        return;
-      }
-      void repos.notes.create({ title: item.title }, Date.now()).then(
-        (created) => {
-          insertLink(editor, range, expected, { noteId: created.id, label: created.title });
-        },
-        () => {
-          toast.error(i18n.t('notes.link.createFailed'));
-        },
-      );
+      // cast: `items` zwraca wyłącznie NoteLinkItem
+      void activate(editor, range, props as NoteLinkItem);
     },
     render: () => {
       const r = baseRender();

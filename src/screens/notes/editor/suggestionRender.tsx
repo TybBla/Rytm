@@ -60,8 +60,6 @@ export function createSuggestionRender<T>(cfg: SuggestionRenderConfig<T>): () =>
       const el = ariaTarget();
       if (el !== null) {
         el.setAttribute('aria-controls', listId);
-        el.setAttribute('aria-expanded', 'true');
-        el.setAttribute('aria-haspopup', 'listbox');
         if (items.length > 0)
           el.setAttribute('aria-activedescendant', `${listId}-${String(selected)}`);
         else el.removeAttribute('aria-activedescendant');
@@ -122,8 +120,6 @@ export function createSuggestionRender<T>(cfg: SuggestionRenderConfig<T>): () =>
         const el = ariaTarget();
         if (el !== null) {
           el.removeAttribute('aria-controls');
-          el.removeAttribute('aria-expanded');
-          el.removeAttribute('aria-haspopup');
           el.removeAttribute('aria-activedescendant');
         }
         const r = root;

@@ -231,6 +231,7 @@ export const en: Translation = {
       suggestEmpty: 'No other notes yet. Type a title to create one.',
       untitledOption: 'Untitled',
       createFailed: 'Could not create the note. Try again.',
+      readOnlyNow: 'The note is read-only now — the link was not inserted.',
       goneMeanwhile: 'This note was deleted in the meantime.',
     },
     placeholder: 'Write, or type / for commands',

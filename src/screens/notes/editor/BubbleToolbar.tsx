@@ -35,6 +35,8 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
   const [panel, setPanel] = useState<Panel>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const roving = useRovingToolbar(rowRef);
+  // znacznik `code` wyklucza pozostałe znaczniki — przyciski formatowania nieaktywne
+  const blocked = fmt.inCode || fmt.inlineCode;
   const chain = () => editor.chain().focus();
 
   const closePanel = (): void => {
@@ -88,6 +90,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
           onKeyDown={roving.onKeyDown}
         >
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.bold')}
             pressed={fmt.bold}
             onClick={() => chain().toggleBold().run()}
@@ -95,6 +98,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
             <Bold aria-hidden className="size-5" />
           </ToolbarButton>
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.italic')}
             pressed={fmt.italic}
             onClick={() => chain().toggleItalic().run()}
@@ -102,6 +106,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
             <Italic aria-hidden className="size-5" />
           </ToolbarButton>
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.underline')}
             pressed={fmt.underline}
             onClick={() => chain().toggleUnderline().run()}
@@ -109,6 +114,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
             <Underline aria-hidden className="size-5" />
           </ToolbarButton>
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.strike')}
             pressed={fmt.strike}
             onClick={() => chain().toggleStrike().run()}
@@ -116,6 +122,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
             <Strikethrough aria-hidden className="size-5" />
           </ToolbarButton>
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.textColor')}
             pressed={fmt.color !== null}
             onClick={() => {
@@ -125,6 +132,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
             <Palette aria-hidden className="size-5" />
           </ToolbarButton>
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.highlight')}
             pressed={fmt.highlight !== null}
             onClick={() => {
@@ -134,6 +142,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
             <Highlighter aria-hidden className="size-5" />
           </ToolbarButton>
           <ToolbarButton
+            disabled={blocked}
             label={t('notes.toolbar.link')}
             pressed={fmt.link}
             onClick={() => {
@@ -180,7 +189,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
               value={fmt.highlight}
               onPick={(c) => {
                 if (c === null) chain().unsetNoteHighlight().run();
-                else chain().setMark('noteHighlight', { color: c }).run();
+                else chain().setNoteHighlight(c).run();
                 setPanel(null);
               }}
             />

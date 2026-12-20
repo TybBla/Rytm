@@ -44,6 +44,7 @@ declare module '@tiptap/core' {
       unsetNoteColor: () => ReturnType;
     };
     noteHighlight: {
+      setNoteHighlight: (color: NoteHighlightKey) => ReturnType;
       toggleNoteHighlight: (color: NoteHighlightKey) => ReturnType;
       unsetNoteHighlight: () => ReturnType;
     };
@@ -132,6 +133,10 @@ export const NoteHighlight = Mark.create({
 
   addCommands() {
     return {
+      setNoteHighlight:
+        (color) =>
+        ({ commands }) =>
+          commands.setMark(this.name, { color }),
       toggleNoteHighlight:
         (color) =>
         ({ commands, editor }) =>

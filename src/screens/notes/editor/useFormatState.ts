@@ -19,6 +19,8 @@ export interface FormatState {
   editable: boolean;
   /** Kursor w bloku kodu: znaczniki niedozwolone. */
   inCode: boolean;
+  /** Kursor/zaznaczenie w znaczniku `code` (inline) — inne znaczniki są wykluczone. */
+  inlineCode: boolean;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -60,6 +62,7 @@ export function readFormatState(editor: Editor): FormatState {
   return {
     editable: editor.isEditable,
     inCode: editor.isActive('codeBlock'),
+    inlineCode: editor.isActive('code'),
     bold: editor.isActive('bold'),
     italic: editor.isActive('italic'),
     underline: editor.isActive('underline'),
