@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import type { Task } from '../data/schemas';
 import {
   ACCURATE_BAND,
   MIN_SAMPLES,
   R_MAX,
   R_MIN,
   WINDOW,
+  isAccurateRatio,
+  medianOf,
+  ratioOf,
   realismCoefficient,
+  recentRatios,
+  toCompletedEstimates,
   roundTo5,
   suggestEstimate,
   type CompletedEstimate,
@@ -226,5 +232,91 @@ describe('roundTo5', () => {
     expect(roundTo5(-10)).toBe(5);
     expect(roundTo5(50)).toBe(50);
     expect(roundTo5(7.5)).toBe(10);
+  });
+});
+
+describe('ratioOf', () => {
+  it('r = actual / estimate w zakresie [0,2; 5], wartości graniczne zostają', () => {
+    expect(ratioOf(task(1.4, 1))).toBeCloseTo(1.4, 12);
+    expect(ratioOf(task(R_MIN, 1))).toBeCloseTo(R_MIN, 12);
+    expect(ratioOf(task(R_MAX, 1))).toBe(R_MAX);
+  });
+
+  it('null dla r poza zakresem, braku szacunku i zerowego czasu', () => {
+    expect(ratioOf(task(6, 1))).toBeNull();
+    expect(ratioOf(task(0.1, 1))).toBeNull();
+    expect(
+      ratioOf({ estimateMin: undefined, actualMin: 10, doneAt: 1, categoryId: undefined }),
+    ).toBeNull();
+    expect(ratioOf({ estimateMin: 0, actualMin: 10, doneAt: 1, categoryId: undefined })).toBeNull();
+    expect(
+      ratioOf({ estimateMin: Number.NaN, actualMin: 10, doneAt: 1, categoryId: undefined }),
+    ).toBeNull();
+    expect(ratioOf({ estimateMin: 10, actualMin: 0, doneAt: 1, categoryId: undefined })).toBeNull();
+    expect(
+      ratioOf({
+        estimateMin: 10,
+        actualMin: Number.POSITIVE_INFINITY,
+        doneAt: 1,
+        categoryId: undefined,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('medianOf', () => {
+  it('pusta → null, nieparzysta i parzysta liczba, wejście bez zmian', () => {
+    expect(medianOf([])).toBeNull();
+    const xs = [3, 1, 2];
+    expect(medianOf(xs)).toBe(2);
+    expect(xs).toEqual([3, 1, 2]);
+    expect(medianOf([4, 1, 3, 2])).toBe(2.5);
+  });
+
+  it('zgodna z realismCoefficient', () => {
+    const h = [1.3, 0.7, 2, 1.1, 0.9].map((r, i) => task(r, i));
+    expect(realismCoefficient(h, undefined)?.k).toBe(medianOf(recentRatios(h)));
+  });
+});
+
+describe('isAccurateRatio', () => {
+  it('krawędzie pasa 0,9 i 1,1 są trafne', () => {
+    expect(isAccurateRatio(11 / 10)).toBe(true);
+    expect(isAccurateRatio(9 / 10)).toBe(true);
+    expect(isAccurateRatio(1.11)).toBe(false);
+    expect(isAccurateRatio(0.89)).toBe(false);
+  });
+});
+
+describe('toCompletedEstimates', () => {
+  const bare: Task = {
+    id: 't',
+    createdAt: 0,
+    updatedAt: 0,
+    fieldClock: {},
+    title: 'Zadanie A',
+    actualMin: 12,
+    done: true,
+    source: 'user',
+  };
+  const base: Task = { ...bare, doneAt: 100, estimateMin: 10, categoryId: 'category-study' };
+
+  it('przepisuje pola zrobionego zadania', () => {
+    expect(toCompletedEstimates([base])).toEqual([
+      { estimateMin: 10, actualMin: 12, doneAt: 100, categoryId: 'category-study' },
+    ]);
+  });
+
+  it('pomija niezrobione, bez doneAt i usunięte', () => {
+    const noDoneAt: Task = { ...bare, estimateMin: 10 };
+    expect(
+      toCompletedEstimates([{ ...base, done: false }, noDoneAt, { ...base, deletedAt: 5 }]),
+    ).toEqual([]);
+  });
+
+  it('zadanie bez szacunku i kategorii zostaje (ratioOf je odrzuci)', () => {
+    expect(toCompletedEstimates([{ ...bare, doneAt: 100 }])).toEqual([
+      { estimateMin: undefined, actualMin: 12, doneAt: 100, categoryId: undefined },
+    ]);
   });
 });

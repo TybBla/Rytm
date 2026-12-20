@@ -2,6 +2,7 @@
  * Realism coefficient k = median(actual / estimate) over the user's own recent
  * completed tasks, and an estimate suggestion derived from it.
  */
+import type { Task } from '../data/schemas';
 
 export interface CompletedEstimate {
   estimateMin: number | undefined;
@@ -38,7 +39,15 @@ export const ACCURATE_BAND = 0.1;
 /** Tolerance so that a band edge (e.g. k = 1.1 from 11/10) counts as accurate. */
 const EPS = 1e-9;
 
-function median(sorted: readonly number[]): number {
+/** |r − 1| ≤ ACCURATE_BAND (with EPS at the band edges) → on plan. */
+export function isAccurateRatio(r: number): boolean {
+  return Math.abs(r - 1) <= ACCURATE_BAND + EPS;
+}
+
+/** Median of `values` (sorts a copy); empty → null. */
+export function medianOf(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   const hi = sorted[mid] ?? Number.NaN;
   if (sorted.length % 2 === 1) return hi;
@@ -46,16 +55,40 @@ function median(sorted: readonly number[]): number {
   return (lo + hi) / 2;
 }
 
+/**
+ * r = actual / estimate, or null when the task is not a valid sample: missing, non-finite
+ * or ≤ 0 estimate, non-finite or ≤ 0 actual, or r outside [R_MIN, R_MAX].
+ */
+export function ratioOf(t: CompletedEstimate): number | null {
+  const e = t.estimateMin;
+  if (e === undefined || !Number.isFinite(e) || e <= 0) return null;
+  if (!Number.isFinite(t.actualMin) || t.actualMin <= 0) return null;
+  const r = t.actualMin / e;
+  return r < R_MIN || r > R_MAX ? null : r;
+}
+
+/** Live, done tasks with `doneAt` as realism samples (validity is checked by `ratioOf`). */
+export function toCompletedEstimates(tasks: readonly Task[]): CompletedEstimate[] {
+  return tasks.flatMap((t): CompletedEstimate[] =>
+    !t.done || t.doneAt === undefined || t.deletedAt !== undefined
+      ? []
+      : [
+          {
+            estimateMin: t.estimateMin,
+            actualMin: t.actualMin,
+            doneAt: t.doneAt,
+            categoryId: t.categoryId,
+          },
+        ],
+  );
+}
+
 /** Valid ratios, newest first (stable on equal doneAt), at most WINDOW. */
-function recentRatios(history: readonly CompletedEstimate[]): number[] {
+export function recentRatios(history: readonly CompletedEstimate[]): number[] {
   const valid: { r: number; doneAt: number }[] = [];
   for (const t of history) {
-    const e = t.estimateMin;
-    if (e === undefined || !Number.isFinite(e) || e <= 0) continue;
-    if (!Number.isFinite(t.actualMin) || t.actualMin <= 0) continue;
-    const r = t.actualMin / e;
-    if (r < R_MIN || r > R_MAX) continue;
-    valid.push({ r, doneAt: t.doneAt });
+    const r = ratioOf(t);
+    if (r !== null) valid.push({ r, doneAt: t.doneAt });
   }
   // Array.prototype.sort is stable, so ties keep input order.
   valid.sort((a, b) => b.doneAt - a.doneAt);
@@ -64,9 +97,8 @@ function recentRatios(history: readonly CompletedEstimate[]): number[] {
 
 function coefficientOf(history: readonly CompletedEstimate[]): { k: number; n: number } | null {
   const ratios = recentRatios(history);
-  if (ratios.length < MIN_SAMPLES) return null;
-  ratios.sort((a, b) => a - b);
-  return { k: median(ratios), n: ratios.length };
+  const k = ratios.length < MIN_SAMPLES ? null : medianOf(ratios);
+  return k === null ? null : { k, n: ratios.length };
 }
 
 /**
@@ -109,7 +141,7 @@ function computeSuggestion(
   if (!Number.isFinite(estimateMin) || estimateMin <= 0) return null;
   const c = realismCoefficient(history, categoryId);
   if (c === null) return null;
-  if (Math.abs(c.k - 1) <= ACCURATE_BAND + EPS) {
+  if (isAccurateRatio(c.k)) {
     return { kind: 'accurate', k: c.k, scope: c.scope };
   }
   return { kind: 'suggest', k: c.k, scope: c.scope, suggestedMin: roundTo5(estimateMin * c.k) };

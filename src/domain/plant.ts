@@ -20,6 +20,31 @@ export function plantStage(p: PlantState): 1 | 2 | 3 | 4 | 5 {
   return Math.min(5, Math.max(1, n)) as 1 | 2 | 3 | 4 | 5; // cast: n ograniczone do 1..5
 }
 
+/** Klucze nazw etapów 1..5 (i18n `plant.stage.<key>`). */
+export const STAGE_KEYS = ['sprout', 'firstLeaves', 'young', 'shrub', 'blooming'] as const;
+
+/**
+ * Postęp w bieżącym etapie: `current` punktów z `needed` (rozpiętość progu etapu);
+ * na etapie 5 `needed = null`, a `current` to punkty ponad ostatni próg.
+ */
+export function plantProgress(p: PlantState): {
+  stage: 1 | 2 | 3 | 4 | 5;
+  current: number;
+  needed: number | null;
+} {
+  const stage = plantStage(p);
+  const thresholds: readonly number[] = STAGE_THRESHOLDS;
+  const from = thresholds[stage - 1] ?? 0;
+  const to = thresholds[stage];
+  const current = Math.max(0, p.growthPoints - from);
+  return { stage, current, needed: to === undefined ? null : to - from };
+}
+
+/** „Zaniedbana”: tylko w trybie ścisłym, przy najniższym zdrowiu. */
+export function isNeglected(p: PlantState): boolean {
+  return p.strictMode && p.health <= MIN_HEALTH;
+}
+
 export function onSessionEnded(
   p: PlantState,
   s: { status: 'completed' | 'abandoned'; activeMs: number },

@@ -4,8 +4,11 @@ import {
   MAX_HEALTH,
   MIN_GROWTH_SESSION_MS,
   MIN_HEALTH,
+  STAGE_KEYS,
   STAGE_THRESHOLDS,
+  isNeglected,
   onSessionEnded,
+  plantProgress,
   plantStage,
   streak,
   type PlantState,
@@ -113,5 +116,30 @@ describe('streak', () => {
   it('granica roku ISO (53. tydzień)', () => {
     const a = days('2026-12-30', '2027-01-01');
     expect(streak(a, d('2027-01-01'))).toEqual({ length: 3, repairUsedThisWeek: true });
+  });
+});
+
+describe('plantProgress', () => {
+  it.each([
+    [0, { stage: 1, current: 0, needed: 3 }],
+    [2, { stage: 1, current: 2, needed: 3 }],
+    [10, { stage: 3, current: 2, needed: 7 }],
+    [24, { stage: 4, current: 9, needed: 10 }],
+    [25, { stage: 5, current: 0, needed: null }],
+    [40, { stage: 5, current: 15, needed: null }],
+  ] as const)('%s punktów → %o', (points, expected) => {
+    expect(plantProgress(plant(points, MAX_HEALTH))).toEqual(expected);
+  });
+
+  it('pięć kluczy etapów', () => {
+    expect(STAGE_KEYS).toHaveLength(STAGE_THRESHOLDS.length);
+  });
+});
+
+describe('isNeglected', () => {
+  it('tylko tryb ścisły przy najniższym zdrowiu', () => {
+    expect(isNeglected(plant(5, MIN_HEALTH, true))).toBe(true);
+    expect(isNeglected(plant(5, 2, true))).toBe(false);
+    expect(isNeglected(plant(5, MIN_HEALTH, false))).toBe(false);
   });
 });

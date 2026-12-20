@@ -5,16 +5,13 @@
  */
 import type { Task } from '../data/schemas';
 import type { Absence, AbsenceEvent } from './distraction';
-import { ACCURATE_BAND } from './realism';
+import { isAccurateRatio } from './realism';
 import { MIN_COUNTED_MS, clockJumped, type SessionState } from './session';
 
 export const MAX_SESSION_MIN = 180;
 export const MINI_SESSION_MIN = 10;
 /** "+5 min" button. */
 export const EXTEND_MS = 300_000;
-
-/** Tolerance so that a band edge (e.g. 55 / 50 = 1.1) counts as on plan. */
-const EPS = 1e-9;
 
 /**
  * performance.now() at a resume, remembered by the page that made it. Valid only for
@@ -114,7 +111,7 @@ export function planVsActual(estimateMin: number | undefined, actualMin: number)
     return { kind: 'noEstimate', actualMin: shown };
   }
   const r = actualMin / estimateMin;
-  const kind = Math.abs(r - 1) <= ACCURATE_BAND + EPS ? 'onPlan' : r > 1 ? 'longer' : 'shorter';
+  const kind = isAccurateRatio(r) ? 'onPlan' : r > 1 ? 'longer' : 'shorter';
   return { kind, plannedMin: estimateMin, actualMin: shown, ratio: round1(r) };
 }
 

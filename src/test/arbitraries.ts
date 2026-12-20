@@ -33,6 +33,7 @@ import {
 } from '../domain/noteDoc';
 import type { CompletedEstimate } from '../domain/realism';
 import type { SessionCommand } from '../domain/session';
+import type { StatsSession } from '../domain/stats';
 
 const MIN = 60_000;
 
@@ -135,6 +136,48 @@ export const completedHistoryArb: fc.Arbitrary<CompletedEstimate[]> = fc
       .array(completedEstimateFieldsArb, { minLength: times.length, maxLength: times.length })
       .map((fields) => fields.map((f, i): CompletedEstimate => ({ ...f, doneAt: times[i] ?? 0 }))),
   );
+
+// ---------- Statystyki ----------
+
+/** Środek zakresu dat dla statystyk (2026-06-15 12:00 UTC). */
+export const STATS_ANCHOR_MS = Date.UTC(2026, 5, 15, 12);
+const DAY_MS = 86_400_000;
+const statsEpochArb = fc.integer({
+  min: STATS_ANCHOR_MS - 60 * DAY_MS,
+  max: STATS_ANCHOR_MS + 60 * DAY_MS,
+});
+
+/** Sesja do statystyk: wszystkie statusy, 0–3 h aktywnie, ±60 dni od kotwicy, czasem usunięta. */
+export const statsSessionArb: fc.Arbitrary<StatsSession> = fc.record(
+  {
+    status: fc.constantFrom('running', 'paused', 'completed', 'abandoned'),
+    accumulatedActiveMs: fc.oneof(
+      fc.integer({ min: 0, max: 2 * MIN }),
+      fc.integer({ min: 0, max: 180 * MIN }),
+    ),
+    startedAt: statsEpochArb,
+    deletedAt: statsEpochArb,
+  },
+  { requiredKeys: ['status', 'accumulatedActiveMs', 'startedAt'] },
+);
+
+/** Ukończone zadanie ±60 dni od kotwicy; r z [0,05; 8], czasem bez szacunku lub z zerem. */
+export const completedEstimateArb: fc.Arbitrary<CompletedEstimate> = fc
+  .record({
+    estimateMin: fc.option(fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 240 })), {
+      nil: undefined,
+      freq: 8,
+    }),
+    r: fc.oneof(fc.constant(0), fc.double({ min: 0.05, max: 8, noNaN: true })),
+    doneAt: statsEpochArb,
+    categoryId: fc.option(fc.constantFrom('a', 'b', 'c'), { nil: undefined }),
+  })
+  .map(({ estimateMin, r, doneAt, categoryId }) => ({
+    estimateMin,
+    actualMin: (estimateMin ?? 30) * r,
+    doneAt,
+    categoryId,
+  }));
 
 // ---------- Encje (rekordy zgodne ze schematami, stabilne przy parse) ----------
 
