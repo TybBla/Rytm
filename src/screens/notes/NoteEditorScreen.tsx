@@ -1,14 +1,153 @@
+import { useState } from 'react';
+import { EditorContent } from '@tiptap/react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
+import { z } from 'zod';
+import { useRepos } from '@/app/hooks';
+import { NoteParamsSchema, NoteSearchSchema, parseSearch, ROUTES } from '@/app/routes';
+import { BacklinksPanel } from './BacklinksPanel';
+import { DeleteNoteDialog } from './DeleteNoteDialog';
+import { NoteHeader } from './NoteHeader';
+import { NoteTitlesContext } from './noteTitles';
+import { ReadOnlyBar } from './ReadOnlyBar';
+import { NOTE_UNDO_MS, useNoteSession, type NoteSessionDeps } from './useNoteSession';
 
-/** Zaślepka — pełny edytor w Task 7. */
-export function NoteEditorScreen() {
+/** Stan nawigacji z listy: `?q`/`?status`, do których wraca „wstecz”. */
+const ListStateSchema = z.object({ listSearch: z.string().startsWith('?').max(500) });
+
+export function listHrefFrom(state: unknown): string {
+  const parsed = ListStateSchema.safeParse(state);
+  return parsed.success ? ROUTES.notes + parsed.data.listSearch : ROUTES.notes;
+}
+
+/**
+ * Ekran edytora (leniwy chunk z TipTapem). Sesja montowana z `key={id}`: przejście linkiem
+ * do innej notatki to nowa sesja (blokada, autozapis), a zdjęcie `?nowa` — nie.
+ */
+export function NoteEditorScreen({ deps }: { deps?: NoteSessionDeps }) {
+  const params = NoteParamsSchema.safeParse(useParams());
+  const [search] = useSearchParams();
+  const { nowa } = parseSearch(NoteSearchSchema, search);
   const { t } = useTranslation();
+  const location = useLocation();
+  if (!params.success) {
+    return (
+      <section className="flex flex-col gap-4">
+        <ReadOnlyBar
+          role="missing"
+          canTakeOver={false}
+          listHref={listHrefFrom(location.state)}
+          onTakeOver={() => Promise.resolve()}
+          onRestore={() => Promise.resolve()}
+        />
+        <span className="sr-only">{t('notes.editor.missingBar')}</span>
+      </section>
+    );
+  }
+  const id = params.data.id;
+  return <NoteEditor key={id} id={id} draftMode={nowa === '1'} deps={deps} />;
+}
+
+function NoteEditor({
+  id,
+  draftMode,
+  deps,
+}: {
+  id: string;
+  draftMode: boolean;
+  deps: NoteSessionDeps | undefined;
+}) {
+  const { t } = useTranslation();
+  const repos = useRepos();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const session = useNoteSession(id, draftMode, deps);
+  const [confirming, setConfirming] = useState(false);
+  const backlinkCount = useLiveQuery(
+    async () => (await repos.notes.backlinks(id)).length,
+    [repos, id],
+  );
+  const listHref = listHrefFrom(location.state);
+  const { role, editor } = session;
+
+  if (role === 'missing') {
+    return (
+      <section className="flex flex-col gap-4">
+        <ReadOnlyBar
+          role="missing"
+          canTakeOver={false}
+          listHref={listHref}
+          onTakeOver={session.takeOver}
+          onRestore={session.restore}
+        />
+      </section>
+    );
+  }
+
+  const confirmDelete = () => {
+    setConfirming(false);
+    void session
+      .remove()
+      .then((removed) => {
+        void navigate(listHref);
+        if (!removed) return;
+        toast(t('notes.editor.deleted'), {
+          duration: NOTE_UNDO_MS,
+          action: {
+            label: t('notes.editor.undo'),
+            onClick: () => {
+              repos.notes.restore(id, Date.now()).catch(() => {
+                toast.error(t('notes.editor.actionError'));
+              });
+            },
+          },
+        });
+      })
+      .catch(() => {
+        toast.error(t('notes.editor.actionError'));
+      });
+  };
+
   return (
-    <section>
-      <h1 className="font-display text-h1 text-ink">{t('notes.title')}</h1>
-      <p role="status" className="text-muted">
-        {t('notes.loading')}
-      </p>
-    </section>
+    <article className="flex flex-col gap-5" aria-busy={role === 'loading'}>
+      <NoteHeader
+        backTo={listHref}
+        title={session.title}
+        status={session.status}
+        saveState={role === 'owner' ? session.saveState : null}
+        readOnly={role !== 'owner'}
+        onTitle={session.setTitle}
+        onStatus={session.setStatus}
+        onTitleEnter={() => {
+          // `focus` TipTapa przenosi fokus dopiero w rAF — szybkie pisanie trafiłoby do tytułu
+          editor.view.focus();
+          editor.commands.focus('start');
+        }}
+        {...(role === 'owner' && {
+          onDelete: () => {
+            setConfirming(true);
+          },
+        })}
+      />
+      <ReadOnlyBar
+        role={role}
+        canTakeOver={session.canTakeOver}
+        listHref={listHref}
+        onTakeOver={session.takeOver}
+        onRestore={session.restore}
+      />
+      <NoteTitlesContext value={session.titles}>
+        <EditorContent editor={editor} />
+      </NoteTitlesContext>
+      {role !== 'loading' && <BacklinksPanel noteId={id} />}
+      <DeleteNoteDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        backlinkCount={backlinkCount ?? 0}
+        onConfirm={confirmDelete}
+      />
+    </article>
   );
 }

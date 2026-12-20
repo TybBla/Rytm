@@ -81,8 +81,11 @@ export function NotesScreen() {
 
   if (items === undefined) return null;
 
+  const listSearch = params.size === 0 ? '' : `?${params.toString()}`;
   const create = () => {
-    void navigate(newNoteHref(newId()));
+    void navigate(newNoteHref(newId()), {
+      state: listSearch === '' ? undefined : { listSearch },
+    });
   };
   const clearSearch = () => {
     setDraft('');
@@ -138,7 +141,7 @@ export function NotesScreen() {
       ) : (
         <ul className="flex flex-col gap-2">
           {shown.map((item) => (
-            <NoteRow key={item.id} item={item} lang={lang} />
+            <NoteRow key={item.id} item={item} lang={lang} listSearch={listSearch} />
           ))}
         </ul>
       )}
