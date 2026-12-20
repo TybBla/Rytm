@@ -3,6 +3,9 @@ import type { Note } from '@/data/schemas';
 import type { NoteDoc } from '@/domain/noteDoc';
 import { i18n, initI18n } from '@/i18n';
 import {
+  clearDraftIfSame,
+  readDraftRaw,
+  serializeDraft,
   NoteDraftSchema,
   clearDraft,
   draftFromSnapshot,
@@ -119,6 +122,23 @@ describe('readDraft / writeDraft / clearDraft', () => {
     expect(() => {
       clearDraft(null, 'n1');
     }).not.toThrow();
+  });
+
+  it('clearDraftIfSame usuwa tylko własny szkic (porównaj-i-usuń)', () => {
+    const s = memoryStorage();
+    const mine = draft({ at: 1 });
+    writeDraft(s, mine);
+    const raw = serializeDraft(mine);
+    expect(readDraftRaw(s, 'n1')).toBe(raw);
+    // inna karta nadpisała szkic nowszą wersją → późne „usuń mój” go nie kasuje
+    writeDraft(s, draft({ at: 2, title: 'Notatka B' }));
+    expect(clearDraftIfSame(s, 'n1', raw)).toBe(false);
+    expect(readDraft(s, 'n1')?.title).toBe('Notatka B');
+    writeDraft(s, mine);
+    expect(clearDraftIfSame(s, 'n1', raw)).toBe(true);
+    expect(readDraftRaw(s, 'n1')).toBeNull();
+    expect(clearDraftIfSame(null, 'n1', raw)).toBe(false);
+    expect(readDraftRaw(null, 'n1')).toBeNull();
   });
 
   it('schemat przyjmuje baseDocClock null (szkic nowej notatki)', () => {

@@ -57,11 +57,26 @@ export function readDraft(storage: Pick<Storage, 'getItem'> | null, id: string):
   }
 }
 
+/** Surowy wpis szkicu `id` (dokładnie to, co jest w pamięci) albo `null` (brak, błąd pamięci). */
+export function readDraftRaw(storage: Pick<Storage, 'getItem'> | null, id: string): string | null {
+  if (storage === null) return null;
+  try {
+    return storage.getItem(draftKey(id));
+  } catch {
+    return null;
+  }
+}
+
+/** Postać zapisywana przez `writeDraft` — porównanie w `clearDraftIfSame`. */
+export function serializeDraft(d: NoteDraft): string {
+  return JSON.stringify(d);
+}
+
 /** `true` = szkic zapisany; `false` przy braku pamięci lub błędzie (np. `QuotaExceededError`). */
 export function writeDraft(storage: Pick<Storage, 'setItem'> | null, d: NoteDraft): boolean {
   if (storage === null) return false;
   try {
-    storage.setItem(draftKey(d.noteId), JSON.stringify(d));
+    storage.setItem(draftKey(d.noteId), serializeDraft(d));
     return true;
   } catch {
     return false;
@@ -74,6 +89,26 @@ export function clearDraft(storage: Pick<Storage, 'removeItem'> | null, id: stri
     storage.removeItem(draftKey(id));
   } catch {
     // zostaje — przy kolejnym otwarciu `resolveDraft` da `discard`/`copy`
+  }
+}
+
+/**
+ * Usuwa szkic tylko, gdy w pamięci jest nadal dokładnie `raw` (porównaj-i-usuń): późny zapis
+ * karty, która oddała edycję, nie skasuje szkicu zapisanego od tamtej pory przez nową kartę.
+ * `true` = usunięto.
+ */
+export function clearDraftIfSame(
+  storage: Pick<Storage, 'getItem' | 'removeItem'> | null,
+  id: string,
+  raw: string,
+): boolean {
+  if (storage === null) return false;
+  try {
+    if (storage.getItem(draftKey(id)) !== raw) return false;
+    storage.removeItem(draftKey(id));
+    return true;
+  } catch {
+    return false;
   }
 }
 

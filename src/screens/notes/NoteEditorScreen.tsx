@@ -12,14 +12,16 @@ import { DeleteNoteDialog } from './DeleteNoteDialog';
 import { NoteHeader } from './NoteHeader';
 import { NoteTitlesContext } from './noteTitles';
 import { ReadOnlyBar } from './ReadOnlyBar';
-import { NOTE_UNDO_MS, useNoteSession, type NoteSessionDeps } from './useNoteSession';
+import { useNoteSession } from './editor/useNoteSession';
+import { NOTE_UNDO_MS, type NoteSessionDeps } from './noteSession';
 
 /** Stan nawigacji z listy: `?q`/`?status`, do których wraca „wstecz”. */
 const ListStateSchema = z.object({ listSearch: z.string().startsWith('?').max(500) });
 
-export function listHrefFrom(state: unknown): string {
+/** `?q=…&status=…` z `location.state` albo `''`. */
+export function listSearchFrom(state: unknown): string {
   const parsed = ListStateSchema.safeParse(state);
-  return parsed.success ? ROUTES.notes + parsed.data.listSearch : ROUTES.notes;
+  return parsed.success ? parsed.data.listSearch : '';
 }
 
 /**
@@ -30,7 +32,6 @@ export function NoteEditorScreen({ deps }: { deps?: NoteSessionDeps }) {
   const params = NoteParamsSchema.safeParse(useParams());
   const [search] = useSearchParams();
   const { nowa } = parseSearch(NoteSearchSchema, search);
-  const { t } = useTranslation();
   const location = useLocation();
   if (!params.success) {
     return (
@@ -38,11 +39,10 @@ export function NoteEditorScreen({ deps }: { deps?: NoteSessionDeps }) {
         <ReadOnlyBar
           role="missing"
           canTakeOver={false}
-          listHref={listHrefFrom(location.state)}
+          listHref={ROUTES.notes + listSearchFrom(location.state)}
           onTakeOver={() => Promise.resolve()}
           onRestore={() => Promise.resolve()}
         />
-        <span className="sr-only">{t('notes.editor.missingBar')}</span>
       </section>
     );
   }
@@ -69,7 +69,8 @@ function NoteEditor({
     async () => (await repos.notes.backlinks(id)).length,
     [repos, id],
   );
-  const listHref = listHrefFrom(location.state);
+  const listSearch = listSearchFrom(location.state);
+  const listHref = ROUTES.notes + listSearch;
   const { role, editor } = session;
 
   if (role === 'missing') {
@@ -137,11 +138,14 @@ function NoteEditor({
         listHref={listHref}
         onTakeOver={session.takeOver}
         onRestore={session.restore}
+        onRetry={session.retry}
       />
       <NoteTitlesContext value={session.titles}>
         <EditorContent editor={editor} />
       </NoteTitlesContext>
-      {role !== 'loading' && <BacklinksPanel noteId={id} />}
+      {role !== 'loading' && role !== 'error' && (
+        <BacklinksPanel noteId={id} listSearch={listSearch} />
+      )}
       <DeleteNoteDialog
         open={confirming}
         onOpenChange={setConfirming}

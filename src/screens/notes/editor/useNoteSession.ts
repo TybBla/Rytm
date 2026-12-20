@@ -28,12 +28,14 @@ import type { TabCoordinator } from '@/app/focus/tabCoordinator';
 import { useDb, useRegisterFlush, useRepos } from '@/app/hooks';
 import { acquireNote, createNoteCoordinator } from '@/app/notes/noteCoordinator';
 import {
-  clearDraft,
+  clearDraftIfSame,
   draftFromSnapshot,
   noteCopyTitle,
   readDraft,
+  readDraftRaw,
   resolveDraft,
   safeStorage,
+  serializeDraft,
   writeDraft,
   type NoteDraft,
 } from '@/app/notes/noteDraft';
@@ -51,21 +53,9 @@ import type { NoteChange, Repositories } from '@/data/repositories';
 import type { Note, NoteStatus } from '@/data/schemas';
 import { emptyDoc, normalizeDoc, WIKI_LINK, type NoteDoc } from '@/domain/noteDoc';
 import { i18n as appI18n, type Lang } from '@/i18n';
-import { buildExtensions } from './editor/extensions';
-import { useNoteTitles, type NoteTitles } from './noteTitles';
-
-export type NoteRole = 'loading' | 'owner' | 'reader' | 'missing' | 'deleted';
-
-/** Czas na „Cofnij” po usunięciu (jak w 1c). */
-export const NOTE_UNDO_MS = 5000;
-
-/** Zależności wstrzykiwane w testach (domyślnie przeglądarka). */
-export interface NoteSessionDeps {
-  createCoordinator?: (noteId: string) => TabCoordinator;
-  storage?: Storage | null;
-  win?: EventTarget;
-  doc?: VisibilitySource;
-}
+import type { NoteRole, NoteSessionDeps } from '../noteSession';
+import { useNoteTitles, type NoteTitles } from '../noteTitles';
+import { buildExtensions } from './extensions';
 
 export interface NoteSession {
   role: NoteRole;
@@ -86,6 +76,8 @@ export interface NoteSession {
   restore: () => Promise<void>;
   /** `true` = notatka usunięta (tombstone); `false` = nie było czego usuwać (pusty szkic). */
   remove: () => Promise<boolean>;
+  /** Po błędzie wczytania (`role === 'error'`): sesja od nowa (nowy koordynator). */
+  retry: () => void;
 }
 
 interface Persisted {
@@ -173,18 +165,24 @@ function createController(p: ControllerParams): Controller {
   let persisted: Persisted | null = null;
   let createIfMissing = false;
   let createdThisVisit = false;
-  /** Zapis wstrzymany (notatka usunięta/nieistniejąca) — `persist` odrzuca bez bazy. */
+  /** Zapis wstrzymany (notatka usunięta/nieistniejąca/porzucony szkic) — `persist` odrzuca. */
   let halted = false;
   let title = '';
   let status: NoteStatus = 'seedling';
   /** Ostatnia odczytana migawka (gdyby edytor był już zniszczony przy ostatnim zapisie). */
   let lastSnap: NoteSnapshot | null = null;
+  /** Ostatni szkic zapisany przez saver tej karty (dokładny tekst w `localStorage`). */
+  let lastOwnRaw: string | null = null;
   let promoting: Promise<void> | null = null;
-  /** Rośnie przy utracie własności — przerwane wczytanie właściciela nie kończy się edycją. */
+  /**
+   * Rośnie przy utracie własności i błędzie wczytania: przerwane wczytanie właściciela nie
+   * kończy się edycją, a saver poprzedniego pokolenia nie zaczyna już nowych zapisów.
+   */
   let epoch = 0;
   /** Funkcje, nie zmienne: TS zawęża `closed`/`epoch` mimo zmian po `await`. */
   const isClosed = (): boolean => closed;
   const stale = (e: number): boolean => closed || epoch !== e;
+  const hasRecord = (): boolean => persisted !== null;
   let waitAbort: AbortController | null = null;
 
   const setRole = (r: NoteRole): void => {
@@ -200,6 +198,9 @@ function createController(p: ControllerParams): Controller {
     // bez `update` — inaczej zmiana trybu wyglądałaby na edycję
     if (!editor.isDestroyed) editor.setEditable(v, false);
   };
+  const tr = (
+    key: 'notes.editor.restoredDraft' | 'notes.editor.takeOverError' | 'notes.editor.restoreError',
+  ): string => p.i18n().t(key);
 
   const read = (): NoteSnapshot => {
     try {
@@ -220,6 +221,17 @@ function createController(p: ControllerParams): Controller {
     if (s !== null) void s.dispose();
     setEditable(false);
     setRole(r);
+  };
+
+  /** Błąd wczytania/IO przy zostawaniu właścicielem → „Nie udało się wczytać notatki”. */
+  const failLoad = (): void => {
+    if (closed) return;
+    epoch += 1;
+    const s = saver;
+    saver = null;
+    if (s !== null) void s.dispose();
+    setEditable(false);
+    setRole('error');
   };
 
   const persist = (snap: NoteSnapshot): Promise<void> => {
@@ -250,7 +262,8 @@ function createController(p: ControllerParams): Controller {
               createdThisVisit = true;
               p.onCreated();
             }
-            if (res.kind === 'savedWithCopy') {
+            // karta, która oddała edycję, nie ogłasza kopii (widzi ją lista notatek)
+            if (res.kind === 'savedWithCopy' && role === 'owner') {
               const copyId = res.copy.id;
               toast(t('notes.editor.savedConflictCopy'), {
                 action: {
@@ -274,10 +287,16 @@ function createController(p: ControllerParams): Controller {
       });
   };
 
-  const makeSaver = (): NoteSaver =>
-    createNoteSaver({
+  const makeSaver = (): NoteSaver => {
+    const myEpoch = epoch;
+    /** Dokładny tekst szkicu, który zapisał ten saver — usuwamy tylko jego (porównaj-i-usuń). */
+    let myRaw: string | null = null;
+    return createNoteSaver({
       read,
-      persist,
+      // po utracie własności żaden kolejny zapis tego savera nie rusza: wystarczy szkic
+      // (inaczej zapis kolejkowany za trwającym trafiłby do bazy po odczycie nowej karty)
+      persist: (snap) =>
+        epoch === myEpoch ? persist(snap) : Promise.reject(new Error('karta oddała edycję')),
       isComposing: () => {
         try {
           return !editor.isDestroyed && editor.view.composing;
@@ -285,9 +304,16 @@ function createController(p: ControllerParams): Controller {
           return false;
         }
       },
-      writeDraft: (snap) => writeDraft(storage, draftFromSnapshot(id, snap, base, Date.now())),
+      writeDraft: (snap) => {
+        const d = draftFromSnapshot(id, snap, base, Date.now());
+        if (!writeDraft(storage, d)) return false;
+        myRaw = serializeDraft(d);
+        lastOwnRaw = myRaw;
+        return true;
+      },
       clearDraft: () => {
-        clearDraft(storage, id);
+        if (myRaw !== null) clearDraftIfSame(storage, id, myRaw);
+        myRaw = null;
       },
       onState: (s) => {
         saveState = s;
@@ -296,71 +322,76 @@ function createController(p: ControllerParams): Controller {
       setTimeout: globalThis.setTimeout.bind(globalThis),
       clearTimeout: globalThis.clearTimeout.bind(globalThis),
     });
-
-  const restoredToast = (): void => {
-    toast(p.i18n().t('notes.editor.restoredDraft'));
   };
 
-  /** Szkic jako zmiana do zapisu: saver przejmuje go (szkic swój, usuwany po zapisie). */
-  const applyDraft = (s: NoteSaver, d: NoteDraft): void => {
-    setFields(d.title, d.status);
-    loadDoc(editor, normalizeDoc(d.doc));
-    p.onLinks();
-    s.change();
-    s.flushSync();
+  const restoredToast = (): void => {
+    toast(tr('notes.editor.restoredDraft'));
+  };
+
+  /** Nowy saver właściciela: tryb edycji; treść już w edytorze. */
+  const becomeOwner = (): NoteSaver => {
+    const s = makeSaver();
+    saver = s;
+    setRole('owner');
+    setEditable(true);
+    return s;
   };
 
   /**
    * Karta właśnie została pisarzem: odczyt rekordu i szkicu, jedno wczytanie treści.
-   * `memoryDraft` — niezapisany stan edytora (przywrócenie po usunięciu w innej karcie).
+   * `given` — szkic do rozstrzygnięcia zamiast odczytu z pamięci (przywrócenie po usunięciu):
+   * `raw` = jego tekst w `localStorage` (`null` = tylko w pamięci karty).
+   * Wszystkie odczyty i zapisy (IO) przed `becomeOwner` — błąd zostawia kartę bez edycji.
    */
-  const startOwner = async (memoryDraft?: NoteDraft): Promise<void> => {
+  const startOwner = async (given?: { draft: NoteDraft; raw: string | null }): Promise<void> => {
     const myEpoch = epoch;
     const rec = await p.db.notes.get(id);
     if (stale(myEpoch)) return;
-    const draft = memoryDraft ?? readDraft(storage, id);
-    const quiet = memoryDraft !== undefined;
+    const raw = given === undefined ? readDraftRaw(storage, id) : given.raw;
+    const draft = given === undefined ? readDraft(storage, id) : given.draft;
+    const quiet = given !== undefined;
+    const dropStored = (): void => {
+      if (raw !== null) clearDraftIfSame(storage, id, raw);
+    };
     if (rec !== undefined && rec.deletedAt !== undefined) {
       // szkic zostaje do „Przywróć” — wtedy rozstrzygnie go `resolveDraft` z żywym rekordem
+      const recDoc = normalizeDoc(rec.doc);
+      loadDoc(editor, recDoc);
       base = rec.fieldClock['doc'] ?? null;
-      persisted = persistedOf(rec.title, rec.status, normalizeDoc(rec.doc));
+      persisted = persistedOf(rec.title, rec.status, recDoc);
       setFields(rec.title, rec.status);
-      loadDoc(editor, normalizeDoc(rec.doc));
       p.onLinks();
       halted = true;
       setEditable(false);
       setRole('deleted');
       return;
     }
-    halted = false;
     if (rec === undefined) {
       if (draft === null && !p.draftMode) {
         setRole('missing');
         return;
       }
       // Ruling 9: rekord powstaje przy pierwszym niepustym zapisie (z id z adresu)
+      loadDoc(editor, draft === null ? emptyDoc() : normalizeDoc(draft.doc));
+      halted = false;
       createIfMissing = true;
       base = null;
       persisted = null;
-      const s = makeSaver();
-      saver = s;
-      setRole('owner');
-      setEditable(true);
-      if (draft !== null) {
-        applyDraft(s, draft);
-        if (!quiet) restoredToast();
-      } else {
-        setFields('', 'seedling');
-        loadDoc(editor, emptyDoc());
-        p.onLinks();
+      setFields(draft?.title ?? '', draft?.status ?? 'seedling');
+      p.onLinks();
+      const s = becomeOwner();
+      if (draft === null) {
         s.markSaved(read());
+        return;
       }
+      // saver przejmuje szkic (zapisuje własny, usuwa go po udanym zapisie)
+      s.change();
+      s.flushSync();
+      if (!quiet) restoredToast();
       return;
     }
 
-    base = rec.fieldClock['doc'] ?? null;
     const recDoc = normalizeDoc(rec.doc);
-    persisted = persistedOf(rec.title, rec.status, recDoc);
     const res = draft === null ? null : resolveDraft(draft, rec);
     if (draft !== null && res === 'copy') {
       // szkic oparty na starszej wersji → osobna notatka; nic nie ginie (Ruling 11, 13)
@@ -373,8 +404,9 @@ function createController(p: ControllerParams): Controller {
         },
         Date.now(),
       );
+      // od razu: kopia już jest — przerwane wczytanie nie może jej utworzyć drugi raz
+      dropStored();
       if (stale(myEpoch)) return;
-      clearDraft(storage, id);
       toast(t('notes.editor.savedDraftCopy'), {
         action: {
           label: t('notes.editor.open'),
@@ -384,29 +416,44 @@ function createController(p: ControllerParams): Controller {
         },
       });
     }
-    if (res === 'discard') clearDraft(storage, id);
+    if (res === 'discard') dropStored();
+    const apply = draft !== null && res === 'apply';
+    loadDoc(editor, apply ? normalizeDoc(draft.doc) : recDoc);
+    halted = false;
+    createIfMissing = false;
+    base = rec.fieldClock['doc'] ?? null;
+    persisted = persistedOf(rec.title, rec.status, recDoc);
     if (p.draftMode) p.onCreated();
-    const s = makeSaver();
-    saver = s;
-    setRole('owner');
-    setEditable(true);
-    if (draft !== null && res === 'apply') {
+    if (apply) {
+      setFields(draft.title, draft.status);
+      p.onLinks();
+      const s = becomeOwner();
       s.markSaved({ title: rec.title, doc: recDoc, status: rec.status });
-      applyDraft(s, draft);
+      s.change();
+      s.flushSync();
       if (!quiet) restoredToast();
       return;
     }
     setFields(rec.title, rec.status);
-    loadDoc(editor, recDoc);
     p.onLinks();
-    s.markSaved(read());
+    becomeOwner().markSaved(read());
   };
 
+  /** `startOwner` z obsługą błędu (nigdy nie odrzuca). */
+  const ownerStart = (given?: { draft: NoteDraft; raw: string | null }): Promise<void> =>
+    startOwner(given).catch(failLoad);
+
   const promote = (): Promise<void> => {
-    if (closed || role === 'owner' || role === 'deleted' || role === 'missing') {
+    if (
+      closed ||
+      role === 'owner' ||
+      role === 'deleted' ||
+      role === 'missing' ||
+      role === 'error'
+    ) {
       return Promise.resolve();
     }
-    promoting ??= startOwner().finally(() => {
+    promoting ??= ownerStart().finally(() => {
       promoting = null;
     });
     return promoting;
@@ -425,15 +472,14 @@ function createController(p: ControllerParams): Controller {
 
   coord.onLost(() => {
     if (closed) return;
-    epoch += 1;
-    // (d) najpierw szkic i start zapisu, dopiero potem odczyt
+    // (d) najpierw szkic i start zapisu (gdy żaden nie trwa — transakcja rusza teraz),
+    // dopiero potem nowe pokolenie: zapis kolejkowany za trwającym już nie ruszy
     const s = saver;
     saver = null;
-    if (s !== null) {
-      s.flushSync();
-      // jedna próba zapisu, bez ponowień jako czytelnik (szkic zostaje dla nowej karty)
-      void s.dispose();
-    }
+    if (s !== null) s.flushSync();
+    epoch += 1;
+    // bez ponowień jako czytelnik (szkic zostaje dla nowej karty)
+    if (s !== null) void s.dispose();
     halted = false;
     setRole('reader');
     setEditable(false);
@@ -449,9 +495,7 @@ function createController(p: ControllerParams): Controller {
     }
     setRole('reader');
     waitForOwner();
-  })().catch(() => {
-    // błąd wczytania: zostajemy bez edycji (nic nie jest nadpisywane)
-  });
+  })().catch(failLoad);
 
   return {
     get role() {
@@ -488,23 +532,48 @@ function createController(p: ControllerParams): Controller {
       try {
         await coord.takeOver();
       } catch {
+        if (!isClosed()) toast.error(tr('notes.editor.takeOverError'));
         return;
       }
       await promote();
     },
     async restore() {
       if (closed || role !== 'deleted') return;
-      // niezapisany stan edytora (nowszy niż szkic z chwili porażki)
-      const pending = draftFromSnapshot(id, read(), base, Date.now());
-      await repos.notes.restore(id, Date.now());
+      // szkic z pamięci (np. zmiany sprzed usunięcia z poprzedniej wizyty) ma pierwszeństwo:
+      // edytor pokazuje wtedy tylko wersję z bazy; bez szkicu — stan edytora
+      const raw = readDraftRaw(storage, id);
+      const stored = readDraft(storage, id);
+      const given =
+        stored === null
+          ? { draft: draftFromSnapshot(id, read(), base, Date.now()), raw: null }
+          : { draft: stored, raw };
+      try {
+        await repos.notes.restore(id, Date.now());
+      } catch {
+        if (!isClosed()) toast.error(tr('notes.editor.restoreError'));
+        return;
+      }
       if (isClosed()) return;
       role = 'loading';
-      await startOwner(pending);
+      await ownerStart(given);
     },
     async remove() {
+      if (role !== 'owner') return false;
       const s = saver;
-      if (s !== null) await s.flush();
-      if (persisted === null) return false;
+      if (persisted === null) {
+        // szkic `?nowa` bez rekordu: porzucony — ostatni zapis nie może go utworzyć
+        halted = true;
+        saver = null;
+        if (s !== null) await s.dispose();
+        if (lastOwnRaw !== null) clearDraftIfSame(storage, id, lastOwnRaw);
+        // trwający pierwszy zapis zdążył wstawić rekord → usuwamy go normalnie
+        if (!hasRecord()) {
+          setEditable(false);
+          return false;
+        }
+      } else if (s !== null) {
+        await s.flush();
+      }
       await repos.notes.remove(id, Date.now());
       enterHalted('deleted');
       return true;
@@ -516,14 +585,20 @@ function createController(p: ControllerParams): Controller {
       closed = true;
       waitAbort?.abort();
       const s = saver;
+      saver = null;
       const wasOwner = role === 'owner';
+      if (s === null) {
+        coord.close();
+        return;
+      }
       void (async () => {
         try {
-          if (s !== null) await s.dispose();
+          await s.dispose();
           if (wasOwner && createdThisVisit) await repos.notes.removeIfEmpty(id, Date.now());
         } catch {
           // szkic zostaje w localStorage — przy kolejnym otwarciu `resolveDraft`
         } finally {
+          // blokada do końca ostatniego zapisu — następna karta czyta po nim
           coord.close();
         }
       })();
@@ -554,6 +629,8 @@ export function useNoteSession(
   });
   const [linkIds, setLinkIds] = useState<string[]>([]);
   const [canTakeOver, setCanTakeOver] = useState(true);
+  /** Numer próby — „Spróbuj ponownie” po błędzie wczytania tworzy sesję od nowa. */
+  const [attempt, setAttempt] = useState(0);
   const linkKey = useRef('');
   /** Id linków dokumentu do `useNoteTitles` — nowa tablica tylko przy zmianie zbioru. */
   const updateLinks = useCallback((ed: Editor): void => {
@@ -656,7 +733,8 @@ export function useNoteSession(
       if (ctlRef.current === ctl) ctlRef.current = null;
       ctl.close();
     };
-  }, [noteId, editor, db, repos, initial, updateLinks]);
+    // `attempt` tylko wyzwala nową sesję
+  }, [noteId, editor, db, repos, initial, updateLinks, attempt]);
 
   // versionchange (Ruling 15): szkic synchronicznie, zapis z limitem czasu
   const flushHook = useMemo(
@@ -672,7 +750,7 @@ export function useNoteSession(
 
   // zamknięcie karty przy nieudanym zapisie — przeglądarka pyta (szkic i tak jest)
   useEffect(() => {
-    if (saveState !== 'error') return;
+    if (saveState !== 'error' || role !== 'owner') return;
     const onBeforeUnload = (e: BeforeUnloadEvent): void => {
       e.preventDefault();
     };
@@ -680,7 +758,7 @@ export function useNoteSession(
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, [saveState]);
+  }, [saveState, role]);
 
   const note = useLiveQuery(() => db.notes.get(noteId), [db, noteId]);
 
@@ -692,7 +770,7 @@ export function useNoteSession(
       ctl.noticeDeleted();
       return;
     }
-    if (ctl.role !== 'reader' && ctl.role !== 'loading') return;
+    if (ctl.role !== 'reader' && ctl.role !== 'loading' && ctl.role !== 'error') return;
     if (editor.isDestroyed) return;
     loadDoc(editor, normalizeDoc(note.doc));
     updateLinks(editor);
@@ -724,5 +802,9 @@ export function useNoteSession(
     takeOver: () => ctlRef.current?.takeOver() ?? Promise.resolve(),
     restore: () => ctlRef.current?.restore() ?? Promise.resolve(),
     remove: () => ctlRef.current?.remove() ?? Promise.resolve(false),
+    retry: () => {
+      setRole('loading');
+      setAttempt((a) => a + 1);
+    },
   };
 }

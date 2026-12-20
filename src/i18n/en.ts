@@ -179,6 +179,10 @@ export const en: Translation = {
       toList: 'Back to the list',
       backlinksTitle: 'Backlinks',
       backlinksEmpty: 'No note links here yet',
+      loadError: 'The note could not be loaded',
+      retry: 'Try again',
+      takeOverError: 'Editing could not be moved here. Please try again.',
+      restoreError: 'The note could not be restored. Please try again.',
     },
   },
   notify: {

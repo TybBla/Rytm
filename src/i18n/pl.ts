@@ -176,6 +176,10 @@ export const pl = {
       toList: 'Wróć do listy',
       backlinksTitle: 'Linki zwrotne',
       backlinksEmpty: 'Żadna notatka jeszcze tu nie prowadzi',
+      loadError: 'Nie udało się wczytać notatki',
+      retry: 'Spróbuj ponownie',
+      takeOverError: 'Nie udało się przejąć edycji. Spróbuj ponownie.',
+      restoreError: 'Nie udało się przywrócić notatki. Spróbuj ponownie.',
     },
   },
   notify: {

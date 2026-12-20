@@ -48,8 +48,6 @@ export default defineConfig(
       'src/screens/notes/export/**',
       'src/screens/notes/NoteEditorScreen.tsx',
       'src/screens/notes/NotePrintScreen.tsx',
-      // tylko z leniwego NoteEditorScreen (ten sam chunk; po buildzie grep „ProseMirror” = 0)
-      'src/screens/notes/useNoteSession.ts',
       'src/domain/**',
     ],
     rules: {

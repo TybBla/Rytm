@@ -5,6 +5,7 @@ import { Fragment, StrictMode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/app/DataProvider';
+import type { TabCoordinator } from '@/app/focus/tabCoordinator';
 import { createNoteCoordinator } from '@/app/notes/noteCoordinator';
 import { draftKey } from '@/app/notes/noteDraft';
 import { Toaster } from '@/components/ui/sonner';
@@ -15,9 +16,17 @@ import { docPlainText, type NoteDoc } from '@/domain/noteDoc';
 import { initI18n, pl } from '@/i18n';
 import { ChannelBus, FakeLockCore } from '@/test/fakeTabApis';
 import { NoteEditorScreen } from './NoteEditorScreen';
-import type { NoteSession, NoteSessionDeps } from './useNoteSession';
+import type { NoteSessionDeps } from './noteSession';
 
-type Ed = NoteSession['editor'];
+/** Tyle edytora, ile potrzebują testy (bez importu TipTapa poza leniwym chunkiem). */
+interface Ed {
+  readonly isEditable: boolean;
+  getText(): string;
+  commands: {
+    insertContent(text: string): boolean;
+    clearContent(emitUpdate?: boolean): boolean;
+  };
+}
 
 const T0 = 1_760_000_000_000;
 let db: RytmDB;
@@ -59,18 +68,21 @@ function Loc({ id }: { id: string }) {
 }
 
 let tabSeq = 0;
-function tabDeps(): NoteSessionDeps {
+/** `wrap` podmienia metody koordynatora (np. awaria `tryAcquire` w pierwszej próbie). */
+function tabDeps(wrap?: (c: TabCoordinator, attempt: number) => TabCoordinator): NoteSessionDeps {
   const locks = core.client();
   const tabId = `tab-${String(tabSeq++)}`;
+  let attempt = 0;
   return {
-    createCoordinator: (id) =>
-      createNoteCoordinator(id, { locks, openChannel: bus.open, tabId, setTimeout }),
+    createCoordinator: (id) => {
+      const c = createNoteCoordinator(id, { locks, openChannel: bus.open, tabId, setTimeout });
+      return wrap === undefined ? c : wrap(c, attempt++);
+    },
   };
 }
 
 /** Jedna „karta”: własny DataProvider, router i koordynator (wspólna baza, blokady i szyna). */
-function openTab(url: string, name = 'a', strict = false) {
-  const deps = tabDeps();
+function openTab(url: string, name = 'a', strict = false, deps: NoteSessionDeps = tabDeps()) {
   const Wrap = strict ? StrictMode : Fragment;
   const view = render(
     <Wrap>
@@ -413,5 +425,88 @@ describe('NoteEditorScreen', () => {
     expect(textOf(copy?.doc)).toBe('Wersja z innej karty');
     // właściciel nie robi echa z bazy (Ruling 16): w edytorze dalej jego wersja
     expect(ed.getText()).toBe('GTreść A');
+  });
+
+  it('szkic do notatki usuniętej przed otwarciem → „Przywróć” zapisuje szkic, potem usuwa klucz', async () => {
+    const note = await repos.notes.create({ title: 'Notatka A', doc: para('Treść A') }, T0);
+    localStorage.setItem(
+      draftKey(note.id),
+      JSON.stringify({
+        v: 1,
+        noteId: note.id,
+        title: 'Notatka A',
+        doc: para('Niezapisana treść'),
+        status: 'seedling',
+        baseDocClock: note.fieldClock['doc'],
+        at: T0,
+      }),
+    );
+    await repos.notes.remove(note.id, T0 + 1);
+    openTab(`/notatki/${note.id}`);
+    expect(await screen.findByText(pl.notes.editor.deletedBar)).toBeVisible();
+    // edytor pokazuje wersję z bazy, szkic czeka
+    expect(editorIn().getText()).toBe('Treść A');
+    expect(localStorage.getItem(draftKey(note.id))).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: pl.notes.editor.restore }));
+    await waitFor(async () => {
+      const rec = await db.notes.get(note.id);
+      expect(rec?.deletedAt).toBeUndefined();
+      expect(textOf(rec?.doc)).toBe('Niezapisana treść');
+    }, SAVE_WAIT);
+    await waitFor(() => {
+      expect(localStorage.getItem(draftKey(note.id))).toBeNull();
+    });
+    expect((await ownerEditor()).getText()).toBe('Niezapisana treść');
+  });
+
+  it('błąd wczytania → „Nie udało się wczytać notatki”, „Spróbuj ponownie” → edycja', async () => {
+    const note = await repos.notes.create({ title: 'Notatka A', doc: para('Treść A') }, T0);
+    const deps = tabDeps((c, attempt) =>
+      attempt === 0 ? { ...c, tryAcquire: () => Promise.reject(new Error('awaria')) } : c,
+    );
+    openTab(`/notatki/${note.id}`, 'a', false, deps);
+    expect(await screen.findByText(pl.notes.editor.loadError)).toBeVisible();
+    expect(editorIn().isEditable).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: pl.notes.editor.retry }));
+    const ed = await ownerEditor();
+    expect(ed.getText()).toBe('Treść A');
+    expect(screen.queryByText(pl.notes.editor.loadError)).toBeNull();
+  });
+
+  it('nieudane „Edytuj tutaj” → komunikat błędu, karta zostaje czytelnikiem', async () => {
+    const note = await repos.notes.create({ title: 'Notatka A', doc: para('Treść A') }, T0);
+    openTab(`/notatki/${note.id}`, 'a');
+    await ownerEditor('a');
+    const deps = tabDeps((c) => ({ ...c, takeOver: () => Promise.reject(new Error('awaria')) }));
+    openTab(`/notatki/${note.id}`, 'b', false, deps);
+    const tabB = await screen.findByTestId('tab-b');
+    await userEvent.click(
+      await within(tabB).findByRole('button', { name: pl.notes.editor.takeOver }),
+    );
+    // każda „karta” w teście ma własny Toaster
+    expect((await screen.findAllByText(pl.notes.editor.takeOverError))[0]).toBeVisible();
+    expect(editorIn('b').isEditable).toBe(false);
+    expect(editorIn('a').isEditable).toBe(true);
+  });
+
+  it('usunięcie szkicu ?nowa z niezapisaną treścią → brak rekordu i brak szkicu', async () => {
+    openTab('/notatki/szkic-4?nowa=1');
+    const ed = await ownerEditor();
+    act(() => {
+      ed.commands.insertContent('Y');
+    });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem(draftKey('szkic-4'))).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: pl.notes.editor.more }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: pl.notes.editor.delete }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: pl.notes.editor.deleteConfirm }),
+    );
+    expect(await screen.findByText('Lista notatek')).toBeVisible();
+    await new Promise((r) => setTimeout(r, 1200));
+    const rec = await db.notes.get('szkic-4');
+    // pagehide mógł zdążyć wstawić rekord — wtedy jest usunięty (tombstone), nigdy żywy
+    expect(rec === undefined || rec.deletedAt !== undefined).toBe(true);
+    expect(localStorage.getItem(draftKey('szkic-4'))).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { NoteRole } from './useNoteSession';
+import { toast } from 'sonner';
+import type { NoteRole } from './noteSession';
 
 const BUTTON =
   'bg-field text-on-field rounded-button inline-flex min-h-11 items-center px-4 font-medium ' +
@@ -9,7 +10,8 @@ const BUTTON =
 
 /**
  * Pasek nad treścią, gdy karta nie edytuje (Ruling 12, 14): czytelnik („Edytuj tutaj”),
- * notatka usunięta („Przywróć”), brak notatki (link do listy). Właściciel/wczytywanie → nic.
+ * notatka usunięta („Przywróć”), brak notatki (link do listy), błąd wczytania („Spróbuj
+ * ponownie”). Właściciel/wczytywanie → nic.
  */
 export function ReadOnlyBar({
   role,
@@ -17,12 +19,14 @@ export function ReadOnlyBar({
   listHref,
   onTakeOver,
   onRestore,
+  onRetry,
 }: {
   role: NoteRole;
   canTakeOver: boolean;
   listHref: string;
   onTakeOver: () => Promise<void>;
   onRestore: () => Promise<void>;
+  onRetry?: () => void;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
@@ -30,9 +34,13 @@ export function ReadOnlyBar({
 
   const run = (fn: () => Promise<void>) => () => {
     setBusy(true);
-    void fn().finally(() => {
-      setBusy(false);
-    });
+    void fn()
+      .catch(() => {
+        toast.error(t('notes.editor.actionError'));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
   };
 
   const text =
@@ -40,7 +48,9 @@ export function ReadOnlyBar({
       ? t('notes.editor.readerBar')
       : role === 'deleted'
         ? t('notes.editor.deletedBar')
-        : t('notes.editor.missingBar');
+        : role === 'error'
+          ? t('notes.editor.loadError')
+          : t('notes.editor.missingBar');
 
   return (
     <div
@@ -57,6 +67,11 @@ export function ReadOnlyBar({
       {role === 'deleted' && (
         <button type="button" disabled={busy} onClick={run(onRestore)} className={BUTTON}>
           {t('notes.editor.restore')}
+        </button>
+      )}
+      {role === 'error' && onRetry !== undefined && (
+        <button type="button" onClick={onRetry} className={BUTTON}>
+          {t('notes.editor.retry')}
         </button>
       )}
       {role === 'missing' && (
