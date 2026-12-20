@@ -135,6 +135,11 @@ export const en: Translation = {
     loading: 'Loading…',
     loadFailed: 'This view could not be loaded. Check your connection and try again.',
     retry: 'Try again',
+    deadLink: 'Note deleted',
+    createNote: 'Create note “{{title}}”',
+    pasteTooLong:
+      'This text is too long to paste at once (max. 100,000 characters). Paste it in parts.',
+    placeholder: 'Write, or type / for commands',
     editor: {
       conflictCopyTitle: '{{title}} (version from another tab, {{date}})',
       draftCopyTitle: '{{title}} (unsaved version, {{date}})',

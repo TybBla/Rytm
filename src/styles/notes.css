@@ -1,0 +1,329 @@
+/* Notatki — klasy treści (edytor, tryb odczytu, druk). Kolory tylko przez var(--color-…)
+   z theme.css; klucze palety = domena (NOTE_TEXT_COLORS, NOTE_HIGHLIGHTS, CALLOUT_COLORS). */
+
+/* ---------- kolory tekstu i zakreślacze ---------- */
+.note-c-gray {
+  color: var(--color-note-gray);
+}
+.note-c-brown {
+  color: var(--color-note-brown);
+}
+.note-c-red {
+  color: var(--color-note-red);
+}
+.note-c-orange {
+  color: var(--color-note-orange);
+}
+.note-c-yellow {
+  color: var(--color-note-yellow);
+}
+.note-c-green {
+  color: var(--color-note-green);
+}
+.note-c-blue {
+  color: var(--color-note-blue);
+}
+.note-c-purple {
+  color: var(--color-note-purple);
+}
+
+.note-hl-yellow,
+.note-hl-green,
+.note-hl-blue,
+.note-hl-pink,
+.note-hl-orange,
+.note-hl-purple {
+  color: inherit; /* <mark> w UA ma czarny tekst — zostaje kolor akapitu albo note-c-* */
+  border-radius: 3px;
+  padding: 0 1px;
+  box-decoration-break: clone;
+}
+.note-hl-yellow {
+  background: var(--color-note-hl-yellow);
+}
+.note-hl-green {
+  background: var(--color-note-hl-green);
+}
+.note-hl-blue {
+  background: var(--color-note-hl-blue);
+}
+.note-hl-pink {
+  background: var(--color-note-hl-pink);
+}
+.note-hl-orange {
+  background: var(--color-note-hl-orange);
+}
+.note-hl-purple {
+  background: var(--color-note-hl-purple);
+}
+
+/* ---------- callout ---------- */
+.note-callout {
+  display: flex;
+  gap: 0.625rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 14px 14px 14px 6px;
+  color: var(--color-ink);
+}
+.note-callout-emoji {
+  flex: none;
+  line-height: var(--text-base--line-height);
+  user-select: none;
+}
+.note-callout-body {
+  flex: 1;
+  min-width: 0;
+}
+.note-callout-body > :first-child {
+  margin-top: 0;
+}
+.note-callout-body > :last-child {
+  margin-bottom: 0;
+}
+.note-callout-sage {
+  background: var(--color-callout-sage);
+}
+.note-callout-clay {
+  background: var(--color-callout-clay);
+}
+.note-callout-sand {
+  background: var(--color-callout-sand);
+}
+.note-callout-sky {
+  background: var(--color-callout-sky);
+}
+
+/* ---------- linki do notatek ---------- */
+.note-link {
+  color: var(--color-field-deep);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.note-link-wrap {
+  position: relative;
+}
+.note-link-dead {
+  color: var(--color-muted);
+  text-decoration: line-through;
+  cursor: pointer;
+}
+.note-link-icon {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.15em;
+  vertical-align: -0.1em;
+}
+.note-link-popover {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 20;
+  margin-top: 4px;
+  padding: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-segment);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--color-ink) 12%, transparent);
+  white-space: nowrap;
+}
+.note-link-popover-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-segment-inner);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+.note-link-popover-btn:hover,
+.note-link-popover-btn:focus-visible {
+  background: var(--color-sunk);
+}
+
+/* ---------- typografia treści ---------- */
+.note-content {
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+  overflow-wrap: anywhere;
+}
+.note-content:focus {
+  outline: none;
+}
+.note-content > * + * {
+  margin-top: 0.75em;
+}
+.note-content h1,
+.note-content h2,
+.note-content h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  margin-top: 1.1em;
+}
+.note-content h1 {
+  font-size: var(--text-h1);
+  line-height: var(--text-h1--line-height);
+  letter-spacing: var(--text-h1--letter-spacing);
+}
+.note-content h2 {
+  font-size: var(--text-h2);
+  line-height: var(--text-h2--line-height);
+  letter-spacing: var(--text-h2--letter-spacing);
+}
+.note-content h3 {
+  font-size: var(--text-time);
+  line-height: var(--text-time--line-height);
+}
+.note-content ul,
+.note-content ol {
+  padding-left: 1.5rem;
+}
+.note-content ul {
+  list-style: disc;
+}
+.note-content ol {
+  list-style: decimal;
+}
+.note-content ol[type='a'] {
+  list-style-type: lower-alpha;
+}
+.note-content ol[type='A'] {
+  list-style-type: upper-alpha;
+}
+.note-content ol[type='i'] {
+  list-style-type: lower-roman;
+}
+.note-content ol[type='I'] {
+  list-style-type: upper-roman;
+}
+.note-content li > p {
+  margin: 0.2em 0;
+}
+.note-content ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+.note-content ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.note-content ul[data-type='taskList'] li > label {
+  flex: none;
+  margin-top: 0.2em;
+}
+.note-content ul[data-type='taskList'] li > label input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--color-field);
+}
+.note-content ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.note-content ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+.note-content blockquote {
+  border-left: 3px solid var(--color-axis);
+  padding-left: 0.875rem;
+  color: var(--color-muted);
+}
+.note-content hr {
+  border: 0;
+  border-top: 1px solid var(--color-hairline);
+  margin: 1.25em 0;
+}
+.note-content code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--color-sunk);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+}
+.note-content pre {
+  background: var(--color-sunk);
+  border-radius: var(--radius-segment);
+  padding: 0.75rem 0.875rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+.note-content pre code {
+  background: none;
+  padding: 0;
+  font-size: var(--text-xs);
+}
+.note-content a:not(.note-link) {
+  color: var(--color-field-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note-content .tableWrapper {
+  overflow-x: auto;
+}
+.note-content table {
+  border-collapse: collapse;
+  min-width: 100%;
+  table-layout: auto;
+}
+.note-content th,
+.note-content td {
+  border: 1px solid var(--color-hairline);
+  padding: 0.375rem 0.5rem;
+  vertical-align: top;
+  min-width: 4rem;
+}
+.note-content th {
+  background: var(--color-sunk);
+  font-weight: 600;
+  text-align: left;
+}
+.note-content th > p,
+.note-content td > p {
+  margin: 0;
+}
+.note-content .selectedCell {
+  background: var(--color-field-tint);
+}
+
+/* Placeholder (TipTap Placeholder: klasa na pustym pierwszym węźle) */
+.note-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* ---------- druk (Ruling 27) ---------- */
+@media print {
+  @page {
+    margin: 2cm;
+  }
+  .print-hide {
+    display: none !important;
+  }
+  .note-content,
+  .note-content * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .note-content pre {
+    white-space: pre-wrap;
+  }
+  .note-content .tableWrapper {
+    overflow: visible;
+  }
+  .note-link,
+  .note-link-dead {
+    color: inherit;
+    text-decoration: none;
+  }
+  .note-link-icon,
+  .note-link-popover {
+    display: none;
+  }
+}

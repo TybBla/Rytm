@@ -132,6 +132,11 @@ export const pl = {
     loading: 'Wczytywanie…',
     loadFailed: 'Nie udało się wczytać tego widoku. Sprawdź połączenie i spróbuj ponownie.',
     retry: 'Spróbuj ponownie',
+    deadLink: 'Notatka usunięta',
+    createNote: 'Utwórz notatkę „{{title}}”',
+    pasteTooLong:
+      'Ten tekst jest za długi, by wkleić go naraz (maks. 100 000 znaków). Wklej go w częściach.',
+    placeholder: 'Pisz albo wpisz / po polecenia',
     editor: {
       conflictCopyTitle: '{{title}} (wersja z innej karty, {{date}})',
       draftCopyTitle: '{{title}} (niezapisana wersja, {{date}})',

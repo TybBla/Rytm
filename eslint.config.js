@@ -41,6 +41,31 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.serviceworker } },
   },
   {
+    // Bundle (plan 1e): TipTap, ProseMirror i DOMPurify tylko w leniwych chunkach edytora i druku.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/screens/notes/editor/**',
+      'src/screens/notes/export/**',
+      'src/screens/notes/NoteEditorScreen.tsx',
+      'src/screens/notes/NotePrintScreen.tsx',
+      'src/domain/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@tiptap/*', 'prosemirror-*', 'dompurify', 'dompurify/*'],
+              message:
+                'TipTap/ProseMirror/DOMPurify tylko w src/screens/notes/{editor,export}/** i leniwych ekranach NoteEditorScreen/NotePrintScreen (bundle).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/domain/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -52,6 +77,10 @@ export default defineConfig(
               message: 'Domena nie importuje Reacta.',
             },
             { group: ['dexie', 'dexie/*'], message: 'Domena nie importuje Dexie.' },
+            {
+              group: ['@tiptap/*', 'prosemirror-*', 'dompurify', 'dompurify/*'],
+              message: 'Domena nie importuje TipTapa, ProseMirrora ani DOMPurify.',
+            },
           ],
         },
       ],

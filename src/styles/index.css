@@ -3,6 +3,7 @@
 @import '@fontsource-variable/fraunces/full-italic.css';
 @import '@fontsource-variable/figtree/index.css';
 @import './theme.css';
+@import './notes.css';
 
 /* Mapowanie zmiennych shadcn na tokeny Rytmu.
    UWAGA: w Tailwindzie `bg-muted`/`text-muted` to NASZ kolor tekstu #55534b (--color-muted).

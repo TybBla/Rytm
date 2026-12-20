@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CALLOUT_COLORS, NOTE_HIGHLIGHTS, NOTE_TEXT_COLORS } from '@/domain/noteDoc';
 
 const css = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
 
@@ -29,5 +30,52 @@ describe('kontrast plakietek godziny (WCAG AA ≥ 4,5:1)', () => {
   });
   it('muted na sunk (plakietka bez godziny / zrobiona)', () => {
     expect(contrast(token('muted'), token('sunk'))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/** Klucze tokenów o prefiksie `--color-<prefix>-<klucz>` (bez dalszych segmentów). */
+function keys(prefix: string): string[] {
+  const re = new RegExp(`--color-${prefix}-([a-z]+):`, 'g');
+  return [...css.matchAll(re)].map((m) => m[1] ?? '');
+}
+
+const notesCss = readFileSync(new URL('./notes.css', import.meta.url), 'utf8');
+
+describe('paleta notatek (Ruling 2–3 planu 1e)', () => {
+  const hl = NOTE_HIGHLIGHTS.map((k) => token(`note-hl-${k}`));
+  const callouts = CALLOUT_COLORS.map((k) => token(`callout-${k}`));
+
+  it('zbiory kluczy w theme.css = klucze domeny', () => {
+    expect(keys('note').sort()).toEqual([...NOTE_TEXT_COLORS].sort());
+    expect(keys('note-hl').sort()).toEqual([...NOTE_HIGHLIGHTS].sort());
+    expect(keys('callout').sort()).toEqual([...CALLOUT_COLORS].sort());
+  });
+
+  it.each(NOTE_TEXT_COLORS)('tekst %s ≥ 4,5:1 na papierze, zakreślaczach i calloutach', (k) => {
+    const c = token(`note-${k}`);
+    for (const bg of [token('paper'), ...hl, ...callouts]) {
+      expect(contrast(c, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('ink ≥ 4,5:1 na każdym zakreślaczu i calloucie', () => {
+    for (const bg of [...hl, ...callouts]) {
+      expect(contrast(token('ink'), bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('notes.css ma klasę dla każdego klucza i używa tylko var(--color-…), bez hex', () => {
+    const rule = (cls: string, prop: string, tok: string): RegExp =>
+      new RegExp(`\\.${cls}\\s*\\{\\s*${prop}:\\s*var\\(--color-${tok}\\);\\s*\\}`);
+    for (const k of NOTE_TEXT_COLORS) {
+      expect(notesCss).toMatch(rule(`note-c-${k}`, 'color', `note-${k}`));
+    }
+    for (const k of NOTE_HIGHLIGHTS) {
+      expect(notesCss).toMatch(rule(`note-hl-${k}`, 'background', `note-hl-${k}`));
+    }
+    for (const k of CALLOUT_COLORS) {
+      expect(notesCss).toMatch(rule(`note-callout-${k}`, 'background', `callout-${k}`));
+    }
+    expect(notesCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });

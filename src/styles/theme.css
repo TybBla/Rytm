@@ -36,6 +36,27 @@
   --color-cat-work-text: #8f4d2b;
   --color-cat-reading-text: #6e5418;
 
+  /* Notatki: kolory tekstu, zakreślacze i tła calloutów (klucze z domeny, Ruling 2–3 planu 1e).
+     Kontrast ≥ 4,5:1 pilnuje theme.test.ts (tekst na papierze, zakreślaczach i calloutach). */
+  --color-note-gray: #5c5a52;
+  --color-note-brown: #7a4a2c;
+  --color-note-red: #a3342b;
+  --color-note-orange: #8a4310;
+  --color-note-yellow: #6e5418;
+  --color-note-green: #3f5a44;
+  --color-note-blue: #2f5b8a;
+  --color-note-purple: #6b3f8f;
+  --color-note-hl-yellow: #f7e3a1;
+  --color-note-hl-green: #d9e8c9;
+  --color-note-hl-blue: #d6e4f2;
+  --color-note-hl-pink: #f4d6dc;
+  --color-note-hl-orange: #f6dcc3;
+  --color-note-hl-purple: #e4d9f0;
+  --color-callout-sage: #e2e9da;
+  --color-callout-clay: #f3e2d5;
+  --color-callout-sand: #f2e9d0;
+  --color-callout-sky: #dde7ef;
+
   /* Roślina (rysunek PlantRing; dopracuje 1f) */
   --color-plant-stem-card: #2f4535;
   --color-plant-leaf: #6f8f6c; /* liść ciemniejszy, nagłówek */
