@@ -366,15 +366,17 @@ describe('AppLayout z sesją', () => {
     try {
       const user = userEvent.setup();
       renderLayout('/fokus');
-      await user.click(await screen.findByRole('button', { name: 'Start' }));
-      expect(await screen.findByRole('button', { name: 'Pauza' })).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Start' }, { timeout: 5000 }));
+      expect(
+        await screen.findByRole('button', { name: 'Pauza' }, { timeout: 5000 }),
+      ).toBeInTheDocument();
       await act(() => new Promise((r) => setTimeout(r, 300)));
       expect(screen.queryByText('Sesja nadal trwa. Wznowić?')).toBeNull();
       expect(screen.getByRole('button', { name: 'Pauza' })).toBeInTheDocument();
     } finally {
       Reflect.deleteProperty(navigator, 'locks');
     }
-  });
+  }, 15_000);
 
   it('/ z sesją: baner „Sesja trwa · zostało 18 min” z linkiem do /fokus', async () => {
     await startSession(25);

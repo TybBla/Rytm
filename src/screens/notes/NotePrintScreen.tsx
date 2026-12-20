@@ -80,7 +80,9 @@ function PrintNote({ id }: { id: string }) {
   const editor = useEditor({
     editable: false,
     extensions: buildExtensions({ mode: 'read' }),
-    editorProps: { attributes: { class: 'note-content' } },
+    editorProps: {
+      attributes: { class: 'note-content', 'aria-label': t('notes.editor.contentLabel') },
+    },
   });
   const shownKey = useRef<string | null>(null);
   useEffect(() => {

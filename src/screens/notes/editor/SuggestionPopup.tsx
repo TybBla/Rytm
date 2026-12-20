@@ -107,6 +107,9 @@ export function SuggestionPopup({
   return (
     <div
       ref={ref}
+      // przewijany obszar musi dać się sfokusować (axe: scrollable-region-focusable); mysz
+      // fokusu nie zabiera (`onMouseDown` niżej), a menu obsługują strzałki w edytorze
+      tabIndex={0}
       className="fixed z-50 flex w-72 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto overscroll-contain rounded-[14px] border border-hairline bg-surface p-1 shadow-lg"
       style={{ left: 0, top: 0, visibility: 'hidden' }}
       // fokus zostaje w edytorze: wciśnięcie na liście nie odbiera go kursorowi

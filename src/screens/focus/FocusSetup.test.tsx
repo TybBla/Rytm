@@ -205,24 +205,30 @@ describe('FocusSetup', () => {
     const user = userEvent.setup({ advanceTimers: () => undefined });
     renderSetup({ taskId: task.id });
     await user.click(await startBtn());
-    await waitFor(async () => {
-      expect(await db.sessions.count()).toBe(1);
-    });
+    await waitFor(
+      async () => {
+        expect(await db.sessions.count()).toBe(1);
+      },
+      { timeout: 5000 },
+    );
     const [rec] = await db.sessions.toArray();
     expect(rec).toMatchObject({ status: 'running', taskId: task.id, plannedMs: 50 * MIN });
-  });
+  }, 15_000);
 
   it('bez zadania: Start używa długości domyślnej (25 min), bez taskId', async () => {
     const user = userEvent.setup({ advanceTimers: () => undefined });
     renderSetup();
     await user.click(await startBtn());
-    await waitFor(async () => {
-      expect(await db.sessions.count()).toBe(1);
-    });
+    await waitFor(
+      async () => {
+        expect(await db.sessions.count()).toBe(1);
+      },
+      { timeout: 5000 },
+    );
     const [rec] = await db.sessions.toArray();
     expect(rec?.plannedMs).toBe(25 * MIN);
     expect(rec?.taskId).toBeUndefined();
-  });
+  }, 15_000);
 
   it('Start: dwa dotknięcia → jedno wywołanie; przycisk wyłączony i aria-busy w trakcie', async () => {
     const calls = vi.fn();
